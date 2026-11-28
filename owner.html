@@ -378,7 +378,14 @@
 
         <div class="cc-top-actions">
           <button
-            v-if="['menu', 'finance', 'settings', 'archive'].includes(tab)"
+            v-if="tab === 'cassa'"
+            class="cc-back-btn cc-tap"
+            @click="tab = 'home'"
+          >
+            رجوع ⬅
+          </button>
+          <button
+            v-else-if="['menu', 'finance', 'settings', 'archive'].includes(tab)"
             class="cc-back-btn cc-tap"
             @click="tab = 'cafe'"
           >
@@ -482,37 +489,9 @@
           </div>
         </section>
 
-        <!-- ==================== 1. الكاسة واليوميات والعمال ==================== -->
-        <section v-if="tab === 'cassa' || tab === 'shifts' || tab === 'workers'">
-          <div
-            class="cc-segment"
-            :class="{ three: ownerWorksInShift && !isOwnerOnly }"
-          >
-            <button
-              v-if="ownerWorksInShift"
-              class="cc-seg-btn cc-tap"
-              :class="{ active: tab === 'cassa' }"
-              @click="tab = 'cassa'"
-            >
-              ☕ {{ isOwnerOnly ? "الكاسة" : "كاستي" }}
-            </button>
-            <button class="cc-seg-btn cc-tap" :class="{ active: tab === 'shifts' }" @click="tab = 'shifts'">
-              {{ isOwnerOnly ? "سجل الشهر" : "اليوميات" }}
-              <span v-if="pendingShifts.length" class="badge badge-warn">{{ pendingShifts.length }}</span>
-            </button>
-            <button
-              v-if="!isOwnerOnly"
-              class="cc-seg-btn cc-tap"
-              :class="{ active: tab === 'workers' }"
-              @click="tab = 'workers'"
-            >
-              العمال ({{ activeWorkers.length }})
-            </button>
-          </div>
-
-          <!-- شاشة الكاسة الحية للمالك -->
+        <!-- ==================== 0.5 شاشة الكاسة الحية للمالك (مفتوحة من الرئيسية فقط) ==================== -->
+        <section v-if="tab === 'cassa' && ownerWorksInShift">
           <owner-cassa
-            v-if="tab === 'cassa' && ownerWorksInShift"
             :cafe="cafe"
             :products="products"
             :stock-items="stockItems"
@@ -525,6 +504,19 @@
             @open-menu="tab = 'menu'; openProductModal(null)"
             @draft-change="onCassaDraftChange"
           ></owner-cassa>
+        </section>
+
+        <!-- ==================== 1. اليوميات (الشهر الحالي) والعمال ==================== -->
+        <section v-if="tab === 'shifts' || tab === 'workers'">
+          <div v-if="!isOwnerOnly" class="cc-segment">
+            <button class="cc-seg-btn cc-tap" :class="{ active: tab === 'shifts' }" @click="tab = 'shifts'">
+              اليوميات
+              <span v-if="pendingShifts.length" class="badge badge-warn">{{ pendingShifts.length }}</span>
+            </button>
+            <button class="cc-seg-btn cc-tap" :class="{ active: tab === 'workers' }" @click="tab = 'workers'">
+              العمال ({{ activeWorkers.length }})
+            </button>
+          </div>
 
           <template v-if="tab === 'shifts'">
             <!-- الورديات التي تتطلب مراجعة واعتماداً -->
@@ -1178,7 +1170,7 @@
           <span class="ico">🏠</span>
           <span>الرئيسية</span>
         </button>
-        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'shifts' }" @click="tab = ownerWorksInShift && cassaDraft.hasData ? 'cassa' : 'shifts'">
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'shifts' }" @click="tab = 'shifts'">
           <span v-if="pendingShifts.length" class="cc-nav-dot">{{ pendingShifts.length }}</span>
           <span class="ico">📋</span>
           <span>اليوميات</span>
@@ -2711,7 +2703,7 @@
         };
         const onCassaSaved = async () => {
           onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-          tab.value = "shifts";
+          tab.value = "home";
           await refreshAll(false);
         };
 
@@ -2749,8 +2741,8 @@
         });
 
         const activeBottomNav = computed(() => {
-          if (tab.value === "home") return "home";
-          if (tab.value === "cassa" || tab.value === "shifts" || tab.value === "workers") return "shifts";
+          if (tab.value === "home" || tab.value === "cassa") return "home";
+          if (tab.value === "shifts" || tab.value === "workers") return "shifts";
           if (tab.value === "stock") return "stock";
           return "cafe";
         });
@@ -3417,7 +3409,7 @@
             recentSettlements.value = setRes.error ? [] : (setRes.data || []);
 
             if (tab.value === "cassa" && !ownerWorksInShift.value) {
-              tab.value = "shifts";
+              tab.value = "home";
             }
 
             if (stockDetail.item) {
