@@ -17,6 +17,15 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .cc-segment.four {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .cc-segment.four .cc-seg-btn {
+      font-size: 0.77rem;
+      padding: 8px 2px;
+      white-space: nowrap;
+    }
+
     .cc-year-switcher {
       display: grid;
       grid-template-columns: auto 1fr auto;
@@ -102,36 +111,6 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .cc-multi-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      max-height: 310px;
-      overflow-y: auto;
-      padding: 2px;
-      margin-bottom: 12px;
-    }
-    .cc-multi-card {
-      background: var(--surface);
-      border: 1.5px solid var(--border);
-      border-radius: 12px;
-      padding: 9px 10px;
-      text-align: right;
-      font-family: inherit;
-      color: var(--text);
-      touch-action: manipulation;
-    }
-    .cc-multi-card.selected {
-      border-color: var(--primary);
-      background: var(--primary-soft);
-      color: var(--primary-dark);
-    }
-    .cc-multi-card.exists {
-      opacity: 0.55;
-      border-style: dashed;
-      background: #f9fafb;
-    }
-
     @keyframes cc-spin {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -144,18 +123,6 @@
     .cc-chip.exists {
       border-style: dashed;
       color: var(--muted);
-    }
-    .cc-picked-banner {
-      background: var(--primary-soft);
-      color: var(--primary-dark);
-      border: 1px solid #99f6e4;
-      border-radius: 12px;
-      padding: 10px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
     }
 
     .cc-inv-top-grid {
@@ -211,13 +178,6 @@
       border-top: 1px solid var(--border);
       box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
       z-index: 5;
-    }
-    .cc-quick-add-box {
-      background: #f0fdfa;
-      border: 1px solid #99f6e4;
-      border-radius: 12px;
-      padding: 10px;
-      margin-bottom: 10px;
     }
 
     .cc-chart-wrap {
@@ -326,7 +286,7 @@
     <div v-else-if="!currentUserId" class="container">
       <div class="card login-box">
         <h2 style="margin:0 0 6px;">CassaCafe — دخول المالك</h2>
-        <p class="muted" style="margin:0 0 18px;">متابعة اليوميات والمخزن وحسابات العمال</p>
+        <p class="muted" style="margin:0 0 18px;">متابعة المحاسبة والمخزن وإعدادات المقهى</p>
 
         <form @submit.prevent="login">
           <div class="field">
@@ -381,7 +341,7 @@
 
         <div class="cc-top-actions">
           <button
-            v-if="['cassa', 'shift_detail', 'menu', 'finance', 'settings', 'archive'].includes(tab)"
+            v-if="tab === 'cassa' || tab === 'shift_detail'"
             class="cc-back-btn cc-tap"
             @click="goBackInApp"
           >
@@ -397,22 +357,37 @@
             >
               <option v-for="c in availableCafes" :key="c.id" :value="c.id">{{ formatCafeTitle(c.name) }}</option>
             </select>
-            <button class="cc-icon-btn cc-tap" @click="openArchive" title="الأرشيف والرسم البياني">📊</button>
             <button class="cc-icon-btn cc-tap" @click="refreshAll(true)" :disabled="busy" title="تحديث البيانات">
               <span :class="{ 'cc-spinning': refreshing }">🔄</span>
             </button>
           </template>
 
-          <button v-if="tab === 'shifts' && canWrite" class="cc-pill-btn cc-tap" @click="openShiftModal(null)">+ يومية</button>
-          <button v-if="tab === 'stock' && stockSubTab === 'items' && canWrite" class="cc-pill-btn cc-tap" @click="openStockItemModal(null)">+ إضافة بضاعة</button>
-          <button v-if="tab === 'stock' && stockSubTab === 'invoices' && canWrite" class="cc-pill-btn cc-tap" @click="openInvoiceModal">+ فاتورة شراء</button>
-          <button v-if="tab === 'menu' && canWrite" class="cc-pill-btn cc-tap" @click="openProductModal(null)">+ سلعة</button>
-          <button v-if="tab === 'finance' && canWrite" class="cc-pill-btn cc-tap" @click="openFixedModal">+ مصروف</button>
+          <button
+            v-if="tab === 'accounting' && accountingSubTab === 'shifts' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openShiftModal(null)"
+          >
+            + يومية
+          </button>
+          <button
+            v-if="tab === 'accounting' && accountingSubTab === 'fixed' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openFixedModal"
+          >
+            + مصروف
+          </button>
+          <button
+            v-if="tab === 'stock' && stockSubTab === 'invoices' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openInvoiceModal"
+          >
+            + فاتورة شراء
+          </button>
         </div>
       </header>
 
       <main class="cc-main">
-        <!-- ==================== 0. الصفحة الرئيسية ==================== -->
+        <!-- ==================== 1. الرئيسية ==================== -->
         <section v-if="tab === 'home'">
           <div v-if="!canWrite" class="cc-alert danger">
             <strong>وضع القراءة فقط:</strong>
@@ -425,14 +400,14 @@
           <div
             v-if="pendingCount > 0"
             class="cc-alert cc-alert-click cc-tap"
-            @click="pendingShifts.length ? navigateTab('shifts') : navigateTab('stock', 'invoices')"
+            @click="pendingShifts.length ? navigateTab('accounting', 'shifts') : navigateTab('stock', 'invoices')"
           >
             <span>🔔 يوجد {{ pendingCount }} عملية للمراجعة والاعتماد</span>
             <span>عرض ⬅</span>
           </div>
 
           <div v-if="dueFixedAlerts.length" class="cc-alert">
-            <strong style="display:block; margin-bottom:6px;">تذكير مصاريف ثابتة مستحقّة:</strong>
+            <strong style="display:block; margin-bottom:6px;">تذكير مصاريف قارّة مستحقّة:</strong>
             <div v-for="fe in dueFixedAlerts" :key="fe.id" class="row" style="margin-bottom:6px;">
               <span style="font-size:0.84rem;">
                 • <strong>{{ fe.title }}</strong> — <bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي
@@ -447,11 +422,11 @@
               <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> <small>مي</small>
             </div>
             <div class="cc-hero-split">
-              <div class="cc-hero-cell cc-tap" @click="navigateTab('shifts')">
+              <div class="cc-hero-cell cc-tap" @click="navigateTab('accounting', 'shifts')">
                 <span>المداخيل ▲</span>
                 <strong><bdi class="num-ltr">{{ formatMi(monthStats.salesMi) }}</bdi> مي</strong>
               </div>
-              <div class="cc-hero-cell cc-tap" @click="navigateTab('finance')">
+              <div class="cc-hero-cell cc-tap" @click="navigateTab('accounting', 'fixed')">
                 <span>كل المصاريف ▼</span>
                 <strong><bdi class="num-ltr">{{ formatMi(monthStats.totalExpensesMi) }}</bdi> مي</strong>
               </div>
@@ -473,11 +448,11 @@
             </button>
           </div>
 
-          <div v-if="monthStats.fixedUnpaidMi > 0" class="cc-summary-row cc-tap" @click="navigateTab('finance')">
+          <div v-if="monthStats.fixedUnpaidMi > 0" class="cc-summary-row cc-tap" @click="navigateTab('accounting', 'fixed')">
             <div class="cc-summary-right">
               <div class="cc-summary-ico" style="background:var(--warn-soft); color:#92400e;">🧾</div>
               <div>
-                <div class="muted" style="font-size:0.78rem;">مصاريف ثابتة لم تُدفع بعد</div>
+                <div class="muted" style="font-size:0.78rem;">مصاريف قارّة لم تُدفع بعد</div>
                 <strong style="font-size:1rem;"><bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي</strong>
               </div>
             </div>
@@ -485,7 +460,7 @@
           </div>
         </section>
 
-        <!-- ==================== 0.5 شاشة الكاسة الحية للمالك (المكوّن الموحّد) ==================== -->
+        <!-- ==================== 1.5 الكاسة الحية للمالك ==================== -->
         <section v-if="tab === 'cassa'">
           <div v-if="!ownerWorksInShift" class="cc-alert" style="font-size:0.84rem;">
             <strong>كاسة المالك (طوارئ):</strong> يمكنك تسجيل هذه الوردية بنفسك (بدون أجر) لتغطية غياب عامل.
@@ -502,25 +477,48 @@
             :can-write="canWrite"
             @saved="onCassaSaved"
             @notify="notify($event.text, $event.type)"
-            @open-menu="navigateTab('menu'); openProductModal(null)"
+            @open-menu="navigateTab('settings', 'catalog')"
             @draft-change="onCassaDraftChange"
             @modal-open="pushHistoryGuard()"
           ></shift-board>
         </section>
 
-        <!-- ==================== 1. اليوميات والعمال ==================== -->
-        <section v-if="tab === 'shifts' || tab === 'workers'">
-          <div v-if="!isOwnerOnly" class="cc-segment">
-            <button class="cc-seg-btn cc-tap" :class="{ active: tab === 'shifts' }" @click="navigateTab('shifts')">
-              اليوميات
-              <span v-if="pendingShifts.length" class="badge badge-warn">{{ pendingShifts.length }}</span>
+        <!-- ==================== 2. المحاسبة (اليوميات | القارّة | التسويات | الأرشيف) ==================== -->
+        <section v-if="tab === 'accounting'">
+          <div class="cc-segment" :class="isOwnerOnly ? 'three' : 'four'">
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'shifts' }"
+              @click="navigateTab('accounting', 'shifts')"
+            >
+              اليوميات<span v-if="pendingShifts.length" class="badge badge-warn" style="margin-right:3px;">{{ pendingShifts.length }}</span>
             </button>
-            <button class="cc-seg-btn cc-tap" :class="{ active: tab === 'workers' }" @click="navigateTab('workers')">
-              العمال ({{ activeWorkers.length }})
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'fixed' }"
+              @click="navigateTab('accounting', 'fixed')"
+            >
+              القارّة
+            </button>
+            <button
+              v-if="!isOwnerOnly"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'settlements' }"
+              @click="navigateTab('accounting', 'settlements')"
+            >
+              التسويات
+            </button>
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'archive' }"
+              @click="navigateTab('accounting', 'archive')"
+            >
+              الأرشيف
             </button>
           </div>
 
-          <template v-if="tab === 'shifts'">
+          <!-- 2.1 اليوميات (الشهر الحالي) -->
+          <div v-if="accountingSubTab === 'shifts'">
             <div v-if="attentionShifts.length" style="margin-bottom:14px;">
               <strong style="display:block; margin-bottom:8px; color:var(--warn);">
                 يوميات للمراجعة ({{ attentionShifts.length }})
@@ -564,7 +562,6 @@
 
             <div class="row" style="margin-bottom:8px;">
               <strong>يوميات {{ currentMonthLabel }} ({{ groupedMonthShifts.length }} يوم)</strong>
-              <button type="button" class="btn btn-sm btn-outline" @click="openArchive">📊 الأرشيف</button>
             </div>
 
             <div v-if="!groupedMonthShifts.length" class="card" style="text-align:center;">
@@ -601,10 +598,75 @@
                 </div>
               </div>
             </div>
-          </template>
+          </div>
 
-          <!-- قسم العمال -->
-          <template v-if="tab === 'workers' && !isOwnerOnly">
+          <!-- 2.2 المصاريف القارّة وتفصيل الشهر -->
+          <div v-if="accountingSubTab === 'fixed'">
+            <div class="card">
+              <h3 style="margin:0 0 10px;">تفصيل شهر {{ currentMonthLabel }}</h3>
+              <div class="row" style="margin-bottom:6px;">
+                <span>إجمالي المبيعات</span>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">+{{ formatMi(monthStats.salesMi) }}</bdi> مي</strong>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <span>المصاريف اليومية</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.expensesMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="!isOwnerOnly || monthStats.wagesMi > 0" class="row" style="margin-bottom:6px;">
+                <span>أجور العمال</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.wagesMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="hasFeature('stock')" class="row" style="margin-bottom:6px;">
+                <span>فواتير المخزن المعتمدة</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.invoicesMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="hasFeature('stock') && monthStats.supplierCreditMi > 0" class="muted" style="margin-bottom:6px; font-size:0.82rem;">
+                (منها <bdi class="num-ltr">{{ formatMi(monthStats.supplierCreditMi) }}</bdi> مي كريدي مزوّد غير مدفوع نقداً بعد)
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <span>المصاريف القارّة المدفوعة</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.fixedPaidMi) }}</bdi> مي</strong>
+              </div>
+              <hr class="divider" />
+              <div class="row" style="font-size:1.05rem;">
+                <strong>ربح الشهر</strong>
+                <strong :style="{ color: monthStats.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                  <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> مي
+                </strong>
+              </div>
+              <div v-if="monthStats.fixedUnpaidMi > 0" class="muted" style="margin-top:6px;">
+                مصاريف قارّة غير مدفوعة بعد: <bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي
+              </div>
+            </div>
+
+            <strong style="display:block; margin:14px 0 8px;">المصاريف القارّة ({{ fixedExpenses.length }})</strong>
+            <div v-if="!fixedExpenses.length" class="card" style="text-align:center;">
+              <p class="muted">لا توجد مصاريف قارّة مسجّلة لشهر {{ currentMonthLabel }}.</p>
+            </div>
+
+            <div v-for="fe in fixedExpenses" :key="fe.id" class="card">
+              <div class="row" style="margin-bottom:6px;">
+                <div>
+                  <strong>{{ fe.title }}</strong>
+                  <span v-if="fe.due_date" class="muted num-ltr" style="margin-right:6px;">{{ fe.due_date }}</span>
+                </div>
+                <span class="badge" :class="fe.paid_at ? 'badge-ok' : 'badge-warn'">
+                  {{ fe.paid_at ? "مدفوع" : "غير مدفوع" }}
+                </span>
+              </div>
+              <div class="row">
+                <strong><bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي</strong>
+                <div class="row" v-if="canWrite">
+                  <button v-if="!fe.paid_at" class="btn btn-sm btn-primary" @click="markFixedPaid(fe)" :disabled="busy">تم الدفع</button>
+                  <button v-else class="btn btn-sm btn-outline" @click="markFixedUnpaid(fe)" :disabled="busy">إلغاء الدفع</button>
+                  <button class="btn btn-sm btn-danger-soft" @click="deleteFixedExpense(fe)" :disabled="busy">حذف</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.3 تسويات العمال (المحاسبة المالية فقط) -->
+          <div v-if="accountingSubTab === 'settlements' && !isOwnerOnly">
             <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
               <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
             </div>
@@ -612,16 +674,15 @@
             <div v-for="w in activeWorkers" :key="w.id" class="card">
               <div class="row" style="margin-bottom:8px;">
                 <div>
-                  <strong style="font-size:1.05rem;">{{ w.display_name }}</strong>
+                  <strong style="font-size:1.02rem;">{{ w.display_name }}</strong>
                   <span class="badge badge-info ltr" style="margin-right:6px;">{{ w.slot }}</span>
-                  <span v-if="!w.user_id" class="badge" style="background:#f3f4f6; color:var(--muted); margin-right:4px;">دون حساب</span>
                 </div>
-                <span class="muted">الأجر: <strong><bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي</strong></span>
+                <span class="muted" style="font-size:0.82rem;">الأجر: <strong><bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي</strong></span>
               </div>
 
               <div class="grid-3-inline" style="margin-bottom:10px;">
                 <div class="stat" style="padding:8px 4px;">
-                  <div class="stat-val" style="font-size:1rem;">{{ workerSummary(w).shiftsCount }}</div>
+                  <div class="stat-val">{{ workerSummary(w).shiftsCount }}</div>
                   <div class="stat-lbl">غير مُسوّاة</div>
                 </div>
                 <div class="stat" style="padding:8px 4px;">
@@ -646,16 +707,13 @@
                 </span>
               </div>
 
-              <div class="row" v-if="canWrite" style="gap:6px;">
-                <button class="btn btn-sm btn-primary" @click="openSettleModal(w)" :disabled="busy">تسوية الحساب</button>
-                <button class="btn btn-sm btn-outline" @click="openEditWorkerModal(w)" :disabled="busy">الاسم والأجر</button>
-                <button v-if="w.user_id" class="btn btn-sm btn-outline" @click="openPinModal(w)" :disabled="busy">PIN</button>
-                <button class="btn btn-sm btn-warn" @click="openResetModal(w)" :disabled="busy">تصفير</button>
-              </div>
+              <button v-if="canWrite" class="btn btn-primary btn-block" @click="openSettleModal(w)" :disabled="busy">
+                💰 تسوية الحساب الآن
+              </button>
             </div>
 
             <div v-if="recentSettlements.length" style="margin-top:14px;">
-              <strong style="display:block; margin-bottom:8px;">آخر التسويات</strong>
+              <strong style="display:block; margin-bottom:8px;">سجل آخر التسويات</strong>
               <div v-for="st in recentSettlements.slice(0, 15)" :key="st.id" class="card" style="padding:10px;">
                 <div class="row" style="margin-bottom:4px;">
                   <strong>{{ memberNameById(st.worker_member_id) }}</strong>
@@ -669,10 +727,241 @@
                 </div>
               </div>
             </div>
-          </template>
+          </div>
+
+          <!-- 2.4 الأرشيف والرسوم البيانية (الشهر الحالي يومياً + الأشهر المنقضية سنوياً) -->
+          <div v-if="accountingSubTab === 'archive'">
+            <div class="cc-segment" style="margin-bottom:12px;">
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: archiveView === 'daily' }"
+                @click="archiveView = 'daily'"
+              >
+                📅 الشهر الحالي (يومي)
+              </button>
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: archiveView === 'yearly' }"
+                @click="openYearlyArchiveView"
+              >
+                📊 الأشهر المنقضية (سنوي)
+              </button>
+            </div>
+
+            <!-- أ) الرسم البياني اليومي للشهر الحالي -->
+            <template v-if="archiveView === 'daily'">
+              <div class="cc-chart-wrap">
+                <div class="row" style="margin-bottom:8px;">
+                  <strong style="font-size:0.92rem;">تطوّر {{ currentMonthLabel }} (يوم بيوم)</strong>
+                  <span class="muted" style="font-size:0.76rem;">{{ dailyChart.activeDaysCount }} يوم مسجّل</span>
+                </div>
+
+                <div class="cc-segment three" style="margin-bottom:10px;">
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'net' }" @click="dailyChartMetric = 'net'">الصافي</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'sales' }" @click="dailyChartMetric = 'sales'">المداخيل</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'expenses' }" @click="dailyChartMetric = 'expenses'">المصاريف</button>
+                </div>
+
+                <svg viewBox="0 0 360 165" class="cc-chart-svg" role="img" aria-label="رسم بياني يومي للشهر الحالي">
+                  <line x1="6" :y1="dailyChart.zeroY" x2="354" :y2="dailyChart.zeroY" stroke="#e5e7eb" stroke-width="1.2" />
+                  <g
+                    v-for="bar in dailyChart.bars"
+                    :key="bar.work_date"
+                    style="cursor:pointer;"
+                    @click="dailySelectedDate = bar.work_date"
+                  >
+                    <rect :x="bar.slotX" y="4" :width="bar.slotW" height="156" fill="transparent" />
+                    <rect
+                      v-if="dailySelectedDate === bar.work_date"
+                      :x="bar.slotX"
+                      y="6"
+                      :width="bar.slotW"
+                      height="152"
+                      rx="4"
+                      fill="#f0fdfa"
+                    />
+                    <rect
+                      :x="bar.x"
+                      :y="bar.y"
+                      :width="bar.w"
+                      :height="bar.h"
+                      rx="2.5"
+                      :fill="bar.color"
+                      :opacity="dailySelectedDate === bar.work_date ? 1 : (bar.hasData ? 0.8 : 0.22)"
+                    />
+                    <text
+                      v-if="bar.showLabel || dailySelectedDate === bar.work_date"
+                      :x="bar.cx"
+                      y="153"
+                      text-anchor="middle"
+                      font-size="8"
+                      :font-weight="dailySelectedDate === bar.work_date ? '800' : '600'"
+                      :fill="dailySelectedDate === bar.work_date ? '#0a544e' : '#6b7280'"
+                    >
+                      {{ bar.dayNum }}
+                    </text>
+                  </g>
+                </svg>
+
+                <div v-if="dailyFocusDay" class="cc-chart-focus">
+                  <div>
+                    <strong class="num-ltr">{{ dailyFocusDay.work_date }}</strong>
+                    <div class="muted" style="font-size:0.76rem;">
+                      مداخيل: <bdi class="num-ltr">{{ formatMi(dailyFocusDay.salesMi) }}</bdi>
+                      • مصاريف+أجور: <bdi class="num-ltr">{{ formatMi(dailyFocusDay.expensesMi + dailyFocusDay.wagesMi) }}</bdi>
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <strong :style="{ color: dailyFocusDay.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                      <bdi class="num-ltr">{{ formatMi(dailyFocusDay.netMi) }}</bdi> مي
+                    </strong>
+                    <button
+                      v-if="dailyFocusDay.shifts.length"
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      @click="openShiftDetail(dailyFocusDay.shifts[0], dailyFocusDay.shifts)"
+                    >
+                      تفاصيل
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <!-- ب) الأرشيف السنوي والرسم البياني للأشهر -->
+            <template v-else>
+              <div class="cc-year-switcher">
+                <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(-1)" :disabled="archiveLoading">السنة السابقة</button>
+                <div class="cc-year-label">{{ archiveYear }}</div>
+                <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(1)" :disabled="archiveLoading">السنة التالية</button>
+              </div>
+
+              <div class="grid-3-inline" style="margin-bottom:12px;">
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem;" :style="{ color: archiveYearTotals.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                    {{ formatMi(archiveYearTotals.netMi) }}
+                  </div>
+                  <div class="stat-lbl">ربح {{ archiveYear }} (مي)</div>
+                </div>
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--primary);">{{ formatMi(archiveYearTotals.salesMi) }}</div>
+                  <div class="stat-lbl">المداخيل (مي)</div>
+                </div>
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--danger);">{{ formatMi(archiveYearTotals.expensesMi) }}</div>
+                  <div class="stat-lbl">المصاريف (مي)</div>
+                </div>
+              </div>
+
+              <div class="cc-chart-wrap">
+                <div class="cc-segment three" style="margin-bottom:10px;">
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'net' }" @click="archiveMetric = 'net'">الربح</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'sales' }" @click="archiveMetric = 'sales'">المداخيل</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'expenses' }" @click="archiveMetric = 'expenses'">المصاريف</button>
+                </div>
+
+                <div v-if="archiveLoading" class="muted" style="text-align:center; padding:45px 0;">جارٍ تحميل بيانات {{ archiveYear }}...</div>
+                <template v-else>
+                  <svg viewBox="0 0 360 165" class="cc-chart-svg" role="img" aria-label="رسم بياني للأشهر">
+                    <line x1="6" :y1="archiveChart.zeroY" x2="354" :y2="archiveChart.zeroY" stroke="#e5e7eb" stroke-width="1.2" />
+                    <g
+                      v-for="bar in archiveChart.bars"
+                      :key="bar.monthKey"
+                      style="cursor:pointer;"
+                      @click="archiveSelectedMonth = bar.monthKey"
+                    >
+                      <rect :x="bar.slotX" y="4" :width="bar.slotW" height="156" fill="transparent" />
+                      <rect
+                        v-if="archiveSelectedMonth === bar.monthKey"
+                        :x="bar.slotX + 1"
+                        y="6"
+                        :width="bar.slotW - 2"
+                        height="152"
+                        rx="6"
+                        fill="#f0fdfa"
+                      />
+                      <rect
+                        :x="bar.x"
+                        :y="bar.y"
+                        :width="bar.w"
+                        :height="bar.h"
+                        rx="4"
+                        :fill="bar.color"
+                        :opacity="archiveSelectedMonth === bar.monthKey ? 1 : (bar.hasData ? 0.78 : 0.22)"
+                      />
+                      <text
+                        :x="bar.cx"
+                        y="153"
+                        text-anchor="middle"
+                        font-size="8.5"
+                        :font-weight="archiveSelectedMonth === bar.monthKey ? '800' : '600'"
+                        :fill="archiveSelectedMonth === bar.monthKey ? '#0a544e' : '#6b7280'"
+                      >
+                        {{ bar.shortName }}
+                      </text>
+                    </g>
+                  </svg>
+
+                  <div v-if="archiveFocusMonth" class="cc-chart-focus">
+                    <div>
+                      <strong>{{ archiveFocusMonth.label }}</strong>
+                      <div class="muted" style="font-size:0.76rem;">
+                        مداخيل: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.salesMi) }}</bdi>
+                        • مصاريف: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.expensesMi) }}</bdi>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <strong :style="{ color: archiveFocusMonth.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                        <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.netMi) }}</bdi> مي
+                      </strong>
+                      <button
+                        v-if="archiveFocusMonth.hasData"
+                        type="button"
+                        class="btn btn-sm btn-primary"
+                        @click="openArchiveMonthDetail(archiveFocusMonth)"
+                      >
+                        تفاصيل
+                      </button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+
+              <strong style="display:block; margin-bottom:8px;">الأشهر المسجّلة في {{ archiveYear }} ({{ archiveActiveMonths.length }})</strong>
+              <div v-if="!archiveLoading && !archiveActiveMonths.length" class="card" style="text-align:center;">
+                <p class="muted">لا توجد بيانات مسجّلة في سنة {{ archiveYear }}.</p>
+              </div>
+
+              <div
+                v-for="m in archiveActiveMonths"
+                :key="m.monthKey"
+                class="cc-archive-row cc-tap"
+                @click="openArchiveMonthDetail(m)"
+              >
+                <div>
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <strong style="font-size:0.95rem;">{{ m.label }}</strong>
+                    <span v-if="m.monthKey === currentServerMonth" class="badge badge-info">الشهر الحالي</span>
+                  </div>
+                  <div class="muted" style="font-size:0.78rem; margin-top:3px;">
+                    مداخيل: <strong><bdi class="num-ltr">{{ formatMi(m.salesMi) }}</bdi></strong>
+                    • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(m.expensesMi) }}</bdi></strong>
+                  </div>
+                </div>
+                <div style="text-align:left; flex-shrink:0;">
+                  <strong :style="{ color: m.netMi >= 0 ? 'var(--ok)' : 'var(--danger)', display: 'block' }">
+                    <bdi class="num-ltr">{{ formatMi(m.netMi) }}</bdi> مي
+                  </strong>
+                  <span class="muted" style="font-size:0.74rem; font-weight:700;">عرض ⬅</span>
+                </div>
+              </div>
+            </template>
+          </div>
         </section>
 
-        <!-- ==================== 1.5 صفحة تفاصيل اليومية المستقلة ==================== -->
+        <!-- ==================== 2.5 صفحة تفاصيل اليومية المستقلة ==================== -->
         <section v-if="tab === 'shift_detail' && detailShift.shift">
           <div v-if="detailShift.dayShifts.length > 1" class="cc-segment" style="margin-bottom:10px;">
             <button
@@ -897,7 +1186,7 @@
           </template>
         </section>
 
-        <!-- ==================== 2. المخزن والفواتير ==================== -->
+        <!-- ==================== 3. المخزن (الكميات والجرد | فواتير الشراء) ==================== -->
         <section v-if="tab === 'stock' && hasFeature('stock')">
           <div
             class="cc-summary-row cc-tap"
@@ -922,7 +1211,7 @@
 
           <div class="cc-segment">
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'items' }" @click="navigateTab('stock', 'items')">
-              البضائع ({{ stockItems.length }})
+              الكميات والجرد ({{ stockItems.length }})
             </button>
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'invoices' }" @click="navigateTab('stock', 'invoices')">
               فواتير الشراء
@@ -930,6 +1219,7 @@
             </button>
           </div>
 
+          <!-- 3.1 الكميات والجرد فقط -->
           <div v-if="stockSubTab === 'items'">
             <div class="cc-chips" style="margin-bottom:10px;">
               <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'all' }" @click="stockFilter = 'all'">
@@ -942,15 +1232,15 @@
 
             <div v-if="!filteredStockItems.length" class="card" style="text-align:center; padding:18px 12px;">
               <p class="muted" style="margin:0 0 12px;">
-                {{ stockFilter === 'low' ? "لا توجد نواقص حالياً." : "المخزن فارغ — أضف بضائع المقهى الآن لتتابع رصيدها وتكاليفها." }}
+                {{ stockFilter === 'low' ? "لا توجد نواقص حالياً." : "المخزن فارغ — أضف المواد من «الإعدادات ← القهوة والسلع» لتظهر هنا." }}
               </p>
               <button
                 v-if="canWrite && stockFilter === 'all' && !stockItems.length"
                 type="button"
                 class="btn btn-primary"
-                @click="openStockItemModal(null)"
+                @click="navigateTab('settings', 'catalog')"
               >
-                + اختيار بضائع المقهى (متعدد)
+                ⚙️ فتح إعدادات القهوة والسلع
               </button>
             </div>
 
@@ -966,7 +1256,7 @@
                   {{ st.name }}
                   <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
                 </div>
-                <div class="muted" style="font-size:0.76rem;">اضغط لمفصل التحركات والجرد</div>
+                <div class="muted" style="font-size:0.76rem;">اضغط للجرد والتالف وسجل التحركات</div>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <span
@@ -980,6 +1270,7 @@
             </div>
           </div>
 
+          <!-- 3.2 فواتير الشراء -->
           <div v-if="stockSubTab === 'invoices'">
             <div v-if="pendingInvoices.length" style="margin-bottom:14px;">
               <strong style="display:block; margin-bottom:8px; color:var(--warn);">فواتير للمراجعة ({{ pendingInvoices.length }})</strong>
@@ -1008,7 +1299,6 @@
 
             <div class="row" style="margin-bottom:8px;">
               <strong>فواتير {{ currentMonthLabel }} ({{ monthInvoices.length }})</strong>
-              <button type="button" class="btn btn-sm btn-outline" @click="openArchive">📊 الأرشيف</button>
             </div>
 
             <div v-if="!monthInvoices.length" class="card" style="text-align:center;">
@@ -1042,342 +1332,145 @@
           </div>
         </section>
 
-        <!-- ==================== 3. باب المقهى ==================== -->
-        <section v-if="tab === 'cafe'">
-          <div class="cc-module-grid">
-            <button v-if="canWrite && !ownerWorksInShift" class="cc-module-item cc-tap" @click="navigateTab('cassa')">
-              <div class="cc-module-ico" style="background:var(--primary-soft);">☕</div>
-              <span>{{ cassaDraft.hasData ? "متابعة كاسة الطوارئ" : "كاسة المالك (طوارئ)" }}</span>
-            </button>
-            <button class="cc-module-item cc-tap" @click="navigateTab('menu')">
-              <div class="cc-module-ico">☕</div>
-              <span>السلع والأسعار ({{ products.length }})</span>
-            </button>
-            <button class="cc-module-item cc-tap" @click="openArchive">
-              <div class="cc-module-ico">📊</div>
-              <span>الأرشيف</span>
-            </button>
-            <button class="cc-module-item cc-tap" @click="navigateTab('finance')">
-              <div class="cc-module-ico">🧾</div>
-              <span>المصاريف الثابتة</span>
-            </button>
-            <button class="cc-module-item cc-tap" @click="navigateTab('settings')">
-              <div class="cc-module-ico">⚙️</div>
-              <span>الإعدادات</span>
-            </button>
-            <a v-if="isSuperAdmin" href="./super-admin.html" class="cc-module-item cc-tap">
-              <div class="cc-module-ico">🛡️</div>
-              <span>لوحة المشرف</span>
-            </a>
-            <button class="cc-module-item cc-tap" @click="refreshAll(true)" :disabled="busy">
-              <div class="cc-module-ico"><span :class="{ 'cc-spinning': refreshing }">🔄</span></div>
-              <span>{{ refreshing ? "جارٍ التحديث..." : "تحديث البيانات" }}</span>
-            </button>
-            <button class="cc-module-item cc-tap" style="color:var(--danger);" @click="logout">
-              <div class="cc-module-ico" style="background:var(--danger-soft);">🚪</div>
-              <span>خروج</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- ==================== 4. صفحة الأرشيف والرسم البياني ==================== -->
-        <section v-if="tab === 'archive'">
-          <div class="cc-year-switcher">
-            <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(-1)" :disabled="archiveLoading">السنة السابقة</button>
-            <div class="cc-year-label">{{ archiveYear }}</div>
-            <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(1)" :disabled="archiveLoading">السنة التالية</button>
-          </div>
-
-          <div class="grid-3-inline" style="margin-bottom:12px;">
-            <div class="stat" style="padding:10px 4px;">
-              <div class="stat-val num-ltr" style="font-size:0.9rem;" :style="{ color: archiveYearTotals.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
-                {{ formatMi(archiveYearTotals.netMi) }}
-              </div>
-              <div class="stat-lbl">ربح {{ archiveYear }} (مي)</div>
-            </div>
-            <div class="stat" style="padding:10px 4px;">
-              <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--primary);">{{ formatMi(archiveYearTotals.salesMi) }}</div>
-              <div class="stat-lbl">المداخيل (مي)</div>
-            </div>
-            <div class="stat" style="padding:10px 4px;">
-              <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--danger);">{{ formatMi(archiveYearTotals.expensesMi) }}</div>
-              <div class="stat-lbl">المصاريف (مي)</div>
-            </div>
-          </div>
-
-          <div class="cc-chart-wrap">
-            <div class="cc-segment three" style="margin-bottom:10px;">
-              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'net' }" @click="archiveMetric = 'net'">الربح</button>
-              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'sales' }" @click="archiveMetric = 'sales'">المداخيل</button>
-              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'expenses' }" @click="archiveMetric = 'expenses'">المصاريف</button>
-            </div>
-
-            <div v-if="archiveLoading" class="muted" style="text-align:center; padding:45px 0;">جارٍ تحميل بيانات {{ archiveYear }}...</div>
-            <template v-else>
-              <svg viewBox="0 0 360 165" class="cc-chart-svg" role="img" aria-label="رسم بياني للأشهر">
-                <line x1="6" :y1="archiveChart.zeroY" x2="354" :y2="archiveChart.zeroY" stroke="#e5e7eb" stroke-width="1.2" />
-                <g
-                  v-for="bar in archiveChart.bars"
-                  :key="bar.monthKey"
-                  style="cursor:pointer;"
-                  @click="archiveSelectedMonth = bar.monthKey"
-                >
-                  <rect :x="bar.slotX" y="4" :width="bar.slotW" height="156" fill="transparent" />
-                  <rect
-                    v-if="archiveSelectedMonth === bar.monthKey"
-                    :x="bar.slotX + 1"
-                    y="6"
-                    :width="bar.slotW - 2"
-                    height="152"
-                    rx="6"
-                    fill="#f0fdfa"
-                  />
-                  <rect
-                    :x="bar.x"
-                    :y="bar.y"
-                    :width="bar.w"
-                    :height="bar.h"
-                    rx="4"
-                    :fill="bar.color"
-                    :opacity="archiveSelectedMonth === bar.monthKey ? 1 : (bar.hasData ? 0.78 : 0.22)"
-                  />
-                  <text
-                    :x="bar.cx"
-                    y="153"
-                    text-anchor="middle"
-                    font-size="8.5"
-                    :font-weight="archiveSelectedMonth === bar.monthKey ? '800' : '600'"
-                    :fill="archiveSelectedMonth === bar.monthKey ? '#0a544e' : '#6b7280'"
-                  >
-                    {{ bar.shortName }}
-                  </text>
-                </g>
-              </svg>
-
-              <div v-if="archiveFocusMonth" class="cc-chart-focus">
-                <div>
-                  <strong>{{ archiveFocusMonth.label }}</strong>
-                  <div class="muted" style="font-size:0.76rem;">
-                    مداخيل: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.salesMi) }}</bdi>
-                    • مصاريف: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.expensesMi) }}</bdi>
-                  </div>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong :style="{ color: archiveFocusMonth.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
-                    <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.netMi) }}</bdi> مي
-                  </strong>
-                  <button
-                    v-if="archiveFocusMonth.hasData"
-                    type="button"
-                    class="btn btn-sm btn-primary"
-                    @click="openArchiveMonthDetail(archiveFocusMonth)"
-                  >
-                    تفاصيل
-                  </button>
-                </div>
-              </div>
-            </template>
-          </div>
-
-          <strong style="display:block; margin-bottom:8px;">الأشهر المسجّلة في {{ archiveYear }} ({{ archiveActiveMonths.length }})</strong>
-          <div v-if="!archiveLoading && !archiveActiveMonths.length" class="card" style="text-align:center;">
-            <p class="muted">لا توجد بيانات مسجّلة في سنة {{ archiveYear }}.</p>
-          </div>
-
-          <div
-            v-for="m in archiveActiveMonths"
-            :key="m.monthKey"
-            class="cc-archive-row cc-tap"
-            @click="openArchiveMonthDetail(m)"
-          >
-            <div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <strong style="font-size:0.95rem;">{{ m.label }}</strong>
-                <span v-if="m.monthKey === currentServerMonth" class="badge badge-info">الشهر الحالي</span>
-              </div>
-              <div class="muted" style="font-size:0.78rem; margin-top:3px;">
-                مداخيل: <strong><bdi class="num-ltr">{{ formatMi(m.salesMi) }}</bdi></strong>
-                • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(m.expensesMi) }}</bdi></strong>
-              </div>
-            </div>
-            <div style="text-align:left; flex-shrink:0;">
-              <strong :style="{ color: m.netMi >= 0 ? 'var(--ok)' : 'var(--danger)', display: 'block' }">
-                <bdi class="num-ltr">{{ formatMi(m.netMi) }}</bdi> مي
-              </strong>
-              <span class="muted" style="font-size:0.74rem; font-weight:700;">عرض ⬅</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== 5. صفحة السلع والأسعار ==================== -->
-        <section v-if="tab === 'menu'">
-          <div style="margin-bottom:12px;">
-            <input type="search" v-model.trim="menuSearch" placeholder="ابحث عن سلعة أو صنف..." />
-          </div>
-
-          <div v-if="!filteredProducts.length" class="card" style="text-align:center;">
-            <p class="muted">لا توجد سلع مضافة بعد. اضغط «+ سلعة» بالأعلى للاختيار السريع من القائمة الجاهزة.</p>
-          </div>
-
-          <div v-for="p in filteredProducts" :key="p.id" class="card" :style="p.active ? '' : 'opacity:0.65;'">
-            <div class="row">
-              <div>
-                <strong>{{ p.name }}</strong>
-                <span class="badge badge-info" style="margin-right:6px;">{{ p.category || "عام" }}</span>
-                <span v-if="!p.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
-                <div class="muted" style="margin-top:3px;">
-                  السعر: <strong><bdi class="num-ltr">{{ formatMi(p.price_mi) }}</bdi> مي</strong> / {{ p.sale_unit || "وحدة" }}
-                  <span v-if="p.stock_item_id && p.stock_deduct_qty > 0">
-                    • يخصم <bdi class="num-ltr">{{ p.stock_deduct_qty }}</bdi> من ({{ stockItemNameById(p.stock_item_id) }})
-                  </span>
-                </div>
-              </div>
-              <div class="row" v-if="canWrite">
-                <button class="btn btn-sm btn-outline" @click="openProductModal(p)" :disabled="busy">تعديل</button>
-                <button
-                  class="btn btn-sm"
-                  :class="p.active ? 'btn-warn' : 'btn-primary'"
-                  @click="toggleProductActive(p)"
-                  :disabled="busy"
-                >
-                  {{ p.active ? "إيقاف" : "تفعيل" }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== 6. صفحة تفصيل الشهر والمصاريف الثابتة ==================== -->
-        <section v-if="tab === 'finance'">
-          <div class="card">
-            <div class="row" style="margin-bottom:10px;">
-              <h3 style="margin:0;">تفصيل شهر {{ currentMonthLabel }}</h3>
-              <button type="button" class="btn btn-sm btn-outline" @click="openArchive">📊 الأرشيف</button>
-            </div>
-            <div class="row" style="margin-bottom:6px;">
-              <span>إجمالي المبيعات</span>
-              <strong style="color:var(--ok);"><bdi class="num-ltr">+{{ formatMi(monthStats.salesMi) }}</bdi> مي</strong>
-            </div>
-            <div class="row" style="margin-bottom:6px;">
-              <span>المصاريف اليومية</span>
-              <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.expensesMi) }}</bdi> مي</strong>
-            </div>
-            <div v-if="!isOwnerOnly || monthStats.wagesMi > 0" class="row" style="margin-bottom:6px;">
-              <span>أجور العمال</span>
-              <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.wagesMi) }}</bdi> مي</strong>
-            </div>
-            <div v-if="hasFeature('stock')" class="row" style="margin-bottom:6px;">
-              <span>فواتير المخزن المعتمدة</span>
-              <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.invoicesMi) }}</bdi> مي</strong>
-            </div>
-            <div v-if="hasFeature('stock') && monthStats.supplierCreditMi > 0" class="muted" style="margin-bottom:6px; font-size:0.82rem;">
-              (منها <bdi class="num-ltr">{{ formatMi(monthStats.supplierCreditMi) }}</bdi> مي كريدي مزوّد غير مدفوع نقداً بعد)
-            </div>
-            <div class="row" style="margin-bottom:6px;">
-              <span>المصاريف الثابتة المدفوعة</span>
-              <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.fixedPaidMi) }}</bdi> مي</strong>
-            </div>
-            <hr class="divider" />
-            <div class="row" style="font-size:1.05rem;">
-              <strong>ربح الشهر</strong>
-              <strong :style="{ color: monthStats.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
-                <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> مي
-              </strong>
-            </div>
-            <div v-if="monthStats.fixedUnpaidMi > 0" class="muted" style="margin-top:6px;">
-              مصاريف ثابتة غير مدفوعة بعد: <bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي
-            </div>
-          </div>
-
-          <strong style="display:block; margin:14px 0 8px;">المصاريف الثابتة ({{ fixedExpenses.length }})</strong>
-          <div v-if="!fixedExpenses.length" class="card" style="text-align:center;">
-            <p class="muted">لا توجد مصاريف ثابتة مسجّلة لشهر {{ currentMonthLabel }}.</p>
-          </div>
-
-          <div v-for="fe in fixedExpenses" :key="fe.id" class="card">
-            <div class="row" style="margin-bottom:6px;">
-              <div>
-                <strong>{{ fe.title }}</strong>
-                <span v-if="fe.due_date" class="muted num-ltr" style="margin-right:6px;">{{ fe.due_date }}</span>
-              </div>
-              <span class="badge" :class="fe.paid_at ? 'badge-ok' : 'badge-warn'">
-                {{ fe.paid_at ? "مدفوع" : "غير مدفوع" }}
-              </span>
-            </div>
-            <div class="row">
-              <strong><bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي</strong>
-              <div class="row" v-if="canWrite">
-                <button v-if="!fe.paid_at" class="btn btn-sm btn-primary" @click="markFixedPaid(fe)" :disabled="busy">تم الدفع</button>
-                <button v-else class="btn btn-sm btn-outline" @click="markFixedUnpaid(fe)" :disabled="busy">إلغاء الدفع</button>
-                <button class="btn btn-sm btn-danger-soft" @click="deleteFixedExpense(fe)" :disabled="busy">حذف</button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== 7. الإعدادات ومعلومات المقهى ==================== -->
+        <!-- ==================== 4. الإعدادات (القهوة والسلع | العمال | المقهى) ==================== -->
         <section v-if="tab === 'settings'">
-          <!-- بطاقة إعدادات القهوة المبسّطة (3 خيارات فقط) -->
-          <coffee-settings-card
-            v-if="hasFeature('stock')"
-            :cafe="cafe"
-            :products="products"
-            :stock-items="stockItems"
-            :can-write="canWrite"
-            @saved="refreshAll(false)"
-            @notify="notify($event.text, $event.type)"
-          ></coffee-settings-card>
+          <div class="cc-segment" :class="{ three: !isOwnerOnly }">
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'catalog' }"
+              @click="navigateTab('settings', 'catalog')"
+            >
+              القهوة والسلع
+            </button>
+            <button
+              v-if="!isOwnerOnly"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'workers' }"
+              @click="navigateTab('settings', 'workers')"
+            >
+              العمال ({{ activeWorkers.length }})
+            </button>
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'cafe' }"
+              @click="navigateTab('settings', 'cafe')"
+            >
+              المقهى
+            </button>
+          </div>
 
-          <div class="card">
-            <h3 style="margin:0 0 10px;">معلومات المقهى</h3>
-            <div class="muted" style="line-height:1.95;">
-              الاسم: <strong>{{ cafeDisplayTitle }}</strong><br />
-              <template v-if="!isOwnerOnly">
-                رمز الدخول للعمال: <strong class="ltr">{{ cafe.code }}</strong><br />
-              </template>
-              نمط العمل: <strong>{{ WORK_PATTERNS[cafe.work_pattern] || cafe.work_pattern }}</strong><br />
-              <template v-if="!isOwnerOnly && hasFeature('stock')">
-                فواتير المخزن للعمال:
-                <strong>{{ cafe.settings?.worker_invoices_enabled ? "مفعّلة (من المشرف)" : "غير مفعّلة" }}</strong><br />
-              </template>
-              نهاية الاشتراك: <strong>{{ formatDate(cafe.subscription_until) }}</strong>
-              ({{ subDaysLeft > 0 ? `متبقي ${subDaysLeft} يوم` : "منتهي" }})
+          <!-- 4.1 إعدادات القهوة والسلع والمخزن الموحّدة -->
+          <div v-if="settingsSubTab === 'catalog'">
+            <cafe-setup
+              ref="cafeSetupRef"
+              :cafe="cafe"
+              :products="products"
+              :stock-items="stockItems"
+              :can-write="canWrite"
+              @saved="refreshAll(false)"
+              @notify="notify($event.text, $event.type)"
+              @modal-open="pushHistoryGuard()"
+            ></cafe-setup>
+          </div>
+
+          <!-- 4.2 إعدادات العمال (الاسم، الأجر، PIN، تصفير المقعد) -->
+          <div v-if="settingsSubTab === 'workers' && !isOwnerOnly">
+            <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
+              <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
             </div>
-            <div class="chip-grid" style="margin-top:10px;">
-              <span
-                v-for="(lbl, key) in FEATURE_LABELS"
-                :key="key"
-                class="badge"
-                :class="hasFeature(key) ? 'badge-ok' : ''"
-                :style="hasFeature(key) ? '' : 'background:#f3f4f6;color:#9ca3af;'"
-              >
-                {{ lbl }}
-              </span>
+
+            <div v-for="w in activeWorkers" :key="w.id" class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div>
+                  <strong style="font-size:1.05rem;">{{ w.display_name }}</strong>
+                  <span class="badge badge-info ltr" style="margin-right:6px;">{{ w.slot }}</span>
+                  <span v-if="!w.user_id" class="badge" style="background:#f3f4f6; color:var(--muted); margin-right:4px;">دون حساب</span>
+                </div>
+                <span class="muted">الأجر: <strong><bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي</strong></span>
+              </div>
+
+              <div class="muted" style="font-size:0.8rem; margin-bottom:10px;">
+                رمز دخول المقهى: <strong class="ltr">{{ cafe.code }}</strong>
+                • المقعد: <strong class="ltr">{{ w.slot }}</strong>
+              </div>
+
+              <div class="row" v-if="canWrite" style="gap:6px;">
+                <button class="btn btn-sm btn-primary" style="flex:1;" @click="openEditWorkerModal(w)" :disabled="busy">الاسم والأجر</button>
+                <button v-if="w.user_id" class="btn btn-sm btn-outline" style="flex:1;" @click="openPinModal(w)" :disabled="busy">تغيير PIN</button>
+                <button class="btn btn-sm btn-warn" style="flex:1;" @click="openResetModal(w)" :disabled="busy">تصفير لعامل جديد</button>
+              </div>
             </div>
           </div>
 
-          <div v-if="hasFeature('trial_feedback') && canWrite" class="card">
-            <h3 style="margin:0 0 8px;">إرسال ملاحظة للمشرف العام</h3>
-            <form @submit.prevent="sendFeedback">
-              <div class="field">
-                <textarea v-model.trim="feedbackNote" rows="3" maxlength="500" required placeholder="اكتب أي اقتراح أو مشكلة واجهتك..."></textarea>
+          <!-- 4.3 معلومات المقهى والحساب -->
+          <div v-if="settingsSubTab === 'cafe'">
+            <div v-if="canWrite && !ownerWorksInShift" class="card" style="padding:12px;">
+              <button class="btn btn-primary btn-block cc-tap" @click="navigateTab('cassa')">
+                ☕ {{ cassaDraft.hasData ? "متابعة كاسة الطوارئ" : "فتح كاسة المالك (طوارئ)" }}
+              </button>
+            </div>
+
+            <div class="card">
+              <h3 style="margin:0 0 10px;">معلومات المقهى</h3>
+              <div class="muted" style="line-height:1.95;">
+                الاسم: <strong>{{ cafeDisplayTitle }}</strong><br />
+                <template v-if="!isOwnerOnly">
+                  رمز الدخول للعمال: <strong class="ltr">{{ cafe.code }}</strong><br />
+                </template>
+                نمط العمل: <strong>{{ WORK_PATTERNS[cafe.work_pattern] || cafe.work_pattern }}</strong><br />
+                <template v-if="!isOwnerOnly && hasFeature('stock')">
+                  فواتير المخزن للعمال:
+                  <strong>{{ cafe.settings?.worker_invoices_enabled ? "مفعّلة (من المشرف)" : "غير مفعّلة" }}</strong><br />
+                </template>
+                نهاية الاشتراك: <strong>{{ formatDate(cafe.subscription_until) }}</strong>
+                ({{ subDaysLeft > 0 ? `متبقي ${subDaysLeft} يوم` : "منتهي" }})
               </div>
-              <button type="submit" class="btn btn-primary btn-block" :disabled="busy || feedbackNote.length < 3">إرسال الملاحظة</button>
-            </form>
+              <div class="chip-grid" style="margin-top:10px;">
+                <span
+                  v-for="(lbl, key) in FEATURE_LABELS"
+                  :key="key"
+                  class="badge"
+                  :class="hasFeature(key) ? 'badge-ok' : ''"
+                  :style="hasFeature(key) ? '' : 'background:#f3f4f6;color:#9ca3af;'"
+                >
+                  {{ lbl }}
+                </span>
+              </div>
+            </div>
+
+            <div v-if="hasFeature('trial_feedback') && canWrite" class="card">
+              <h3 style="margin:0 0 8px;">إرسال ملاحظة للمشرف العام</h3>
+              <form @submit.prevent="sendFeedback">
+                <div class="field">
+                  <textarea v-model.trim="feedbackNote" rows="3" maxlength="500" required placeholder="اكتب أي اقتراح أو مشكلة واجهتك..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" :disabled="busy || feedbackNote.length < 3">إرسال الملاحظة</button>
+              </form>
+            </div>
+
+            <div class="card" style="display:grid; gap:8px;">
+              <a v-if="isSuperAdmin" href="./super-admin.html" class="btn btn-outline btn-block" style="text-align:center;">
+                🛡️ العودة إلى لوحة المشرف العام
+              </a>
+              <button class="btn btn-outline btn-block" @click="refreshAll(true)" :disabled="busy">
+                <span :class="{ 'cc-spinning': refreshing }">🔄</span> {{ refreshing ? "جارٍ التحديث..." : "تحديث البيانات" }}
+              </button>
+              <button class="btn btn-danger-soft btn-block" @click="logout">🚪 تسجيل الخروج</button>
+            </div>
           </div>
         </section>
       </main>
 
-      <!-- الشريط السفلي الثابت -->
+      <!-- الشريط السفلي الثابت (4 أبواب منطقية) -->
       <nav class="cc-bottom-nav" :class="{ 'cols-3': !hasFeature('stock') }">
         <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'home' }" @click="navigateTab('home')">
           <span class="ico">🏠</span>
           <span>الرئيسية</span>
         </button>
-        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'shifts' }" @click="navigateTab('shifts')">
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'accounting' }" @click="navigateTab('accounting')">
           <span v-if="pendingShifts.length" class="cc-nav-dot">{{ pendingShifts.length }}</span>
-          <span class="ico">📋</span>
-          <span>اليوميات</span>
+          <span class="ico">📊</span>
+          <span>المحاسبة</span>
         </button>
         <button
           v-if="hasFeature('stock')"
@@ -1389,9 +1482,9 @@
           <span class="ico">📦</span>
           <span>المخزن</span>
         </button>
-        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'cafe' }" @click="navigateTab('cafe')">
-          <span class="ico">🏪</span>
-          <span>المقهى</span>
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'settings' }" @click="navigateTab('settings')">
+          <span class="ico">⚙️</span>
+          <span>الإعدادات</span>
         </button>
       </nav>
     </div>
@@ -1410,7 +1503,7 @@
         <div class="cc-segment three" style="margin-bottom:12px;">
           <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'summary' }" @click="archiveDetail.subTab = 'summary'">الملخص</button>
           <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'shifts' }" @click="archiveDetail.subTab = 'shifts'">اليوميات ({{ archiveDetail.shifts.length }})</button>
-          <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'expenses' }" @click="archiveDetail.subTab = 'expenses'">الفواتير والمصاريف</button>
+          <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'expenses' }" @click="archiveDetail.subTab = 'expenses'">الفواتير والقارّة</button>
         </div>
 
         <div v-if="archiveDetail.loading" class="muted" style="text-align:center; padding:24px 0;">جارٍ تحميل سجل الشهر...</div>
@@ -1433,7 +1526,7 @@
             <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.invoicesMi) }}</bdi> مي</strong>
           </div>
           <div class="row" style="margin-bottom:6px;">
-            <span>المصاريف الثابتة المدفوعة</span>
+            <span>المصاريف القارّة المدفوعة</span>
             <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.fixedPaidMi) }}</bdi> مي</strong>
           </div>
           <hr class="divider" />
@@ -1444,7 +1537,7 @@
             </strong>
           </div>
           <div v-if="archiveDetail.month.fixedUnpaidMi > 0" class="muted" style="margin-top:6px;">
-            مصاريف ثابتة غير مدفوعة: <bdi class="num-ltr">{{ formatMi(archiveDetail.month.fixedUnpaidMi) }}</bdi> مي
+            مصاريف قارّة غير مدفوعة: <bdi class="num-ltr">{{ formatMi(archiveDetail.month.fixedUnpaidMi) }}</bdi> مي
           </div>
         </div>
 
@@ -1491,8 +1584,8 @@
             </div>
           </template>
 
-          <strong style="display:block; margin:10px 0 6px; font-size:0.86rem; color:var(--muted);">المصاريف الثابتة ({{ archiveDetail.fixed.length }})</strong>
-          <div v-if="!archiveDetail.fixed.length" class="muted">لا توجد مصاريف ثابتة مسجّلة.</div>
+          <strong style="display:block; margin:10px 0 6px; font-size:0.86rem; color:var(--muted);">المصاريف القارّة ({{ archiveDetail.fixed.length }})</strong>
+          <div v-if="!archiveDetail.fixed.length" class="muted">لا توجد مصاريف قارّة مسجّلة.</div>
           <div v-for="fe in archiveDetail.fixed" :key="fe.id" class="row" style="padding:7px 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
             <div>
               <strong>{{ fe.title }}</strong>
@@ -1504,7 +1597,7 @@
       </div>
     </div>
 
-    <!-- 0. نافذة مفصل تحركات مادة المخزن -->
+    <!-- نافذة مفصل تحركات مادة المخزن (الجرد والتالف فقط) -->
     <div v-if="stockDetail.item" class="modal-backdrop" style="z-index:55;" @click.self="stockDetail.item = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1512,7 +1605,7 @@
           <div>
             <h3 style="margin:0;">{{ stockDetail.item.name }}</h3>
             <div class="muted" style="font-size:0.8rem;">
-              {{ stockDetail.item.pack_label || "صندوق" }} = <bdi class="num-ltr">{{ stockDetail.item.pack_size }}</bdi> {{ stockDetail.item.unit }}
+              {{ stockDetail.item.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ stockDetail.item.pack_size }}</bdi> {{ stockDetail.item.unit }}
               • التكلفة: <bdi class="num-ltr">{{ formatMi(stockDetail.item.unit_cost_mi) }}</bdi> مي
             </div>
           </div>
@@ -1539,17 +1632,8 @@
         </div>
 
         <div v-if="canWrite" class="cc-chips" style="margin-bottom:12px;">
-          <button class="btn btn-sm btn-primary" style="flex:1;" @click="openAdjustStockModal(stockDetail.item, 'inventory_count', 0)">جرد / تعديل</button>
+          <button class="btn btn-sm btn-primary" style="flex:1;" @click="openAdjustStockModal(stockDetail.item, 'inventory_count', 0)">جرد / تعديل الكمية</button>
           <button class="btn btn-sm btn-danger-soft" style="flex:1;" @click="openAdjustStockModal(stockDetail.item, 'waste', -1)">⚠️ تالف (-1)</button>
-          <button class="btn btn-sm btn-outline" @click="openStockItemModal(stockDetail.item)">بيانات</button>
-          <button
-            class="btn btn-sm"
-            :class="stockDetail.item.active ? 'btn-warn' : 'btn-primary'"
-            @click="toggleStockItemActive(stockDetail.item)"
-            :disabled="busy"
-          >
-            {{ stockDetail.item.active ? "إيقاف" : "تفعيل" }}
-          </button>
         </div>
 
         <div
@@ -1602,7 +1686,7 @@
       </div>
     </div>
 
-    <!-- 1. نافذة تسجيل / تعديل يومية -->
+    <!-- نافذة تسجيل / تعديل يومية -->
     <div v-if="shiftModal.open" class="modal-backdrop" style="z-index:50;" @click.self="shiftModal.open = false">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1660,8 +1744,8 @@
           <div class="field">
             <label>المبيعات (اضغط للإضافة السريعة أو أدخل العدد)</label>
             <div v-if="!shiftModalProducts.length" class="muted">
-              أضف سلعاً في «السلع والأسعار» أولاً.
-              <button type="button" class="btn btn-sm btn-outline" style="margin-right:6px;" @click="shiftModal.open = false; navigateTab('menu'); openProductModal(null)">+ إضافة سلعة</button>
+              أضف سلعاً من «الإعدادات ← القهوة والسلع» أولاً.
+              <button type="button" class="btn btn-sm btn-outline" style="margin-right:6px;" @click="shiftModal.open = false; navigateTab('settings', 'catalog')">فتح الإعدادات</button>
             </div>
             <div v-for="p in shiftModalProducts" :key="p.id" class="row" style="padding:7px 0; border-bottom:1px solid var(--border); flex-wrap:nowrap; gap:6px;">
               <div style="flex:1; min-width:0;">
@@ -1758,7 +1842,7 @@
       </div>
     </div>
 
-    <!-- 3. نافذة اعتماد يومية -->
+    <!-- نافذة اعتماد يومية -->
     <div v-if="approveShiftModal.shift" class="modal-backdrop" style="z-index:60;" @click.self="approveShiftModal.shift = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1791,7 +1875,7 @@
       </div>
     </div>
 
-    <!-- 4. نافذة تسوية حساب عامل -->
+    <!-- نافذة تسوية حساب عامل -->
     <div v-if="settleModal.worker" class="modal-backdrop" style="z-index:50;" @click.self="settleModal.worker = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1886,7 +1970,7 @@
       </div>
     </div>
 
-    <!-- 5. نافذة تعديل اسم وأجر عامل -->
+    <!-- نافذة تعديل اسم وأجر عامل -->
     <div v-if="workerEditModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="workerEditModal.worker = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1917,7 +2001,7 @@
       </div>
     </div>
 
-    <!-- 6. نافذة تغيير PIN عامل -->
+    <!-- نافذة تغيير PIN عامل -->
     <div v-if="pinModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="pinModal.worker = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1938,7 +2022,7 @@
       </div>
     </div>
 
-    <!-- 7. نافذة تصفير مقعد لعامل جديد -->
+    <!-- نافذة تصفير مقعد لعامل جديد -->
     <div v-if="resetModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="resetModal.worker = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -1990,355 +2074,7 @@
       </div>
     </div>
 
-    <!-- 8. نافذة إضافة / تعديل سلعة -->
-    <div v-if="productModal.open" class="modal-backdrop" style="z-index:50;" @click.self="productModal.open = false">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">{{ productModal.id ? "تعديل سلعة" : "إضافة سلعة بالضغط" }}</h3>
-          <button class="btn btn-sm btn-outline" @click="productModal.open = false">إغلاق</button>
-        </div>
-
-        <form @submit.prevent="saveProduct(false)">
-          <div class="field">
-            <label>1. اختر الصنف</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="cat in allProductCategories"
-                :key="cat"
-                class="cc-chip cc-tap"
-                :class="{ active: !productModal.customCategoryMode && productModal.category === cat }"
-                @click="selectProductCategory(cat)"
-              >
-                {{ cat }}
-              </button>
-              <button
-                type="button"
-                class="cc-chip cc-tap"
-                :class="{ active: productModal.customCategoryMode }"
-                @click="enableCustomCategory"
-              >
-                + صنف آخر
-              </button>
-            </div>
-            <input
-              v-if="productModal.customCategoryMode"
-              type="text"
-              v-model.trim="productModal.category"
-              maxlength="40"
-              placeholder="اكتب اسم الصنف الجديد (سيظهر كزر دائم بعد الحفظ)"
-              required
-            />
-          </div>
-
-          <div class="field" v-if="!productModal.id && currentCategoryPresets.length && !productModal.customCategoryMode">
-            <label>2. اختر السلعة</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="preset in currentCategoryPresets"
-                :key="preset.name"
-                class="cc-chip cc-tap"
-                :class="{
-                  active: !productModal.customNameMode && productModal.name === preset.name,
-                  exists: existingProductNames.has(preset.name.trim().toLowerCase())
-                }"
-                @click="selectProductPreset(preset)"
-              >
-                <span v-if="existingProductNames.has(preset.name.trim().toLowerCase())">✔ </span>{{ preset.name }}
-              </button>
-              <button
-                type="button"
-                class="cc-chip cc-tap"
-                :class="{ active: productModal.customNameMode }"
-                @click="enableCustomProductName"
-              >
-                + سلعة أخرى (يدوي)
-              </button>
-            </div>
-          </div>
-
-          <div class="cc-picked-banner" v-if="!productModal.id && !productModal.customNameMode && !productModal.customCategoryMode && currentCategoryPresets.length && productModal.name">
-            <div>
-              <div style="font-size:0.74rem; opacity:0.85;">السلعة المختارة</div>
-              <strong>{{ productModal.name }}</strong>
-            </div>
-            <button type="button" class="btn btn-sm btn-outline" @click="productModal.customNameMode = true">تعديل الاسم</button>
-          </div>
-
-          <div
-            class="field"
-            v-if="productModal.id || productModal.customNameMode || productModal.customCategoryMode || !currentCategoryPresets.length"
-          >
-            <label>اسم السلعة *</label>
-            <input
-              type="text"
-              v-model.trim="productModal.name"
-              required
-              minlength="1"
-              maxlength="80"
-              placeholder="اكتب اسم السلعة..."
-            />
-          </div>
-
-          <div class="field">
-            <label>3. سعر البيع (مي) *</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="pr in QUICK_PRICES_MI"
-                :key="pr"
-                class="cc-chip cc-tap num-ltr"
-                :class="{ active: inputToMi(productModal.price_mi_text) === pr }"
-                @click="setQuickPrice(pr)"
-              >
-                {{ formatMi(pr) }}
-              </button>
-            </div>
-            <div class="cc-stepper" style="width:100%;">
-              <button type="button" class="cc-step-btn cc-tap ltr" @click="bumpProductPrice(-100)">-100</button>
-              <input
-                type="tel"
-                inputmode="numeric"
-                :value="productModal.price_mi_text"
-                @input="productModal.price_mi_text = formatSpacedIntInput($event.target.value)"
-                required
-                class="ltr"
-                style="flex:1; text-align:center; font-weight:800;"
-                placeholder="2 000"
-              />
-              <button type="button" class="cc-step-btn plus cc-tap ltr" @click="bumpProductPrice(100)">+100</button>
-              <button type="button" class="cc-step-btn plus cc-tap ltr" @click="bumpProductPrice(500)">+500</button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label>وحدة البيع</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="u in QUICK_UNITS"
-                :key="u"
-                class="cc-chip cc-tap"
-                :class="{ active: productModal.sale_unit === u }"
-                @click="productModal.sale_unit = u"
-              >
-                {{ u }}
-              </button>
-            </div>
-            <input type="text" v-model.trim="productModal.sale_unit" maxlength="30" placeholder="كأس / قارورة / رأس" />
-          </div>
-
-          <div v-if="hasFeature('stock') && stockItems.length" class="grid-2">
-            <div class="field">
-              <label>ربط بمادة مخزن (اختياري)</label>
-              <select v-model="productModal.stock_item_id">
-                <option value="">غير مربوطة</option>
-                <option v-for="st in stockItems" :key="st.id" :value="st.id">{{ st.name }} ({{ st.unit }})</option>
-              </select>
-            </div>
-            <div class="field" v-if="productModal.stock_item_id">
-              <label>الكمية المخصومة لكل بيعة</label>
-              <input type="number" min="1" max="10000" step="1" v-model.number="productModal.stock_deduct_qty" class="ltr" />
-            </div>
-          </div>
-
-          <div class="row" style="gap:8px; margin-top:6px;">
-            <button type="submit" class="btn btn-primary" style="flex:1;" :disabled="busy || !productModal.name">
-              {{ busy ? "جارٍ الحفظ..." : "حفظ السلعة" }}
-            </button>
-            <button
-              v-if="!productModal.id"
-              type="button"
-              class="btn btn-outline"
-              style="flex:1; border-color:var(--primary); color:var(--primary-dark);"
-              :disabled="busy || !productModal.name"
-              @click="saveProduct(true)"
-            >
-              حفظ وإضافة أخرى
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 9. نافذة إضافة (متعدد / يدوي) أو تعديل بضاعة في المخزن -->
-    <div v-if="stockItemModal.open" class="modal-backdrop" style="z-index:60;" @click.self="stockItemModal.open = false">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">{{ stockItemModal.id ? "تعديل بضاعة في المخزن" : "إضافة بضائع للمخزن" }}</h3>
-          <button class="btn btn-sm btn-outline" @click="stockItemModal.open = false">إغلاق</button>
-        </div>
-
-        <div v-if="!stockItemModal.id" class="cc-segment" style="margin-bottom:10px;">
-          <button
-            type="button"
-            class="cc-seg-btn cc-tap"
-            :class="{ active: stockItemModal.mode === 'multi' }"
-            @click="stockItemModal.mode = 'multi'"
-          >
-            ⚡ اختيار متعدد
-          </button>
-          <button
-            type="button"
-            class="cc-seg-btn cc-tap"
-            :class="{ active: stockItemModal.mode === 'single' }"
-            @click="stockItemModal.mode = 'single'"
-          >
-            ✏️ إضافة يدوية
-          </button>
-        </div>
-
-        <div v-if="!stockItemModal.id && stockItemModal.mode === 'multi'">
-          <div class="row" style="margin-bottom:8px;">
-            <span class="muted" style="font-size:0.8rem;">اضغط لتحديد البضائع المراد إضافتها دفعة واحدة</span>
-            <div class="row" style="gap:4px;">
-              <button
-                v-if="availableStockCatalogPresets.length"
-                type="button"
-                class="btn btn-sm btn-outline"
-                @click="stockItemModal.selectedPresets.length === availableStockCatalogPresets.length ? clearSelectedPresets() : selectAllAvailablePresets()"
-              >
-                {{ stockItemModal.selectedPresets.length === availableStockCatalogPresets.length ? "إلغاء الكل" : "تحديد الكل" }}
-              </button>
-            </div>
-          </div>
-
-          <div class="cc-multi-grid">
-            <button
-              v-for="preset in STOCK_CATALOG"
-              :key="preset.name"
-              type="button"
-              class="cc-multi-card cc-tap"
-              :class="{
-                exists: existingStockNames.has(preset.name.trim().toLowerCase()),
-                selected: stockItemModal.selectedPresets.includes(preset.name)
-              }"
-              :disabled="existingStockNames.has(preset.name.trim().toLowerCase())"
-              @click="toggleStockPreset(preset.name)"
-            >
-              <div class="row" style="flex-wrap:nowrap; gap:4px;">
-                <strong style="font-size:0.86rem;">{{ preset.name }}</strong>
-                <span v-if="existingStockNames.has(preset.name.trim().toLowerCase())" style="font-size:0.75rem; color:var(--ok);">✔ مضافة</span>
-                <span v-else-if="stockItemModal.selectedPresets.includes(preset.name)" style="font-size:0.85rem;">☑️</span>
-                <span v-else style="font-size:0.85rem; opacity:0.4;">⬜</span>
-              </div>
-              <div class="muted" style="font-size:0.72rem; margin-top:3px;">
-                {{ preset.pack_label }} = <bdi class="num-ltr">{{ preset.name === 'بن قهوة' ? stockItemModal.coffee_yield : preset.pack_size }}</bdi> {{ preset.unit }}
-              </div>
-            </button>
-          </div>
-
-          <div v-if="stockItemModal.selectedPresets.includes('بن قهوة')" class="cc-quick-add-box" style="margin-bottom:10px;">
-            <label style="display:block; font-size:0.82rem; font-weight:800; color:var(--primary-dark); margin-bottom:6px;">
-              ☕ إعداد «بن قهوة»: كم قهوة يُنتج 1 كغ في مقهاك؟
-            </label>
-            <div class="cc-chips" style="margin-bottom:6px;">
-              <button
-                v-for="y in [70, 75, 80, 85, 90, 100]"
-                :key="y"
-                type="button"
-                class="cc-chip cc-tap num-ltr"
-                :class="{ active: Number(stockItemModal.coffee_yield) === y }"
-                @click="stockItemModal.coffee_yield = y"
-              >
-                {{ y }}
-              </button>
-            </div>
-            <input
-              type="number"
-              min="20"
-              max="500"
-              step="1"
-              v-model.number="stockItemModal.coffee_yield"
-              class="ltr"
-              style="text-align:center; font-weight:800; background:#fff;"
-              placeholder="80"
-            />
-          </div>
-
-          <div class="muted" style="font-size:0.75rem; margin-bottom:10px;">
-            تُضاف المواد برصيد <bdi class="num-ltr">0</bdi> وتُضبط كمياتها وتكاليفها لاحقاً من الجرد أو عند تسجيل أول فاتورة شراء.
-          </div>
-
-          <button
-            type="button"
-            class="btn btn-primary btn-block"
-            :disabled="busy || !stockItemModal.selectedPresets.length"
-            @click="saveSelectedStockPresets"
-          >
-            {{ busy ? "جارٍ الإضافة..." : `إضافة المحدّد (${stockItemModal.selectedPresets.length})` }}
-          </button>
-        </div>
-
-        <form v-else @submit.prevent="saveStockItem">
-          <div class="grid-2">
-            <div class="field">
-              <label>اسم المادة *</label>
-              <input type="text" v-model.trim="stockItemModal.name" required maxlength="80" placeholder="ماء 0.5 لتر / بن قهوة" />
-            </div>
-            <div class="field">
-              <label>الوحدة الأساسية *</label>
-              <input type="text" v-model.trim="stockItemModal.unit" required maxlength="30" placeholder="قارورة / قهوة" />
-            </div>
-          </div>
-          <div class="grid-2">
-            <div class="field">
-              <label>اسم العبوة (للشراء)</label>
-              <input type="text" v-model.trim="stockItemModal.pack_label" maxlength="30" placeholder="ستيكة / كغ" />
-            </div>
-            <div class="field">
-              <label>عدد الوحدات في العبوة *</label>
-              <div
-                v-if="String(stockItemModal.name || '').includes('بن') || String(stockItemModal.name || '').includes('قهوة')"
-                class="cc-chips"
-                style="margin-bottom:6px;"
-              >
-                <button
-                  v-for="y in [70, 80, 90, 100]"
-                  :key="y"
-                  type="button"
-                  class="cc-chip cc-tap num-ltr"
-                  style="padding:3px 7px; font-size:0.74rem;"
-                  :class="{ active: Number(stockItemModal.pack_size) === y }"
-                  @click="stockItemModal.pack_size = y"
-                >
-                  {{ y }}
-                </button>
-              </div>
-              <input type="number" min="1" max="100000" v-model.number="stockItemModal.pack_size" required class="ltr" />
-            </div>
-          </div>
-          <div class="grid-2">
-            <div class="field">
-              <label>تكلفة الوحدة (مي)</label>
-              <input
-                type="tel"
-                inputmode="numeric"
-                :value="stockItemModal.unit_cost_mi_text"
-                @input="stockItemModal.unit_cost_mi_text = formatSpacedIntInput($event.target.value)"
-                class="ltr"
-                style="text-align:center; font-weight:700;"
-                placeholder="0"
-              />
-            </div>
-            <div class="field">
-              <label>حد التنبيه المنخفض</label>
-              <input type="number" min="0" max="1000000" v-model.number="stockItemModal.low_threshold" class="ltr" />
-            </div>
-          </div>
-          <div class="field" v-if="!stockItemModal.id">
-            <label>الرصيد الافتتاحي الحالي (بالوحدة الأساسية)</label>
-            <input type="number" min="0" max="1000000" v-model.number="stockItemModal.current_qty" class="ltr" />
-          </div>
-          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ البضاعة</button>
-        </form>
-      </div>
-    </div>
-
-    <!-- 10. نافذة جرد / تعديل كمية مخزن -->
+    <!-- نافذة جرد / تعديل كمية مخزن -->
     <div v-if="adjustModal.item" class="modal-backdrop" style="z-index:65;" @click.self="adjustModal.item = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -2374,7 +2110,7 @@
       </div>
     </div>
 
-    <!-- 11. نافذة تسجيل فاتورة شراء -->
+    <!-- نافذة تسجيل فاتورة شراء -->
     <div v-if="invoiceModal.open" class="modal-backdrop" style="z-index:50;" @click.self="invoiceModal.open = false">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -2457,17 +2193,7 @@
           </div>
 
           <div class="field">
-            <div class="row" style="margin-bottom:6px;">
-              <label style="margin:0;">السلع المشتراة ({{ invoiceModal.items.length }})</label>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline"
-                style="border-color:var(--primary); color:var(--primary-dark);"
-                @click="invoiceQuickAdd.open = !invoiceQuickAdd.open"
-              >
-                {{ invoiceQuickAdd.open ? "إخفاء الإضافة" : "+ مادة جديدة" }}
-              </button>
-            </div>
+            <label>اختر المواد المشتراة ({{ invoiceModal.items.length }})</label>
 
             <div v-if="activeStockItems.length" class="cc-chips" style="margin-bottom:8px;">
               <button
@@ -2482,54 +2208,21 @@
               </button>
             </div>
 
-            <div v-if="invoiceQuickAdd.open || !activeStockItems.length" class="cc-quick-add-box">
-              <div style="font-size:0.82rem; font-weight:700; color:var(--primary-dark); margin-bottom:6px;">
-                {{ activeStockItems.length ? "إضافة مادة جديدة للمخزن وللفاتورة مباشرة:" : "مخزنك فارغ — اضغط على أي مادة اشتريتها لإضافتها فوراً:" }}
+            <div v-else class="card" style="text-align:center; padding:12px; background:#f9fafb; margin-bottom:8px;">
+              <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">
+                لا توجد مواد مخزن معرّفة بعد. أضفها أولاً من الإعدادات.
               </div>
-              <div class="cc-chips" style="margin-bottom:8px;">
-                <button
-                  type="button"
-                  v-for="preset in availableStockCatalogPresets"
-                  :key="preset.name"
-                  class="cc-chip cc-tap"
-                  style="background:#fff;"
-                  :disabled="busy"
-                  @click="quickCreateStockAndPick(preset)"
-                >
-                  + {{ preset.name }} ({{ preset.pack_label }} {{ preset.pack_size }})
-                </button>
-                <button
-                  type="button"
-                  class="cc-chip cc-tap"
-                  :class="{ active: invoiceQuickAdd.manual }"
-                  @click="invoiceQuickAdd.manual = !invoiceQuickAdd.manual"
-                >
-                  + مادة أخرى (يدوي)
-                </button>
-              </div>
-
-              <div v-if="invoiceQuickAdd.manual" style="background:#fff; padding:8px; border-radius:10px; border:1px solid var(--border);">
-                <div class="grid-2" style="gap:6px; margin-bottom:6px;">
-                  <input type="text" v-model.trim="invoiceQuickAdd.name" placeholder="اسم المادة (مثلاً: عسل)" maxlength="80" />
-                  <input type="text" v-model.trim="invoiceQuickAdd.unit" placeholder="الوحدة (قارورة / قهوة)" maxlength="30" />
-                </div>
-                <div class="grid-2" style="gap:6px; margin-bottom:8px;">
-                  <input type="text" v-model.trim="invoiceQuickAdd.pack_label" placeholder="اسم العبوة (صندوق / كغ)" maxlength="30" />
-                  <input type="number" min="1" max="100000" v-model.number="invoiceQuickAdd.pack_size" placeholder="عدد الوحدات في العبوة" class="ltr" />
-                </div>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary btn-block"
-                  :disabled="busy || !invoiceQuickAdd.name"
-                  @click="submitManualStockAndPick"
-                >
-                  إضافة المادة وإدراجها في الفاتورة
-                </button>
-              </div>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                @click="invoiceModal.open = false; navigateTab('settings', 'catalog')"
+              >
+                ⚙️ فتح إعدادات القهوة والسلع
+              </button>
             </div>
 
-            <div v-if="!invoiceModal.items.length" class="card" style="text-align:center; padding:12px; background:#f9fafb;">
-              <span class="muted" style="font-size:0.84rem;">اضغط على السلع بالأعلى لإضافتها إلى هذه الفاتورة.</span>
+            <div v-if="activeStockItems.length && !invoiceModal.items.length" class="card" style="text-align:center; padding:10px; background:#f9fafb;">
+              <span class="muted" style="font-size:0.82rem;">اضغط على المواد بالأعلى لإضافتها إلى هذه الفاتورة.</span>
             </div>
 
             <div v-for="(ln, idx) in invoiceModal.items" :key="ln.stock_item_id + '_' + idx" class="cc-inv-line">
@@ -2607,7 +2300,7 @@
 
           <div class="cc-sticky-footer">
             <div class="row" style="margin-bottom:8px;">
-              <span>إجمالي الفاتورة ({{ invoiceModal.items.length }} سلعة):</span>
+              <span>إجمالي الفاتورة ({{ invoiceModal.items.length }} مادة):</span>
               <strong style="font-size:1.1rem; color:var(--primary);"><bdi class="num-ltr">{{ formatMi(invoiceFormTotalMi) }}</bdi> مي</strong>
             </div>
             <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !invoiceModal.items.length">
@@ -2618,7 +2311,7 @@
       </div>
     </div>
 
-    <!-- 12. نافذة تفاصيل فاتورة مخزن -->
+    <!-- نافذة تفاصيل فاتورة مخزن -->
     <div v-if="detailInvoice.inv" class="modal-backdrop" style="z-index:62;" @click.self="detailInvoice.inv = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -2646,12 +2339,12 @@
       </div>
     </div>
 
-    <!-- 13. نافذة إضافة مصروف ثابت -->
+    <!-- نافذة إضافة مصروف قارّ -->
     <div v-if="fixedModal.open" class="modal-backdrop" style="z-index:50;" @click.self="fixedModal.open = false">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
         <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">مصروف ثابت لشهر {{ currentMonthLabel }}</h3>
+          <h3 style="margin:0;">مصروف قارّ لشهر {{ currentMonthLabel }}</h3>
           <button class="btn btn-sm btn-outline" @click="fixedModal.open = false">إغلاق</button>
         </div>
         <form @submit.prevent="saveFixedExpense">
@@ -2703,7 +2396,7 @@
       </div>
     </div>
 
-    <!-- 14. بطاقة مشاركة بيانات العامل عبر واتساب -->
+    <!-- بطاقة مشاركة بيانات العامل عبر واتساب -->
     <div v-if="shareCard" class="modal-backdrop" style="z-index:70;" @click.self="shareCard = null">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -2732,7 +2425,7 @@
       </div>
     </div>
 
-    <!-- 15. نافذة تأكيد / إدخال مخصّصة بدل نافذة المتصفّح -->
+    <!-- نافذة تأكيد / إدخال مخصّصة بدل نافذة المتصفّح -->
     <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
