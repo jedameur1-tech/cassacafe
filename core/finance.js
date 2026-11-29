@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.1 — Pure Financial & Operational Engine (No Network/DOM)
+// CassaCafe v1.3.2 — Pure Financial & Operational Engine (No Network/DOM)
 // =====================================================================
 
 const TUNISIA_MONTHS_AR = [
@@ -15,30 +15,37 @@ export const CONSUMABLE_QUICK_TAGS = [
 
 export const TUNISIA_STARTER_PACK = {
   stockItems: [
-    { name: "بن", unit: "غرام", pack_label: "كيس / كغ", pack_size: 1000, unit_cost_mi: 22, low_threshold: 1000, current_qty: 5000 },
+    { name: "بن قهوة", unit: "غ", pack_label: "كغ", pack_size: 1000, unit_cost_mi: 28, low_threshold: 1000, current_qty: 5000 },
     { name: "ماء 1.5ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, unit_cost_mi: 0, low_threshold: 12, current_qty: 60 },
     { name: "ماء 1ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, unit_cost_mi: 0, low_threshold: 12, current_qty: 60 },
     { name: "ماء 0.5ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, unit_cost_mi: 0, low_threshold: 24, current_qty: 100 },
-    { name: "قوزوز Boite", unit: "علبة", pack_label: "صندوق", pack_size: 24, unit_cost_mi: 0, low_threshold: 12, current_qty: 80 },
+    { name: "قازوز Boite", unit: "علبة", pack_label: "صندوق", pack_size: 24, unit_cost_mi: 0, low_threshold: 12, current_qty: 80 },
     { name: "قازوز بلار", unit: "قارورة", pack_label: "كاجو", pack_size: 24, unit_cost_mi: 0, low_threshold: 12, current_qty: 80 },
     { name: "كايك", unit: "قطعة", pack_label: "علبة", pack_size: 12, unit_cost_mi: 0, low_threshold: 8, current_qty: 40 },
     { name: "مرطبات", unit: "قطعة", pack_label: "علبة", pack_size: 12, unit_cost_mi: 0, low_threshold: 8, current_qty: 30 },
   ],
   products: [
-    { name: "بن", category: "ساخن", price_mi: 150, sale_unit: "غرام", stock_name: "بن", stock_deduct_qty: 1 },
+    { name: "إكسبراس", category: "ساخن", price_mi: 1500, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
+    { name: "كابوسان", category: "ساخن", price_mi: 1800, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
+    { name: "ديريكت", category: "ساخن", price_mi: 2000, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
     { name: "شاي", category: "ساخن", price_mi: 1000, sale_unit: "كأس", stock_name: "", stock_deduct_qty: 0 },
     { name: "ماء 1.5ل", category: "بارد", price_mi: 1500, sale_unit: "قارورة", stock_name: "ماء 1.5ل", stock_deduct_qty: 1 },
     { name: "ماء 1ل", category: "بارد", price_mi: 1000, sale_unit: "قارورة", stock_name: "ماء 1ل", stock_deduct_qty: 1 },
     { name: "ماء 0.5ل", category: "بارد", price_mi: 800, sale_unit: "قارورة", stock_name: "ماء 0.5ل", stock_deduct_qty: 1 },
     { name: "عصير ليمون", category: "بارد", price_mi: 1500, sale_unit: "كأس", stock_name: "", stock_deduct_qty: 0 },
     { name: "عصير برتقال", category: "بارد", price_mi: 2000, sale_unit: "كأس", stock_name: "", stock_deduct_qty: 0 },
-    { name: "قوزوز Boite", category: "بارد", price_mi: 2000, sale_unit: "علبة", stock_name: "قوزوز Boite", stock_deduct_qty: 1 },
+    { name: "قازوز Boite", category: "بارد", price_mi: 2000, sale_unit: "علبة", stock_name: "قازوز Boite", stock_deduct_qty: 1 },
     { name: "قازوز بلار", category: "بارد", price_mi: 1500, sale_unit: "قارورة", stock_name: "قازوز بلار", stock_deduct_qty: 1 },
     { name: "كايك", category: "مأكولات", price_mi: 1000, sale_unit: "قطعة", stock_name: "كايك", stock_deduct_qty: 1 },
     { name: "مرطبات", category: "مأكولات", price_mi: 1500, sale_unit: "قطعة", stock_name: "مرطبات", stock_deduct_qty: 1 },
     { name: "رامي", category: "ترفيه", price_mi: 2000, sale_unit: "طرح", stock_name: "", stock_deduct_qty: 0 },
   ],
 };
+
+function isGramUnit(unit) {
+  const u = String(unit || "").toLowerCase().trim();
+  return u === "غرام" || u === "غ" || u === "g" || u === "gram";
+}
 
 export function formatArabicMonthLabel(monthKey) {
   const s = String(monthKey || "").trim();
@@ -122,10 +129,8 @@ export function convertPurchaseQuantity(stockItem, enteredQty, byUnit = false) {
   const q = Math.max(0, Number(enteredQty || 0));
   if (!stockItem || q <= 0) return { units: 0, isDirectGrams: false };
   const packSize = Math.max(1, parseInt(stockItem.pack_size, 10) || 1);
-  const unitLower = String(stockItem.unit || "").toLowerCase().trim();
-  const isGramItem = unitLower === "غرام" || unitLower === "غ" || unitLower === "g" || unitLower === "gram";
 
-  if (!byUnit && isGramItem && packSize >= 1000 && q > 100) {
+  if (!byUnit && isGramUnit(stockItem.unit) && packSize >= 1000 && q > 100) {
     return { units: Math.round(q), isDirectGrams: true };
   }
   return { units: byUnit ? Math.round(q) : Math.round(q * packSize), isDirectGrams: false };
@@ -142,7 +147,7 @@ export function calcWeightedAvgCostMi(prevQty, prevCostMi, addedQty, addedCostMi
   return Math.round(((pQty * pCost) + addC) / (pQty + addQ));
 }
 
-// تحديد السلع المؤهلة لجرد الوردية (ربط 1:1 فريد مع مادة مخزن)
+// تحديد السلع المؤهلة لجرد الوردية (ربط 1:1 فريد مع مادة مخزن غير موزونة بالغرام)
 export function classifyShiftCountProducts(products = [], stockItems = []) {
   const stockById = new Map((stockItems || []).map((st) => [st.id, st]));
   const linkCountByStockId = new Map();
@@ -160,6 +165,7 @@ export function classifyShiftCountProducts(products = [], stockItems = []) {
     const isOneToOne = Boolean(
       st &&
       st.active &&
+      !isGramUnit(st.unit) &&
       Number(p.stock_deduct_qty || 0) === 1 &&
       linkCountByStockId.get(st.id) === 1
     );
