@@ -16,6 +16,14 @@
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
+    .cc-manage-modal {
+      transform: none !important;
+      filter: none !important;
+    }
+    .cc-chip.exists {
+      border-style: dashed;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -369,7 +377,7 @@
 
     <!-- نافذة إدارة مقهى موجود -->
     <div v-if="member && selectedCafe" class="modal-backdrop" @click.self="selectedCafe = null">
-      <div class="modal">
+      <div class="modal cc-manage-modal">
         <div class="row" style="margin-bottom:10px;">
           <h3 style="margin:0;">إدارة: {{ selectedCafe.name }}</h3>
           <button class="btn btn-sm btn-outline" @click="selectedCafe = null">إغلاق</button>
@@ -440,22 +448,25 @@
           {{ busy ? "جارٍ الحفظ..." : "حفظ بيانات المقهى" }}
         </button>
 
-        <!-- بطاقة إعدادات البنّ والقهوة الموحّدة (الـ 3 خيارات البسيطة — نيابة عن المالك) -->
-        <template v-if="selectedCafe.features?.stock">
-          <hr class="divider" />
-          <div v-if="manageCatalogLoading" class="muted" style="text-align:center; padding:14px 0;">
-            جارٍ تحميل إعدادات القهوة...
-          </div>
-          <coffee-settings-card
-            v-else
-            :cafe="selectedCafe"
-            :products="manageCafeProducts"
-            :stock-items="manageCafeStockItems"
-            :can-write="true"
-            @saved="onCoffeeSettingsSaved"
-            @notify="notify($event.text, $event.type)"
-          ></coffee-settings-card>
-        </template>
+        <!-- إعدادات القهوة والسلع والمخزن الموحّدة (نيابةً عن المالك) -->
+        <hr class="divider" />
+        <div style="margin-bottom:8px;">
+          <strong style="font-size:0.95rem; color:var(--primary-dark);">⚙️ إعدادات القهوة والسلع والمخزن</strong>
+        </div>
+        <div v-if="manageCatalogLoading" class="muted" style="text-align:center; padding:14px 0;">
+          جارٍ تحميل إعدادات المقهى...
+        </div>
+        <cafe-setup
+          v-else
+          ref="cafeSetupRef"
+          :cafe="selectedCafe"
+          :products="manageCafeProducts"
+          :stock-items="manageCafeStockItems"
+          :can-write="true"
+          @saved="onCafeSetupSaved"
+          @notify="notify($event.text, $event.type)"
+          @modal-open="pushHistoryGuard()"
+        ></cafe-setup>
 
         <hr class="divider" />
 
@@ -667,10 +678,10 @@
       WORK_PATTERNS,
       FEATURE_LABELS,
     } from "./core/supabase.js?v=1.3.2";
-    import { CoffeeSettingsCard } from "./core/coffee-settings.js?v=1.3.2";
+    import { CafeSetup } from "./core/cafe-setup.js?v=1.3.2";
 
     createApp({
-      components: { CoffeeSettingsCard },
+      components: { CafeSetup },
       setup() {
         const booting = ref(true);
         const busy = ref(false);
@@ -680,6 +691,7 @@
         const tab = ref("cafes");
         const search = ref("");
         const shareCard = ref(null);
+        const cafeSetupRef = ref(null);
 
         const cafes = ref([]);
         const members = ref([]);
@@ -877,6 +889,7 @@
         const closeTopModal = () => {
           if (uiDialog.open) { closeUiDialog(false); return true; }
           if (shareCard.value) { shareCard.value = null; return true; }
+          if (selectedCafe.value && cafeSetupRef.value?.closeTopModal?.()) return true;
           if (deleteModal.cafe) { deleteModal.cafe = null; return true; }
           if (resetModal.worker) { resetModal.worker = null; return true; }
           if (pinModal.worker) { pinModal.worker = null; return true; }
@@ -1075,7 +1088,7 @@
           }
         };
 
-        const onCoffeeSettingsSaved = async () => {
+        const onCafeSetupSaved = async () => {
           await refreshAll(false);
           if (selectedCafe.value?.id) {
             await loadManageCafeCatalog(selectedCafe.value.id);
@@ -1226,10 +1239,7 @@
           };
           clearPatternWarning();
           pushHistoryGuard();
-
-          if (cafe.features?.stock) {
-            await loadManageCafeCatalog(cafe.id);
-          }
+          await loadManageCafeCatalog(cafe.id);
         };
 
         const saveCafeChanges = async () => {
@@ -1275,7 +1285,7 @@
               });
             }
             await refreshAll(false);
-            if (selectedCafe.value?.features?.stock && !manageCafeProducts.value.length && !manageCafeStockItems.value.length) {
+            if (selectedCafe.value?.id) {
               await loadManageCafeCatalog(selectedCafe.value.id);
             }
           } catch (e) {
@@ -1534,11 +1544,11 @@
         });
 
         return {
-          booting, busy, member, serverToday, tab, search, shareCard, whatsappShareUrl,
-          navigateTab, uiDialog, closeUiDialog, notify,
+          booting, busy, member, serverToday, tab, search, shareCard, whatsappShareUrl, cafeSetupRef,
+          navigateTab, pushHistoryGuard, uiDialog, closeUiDialog, notify,
           cafes, filteredCafes, feedback, errors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
-          manageCatalogLoading, manageCafeProducts, manageCafeStockItems, onCoffeeSettingsSaved,
+          manageCatalogLoading, manageCafeProducts, manageCafeStockItems, onCafeSetupSaved,
           loginForm, toast, showCreate, createForm, selectedCafe, editForm, ownerNewPass,
           pinModal, resetModal, deleteModal,
           WORK_PATTERNS, FEATURE_LABELS,
