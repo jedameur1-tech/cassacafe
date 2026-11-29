@@ -1,0 +1,2041 @@
+// =====================================================================
+// CassaCafe v1.3.2 — Unified Shift & Cassa Board (Worker + Owner)
+// Local-first draft (Opening -> Refills -> Closing) + Weight Coffee
+// =====================================================================
+
+import {
+  ref,
+  reactive,
+  computed,
+  watch,
+  nextTick,
+  onMounted,
+} from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
+import {
+  supabase,
+  callRpc,
+  getServerNowMs,
+  formatMi,
+  inputToMi,
+  formatSpacedIntInput,
+  translateError,
+} from "./supabase.js?v=1.3.2";
+import {
+  CONSUMABLE_QUICK_TAGS,
+  classifyShiftCountProducts,
+  getCoffeeConfig,
+  computeCoffeeWeightSummary,
+} from "./finance.js?v=1.3.2";
+
+const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
+const TUNISIA_DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const TUNISIA_MONTHS_AR = [
+  "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+  "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+
+function injectShiftBoardStyles() {
+  if (typeof document === "undefined" || document.getElementById("cc-shift-board-css")) return;
+  const style = document.createElement("style");
+  style.id = "cc-shift-board-css";
+  style.textContent = `
+    .cc-sb-hero {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+      color: #fff;
+      border-radius: var(--radius-lg);
+      padding: 14px 14px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.2);
+    }
+    .cc-sb-hero-top { text-align: center; margin-bottom: 10px; }
+    .cc-sb-lbl { display: block; font-size: 0.76rem; opacity: 0.9; }
+    .cc-sb-val { font-size: 1.62rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .cc-sb-val small { font-size: 0.85rem; opacity: 0.9; }
+    .cc-sb-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-top: 8px;
+      text-align: center;
+    }
+    .cc-sb-split > div:first-child { border-left: 1px solid rgba(255, 255, 255, 0.2); }
+    .cc-sb-split strong { font-size: 0.92rem; font-weight: 700; }
+
+    .cc-sb-date-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--primary-soft);
+      border: 1px solid #99f6e4;
+      border-radius: 11px;
+      padding: 8px 11px;
+    }
+    .cc-sb-wage-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 4px 9px;
+      text-align: center;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .cc-sb-wage-pill.double { background: #fef3c7; border-color: #f59e0b; }
+
+    .cc-sb-coffee {
+      background: #f0fdfa;
+      border: 1.5px solid #5eead4;
+      border-radius: 14px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+    .cc-sb-coffee.has-error {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+    }
+    .cc-sb-refill-btn {
+      border: 1px solid #0f766e;
+      background: #fff;
+      color: var(--primary-dark);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      font-family: inherit;
+      touch-action: manipulation;
+    }
+    .cc-sb-split-row {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 9px;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cc-sb-row {
+      background: #f9fafb;
+      border: 1.5px solid var(--border);
+      border-radius: 13px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .cc-sb-row.has-consumed { border-color: var(--ok); background: #f0fdf4; }
+    .cc-sb-row.has-error { border-color: var(--danger); background: var(--danger-soft); }
+
+    .cc-sb-list-row {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 10px;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cc-sb-big-input {
+      font-size: 1.3rem !important;
+      padding: 10px !important;
+      font-weight: 800;
+      text-align: center;
+      direction: ltr !important;
+    }
+    .cc-sb-local-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--primary-soft);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function getYesterdayIso(isoDate) {
+  const parts = String(isoDate || "").trim().split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return "";
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] - 1));
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatWorkDateAr(iso) {
+  const parts = String(iso || "").trim().split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return iso || "—";
+  const [y, m, d] = parts;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(dt.getTime())) return iso;
+  return `${TUNISIA_DAYS_AR[dt.getUTCDay()]} ${d} ${TUNISIA_MONTHS_AR[m - 1] || m} ${y}`;
+}
+
+function generateTxId(prefix) {
+  const rnd =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}_${rnd}`;
+}
+
+let sharedAudioCtx = null;
+function playFeedbackTone(success = true) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new Ctx();
+    if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume().catch(() => {});
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(success ? 880 : 520, sharedAudioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.14);
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
+    osc.start();
+    osc.stop(sharedAudioCtx.currentTime + 0.15);
+    if (navigator.vibrate) navigator.vibrate(success ? [35, 25, 45] : [45]);
+  } catch { /* ignore */ }
+}
+
+export const ShiftBoard = {
+  name: "ShiftBoard",
+  props: {
+    role: { type: String, default: "worker" }, // 'worker' | 'owner'
+    cafe: { type: Object, required: true },
+    member: { type: Object, default: null }, // required when role === 'worker'
+    products: { type: Array, default: () => [] },
+    stockItems: { type: Array, default: () => [] },
+    monthShifts: { type: Array, default: () => [] }, // owner mode
+    activeWorkers: { type: Array, default: () => [] }, // owner mode
+    serverDate: { type: String, required: true },
+    canWrite: { type: Boolean, default: true },
+    pendingInvoiceDraftCount: { type: Number, default: 0 }, // worker mode reminder
+  },
+  emits: ["saved", "submitted", "notify", "open-menu", "draft-change", "modal-open", "session-reset"],
+  setup(props, { emit, expose }) {
+    injectShiftBoardStyles();
+
+    const isWorker = computed(() => props.role === "worker");
+    const isOwner = computed(() => props.role === "owner");
+
+    const busy = ref(false);
+    const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
+    const shiftType = ref("full");
+    const workerTakenSlots = ref([]);
+    const selectedWorkerId = ref("");
+    const reopenShiftId = ref(null);
+    const reopenWageMi = ref(null);
+    const shiftNote = ref("");
+    const clientTxId = ref("");
+
+    const qtyByProduct = reactive({});
+    const oldPriceByProduct = reactive({});
+    const expenses = ref([]);
+    const unclassifiedExpText = ref("");
+
+    const handoverState = reactive({
+      lockedOpening: false,
+      startedAt: "",
+      opening: {},
+      closing: {},
+      refills: {}, // { [productId]: [{ qty, time }] }
+      coffeeOpening: "",
+      coffeeClosing: "",
+      coffeeRefills: [], // [{ qty, time }]
+    });
+
+    const saleInputRef = ref(null);
+    const saleModal = reactive({ product: null, qtyText: "" });
+
+    const refillInputRef = ref(null);
+    const refillModal = reactive({
+      open: false,
+      targetType: "item", // 'coffee' | 'item'
+      productId: "",
+      title: "",
+      unit: "",
+      quickBumps: [1, 6, 12, 24],
+      qtyText: "",
+    });
+
+    const dailyExpModal = reactive({
+      open: false,
+      selectedTag: CONSUMABLE_QUICK_TAGS[0],
+      amountText: "",
+    });
+    const closeModalOpen = ref(false);
+    const resetConfirmOpen = ref(false);
+
+    const currentTimeHHMM = () => {
+      try {
+        return new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Africa/Tunis",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(getServerNowMs()));
+      } catch {
+        return new Date().toTimeString().slice(0, 5);
+      }
+    };
+
+    const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
+    const isMultiShiftPattern = computed(() =>
+      ["worker_owner", "two_workers"].includes(props.cafe?.work_pattern)
+    );
+    const isOwnerWithWorker = computed(
+      () => isOwner.value && props.cafe?.work_pattern === "owner_with_worker" && props.activeWorkers.length > 0
+    );
+    const isFullDoubleWagePattern = computed(() => isWorker.value && isMultiShiftPattern.value);
+
+    const allowedShiftTypes = computed(() => {
+      if (isMultiShiftPattern.value) {
+        return [
+          { val: "morning", label: "صباحي" },
+          { val: "evening", label: "مسائي" },
+          { val: "full", label: "يوم كامل" },
+        ];
+      }
+      return [{ val: "full", label: "يوم كامل" }];
+    });
+
+    const takenSlots = computed(() => {
+      if (isOwner.value) {
+        return props.monthShifts
+          .filter((s) => s.work_date === workDate.value)
+          .map((s) => s.shift_type);
+      }
+      return workerTakenSlots.value;
+    });
+
+    const isSlotBlocked = (val) => {
+      if (!takenSlots.value.length) return false;
+      if (takenSlots.value.includes("full")) return true;
+      if (val === "full") return takenSlots.value.length > 0;
+      return takenSlots.value.includes(val);
+    };
+
+    const isYesterdayDraft = computed(
+      () =>
+        isWorker.value &&
+        !reopenShiftId.value &&
+        Boolean(props.serverDate) &&
+        workDate.value === getYesterdayIso(props.serverDate)
+    );
+
+    const activeProducts = computed(() => props.products.filter((p) => p && p.active));
+
+    const coffeeConfig = computed(() => {
+      if (!hasStock.value) {
+        return {
+          enabled: false,
+          active: false,
+          mode: "count",
+          yieldPerKg: 80,
+          stockItem: null,
+          baseProduct: null,
+          coffeeProducts: [],
+          splitOtherProducts: [],
+        };
+      }
+      return getCoffeeConfig(props.cafe, props.products, props.stockItems);
+    });
+
+    const shiftCountSplit = computed(() => {
+      if (!hasStock.value) {
+        return {
+          countable: [],
+          direct: activeProducts.value.map((p) => ({ product: p, stockItem: null })),
+        };
+      }
+      return classifyShiftCountProducts(props.products, props.stockItems, props.cafe);
+    });
+
+    const hasHandoverSection = computed(
+      () => hasStock.value && (coffeeConfig.value.active || shiftCountSplit.value.countable.length > 0)
+    );
+
+    const countableIdSet = computed(
+      () => new Set(shiftCountSplit.value.countable.map((x) => x.product.id))
+    );
+
+    const isAutoCalculatedProduct = (prodId) => {
+      if (!hasHandoverSection.value) return false;
+      if (countableIdSet.value.has(prodId)) return true;
+      if (coffeeConfig.value.active && coffeeConfig.value.baseProduct?.id === prodId) return true;
+      return false;
+    };
+
+    const productPriceMi = (p) => {
+      if (!p) return 0;
+      if (reopenShiftId.value && oldPriceByProduct[p.id] !== undefined) {
+        return Number(oldPriceByProduct[p.id]);
+      }
+      return Number(p.price_mi || 0);
+    };
+
+    // ===== حساب البنّ بالوزن (المستلم + التزويد − الباقي) =====
+    const coffeeSummary = computed(() => {
+      const cfg = coffeeConfig.value;
+      const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
+      const rawClose = String(handoverState.coffeeClosing ?? "").trim();
+      const refillGrams = (handoverState.coffeeRefills || []).reduce(
+        (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
+        0
+      );
+      let otherSalesQty = 0;
+      if (cfg.mode === "weight_split") {
+        for (const op of cfg.splitOtherProducts) {
+          otherSalesQty += Math.max(0, Math.round(Number(qtyByProduct[op.id] || 0)));
+        }
+      }
+      return computeCoffeeWeightSummary({
+        hasOpening: rawOpen !== "",
+        hasClosing: rawClose !== "",
+        openingGrams: rawOpen !== "" ? inputToMi(rawOpen) : 0,
+        refillsGrams: refillGrams,
+        closingGrams: rawClose !== "" ? inputToMi(rawClose) : 0,
+        yieldPerKg: cfg.yieldPerKg,
+        mode: cfg.mode,
+        otherSalesQty,
+      });
+    });
+
+    // ===== حساب بقية المواد المعدودة (المستلم + التزويد − الباقي) =====
+    const handoverRows = computed(() =>
+      shiftCountSplit.value.countable.map(({ product, stockItem }) => {
+        const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
+        const rawClose = String(handoverState.closing[product.id] ?? "").trim();
+        const hasBoth = rawOpen !== "" && rawClose !== "";
+        const openVal = rawOpen !== "" ? inputToMi(rawOpen) : 0;
+        const closeVal = rawClose !== "" ? inputToMi(rawClose) : 0;
+        const added = (handoverState.refills[product.id] || []).reduce(
+          (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
+          0
+        );
+        const consumed = hasBoth ? openVal + added - closeVal : 0;
+        const isInvalid = hasBoth && consumed < 0;
+        const totalMi = !isInvalid && consumed > 0 ? consumed * productPriceMi(product) : 0;
+        return {
+          product,
+          stockItem,
+          hasBoth,
+          openVal,
+          closeVal,
+          added,
+          consumed,
+          isInvalid,
+          totalMi,
+        };
+      })
+    );
+
+    const effectiveQtyByProduct = computed(() => {
+      const out = {};
+      for (const p of activeProducts.value) {
+        const q = Number(qtyByProduct[p.id] || 0);
+        if (q > 0) out[p.id] = q;
+      }
+      if (hasHandoverSection.value) {
+        for (const row of handoverRows.value) {
+          delete out[row.product.id];
+          if (row.hasBoth && row.consumed > 0) out[row.product.id] = row.consumed;
+        }
+        if (coffeeConfig.value.active && coffeeConfig.value.baseProduct) {
+          const baseId = coffeeConfig.value.baseProduct.id;
+          delete out[baseId];
+          const cs = coffeeSummary.value;
+          if (cs.hasBoth && !cs.isWeightInvalid && !cs.isSplitOverflow && cs.baseQty > 0) {
+            out[baseId] = cs.baseQty;
+          }
+        }
+      }
+      return out;
+    });
+
+    const recordedSalesList = computed(() => {
+      const map = effectiveQtyByProduct.value;
+      const list = [];
+      for (const p of props.products) {
+        const qty = Number(map[p.id] || 0);
+        if (qty > 0) {
+          list.push({ product: p, qty, amountMi: qty * productPriceMi(p) });
+        }
+      }
+      return list;
+    });
+
+    const baseWorkerWageMi = computed(() => Number(props.member?.default_wage_mi || 0));
+
+    const effectiveWageMi = computed(() => {
+      if (isWorker.value) {
+        if (reopenShiftId.value && reopenWageMi.value !== null) {
+          return Number(reopenWageMi.value);
+        }
+        if (isFullDoubleWagePattern.value && shiftType.value === "full") {
+          return baseWorkerWageMi.value * 2;
+        }
+        return baseWorkerWageMi.value;
+      }
+      if (isOwnerWithWorker.value && selectedWorkerId.value) {
+        const w = props.activeWorkers.find((x) => x.id === selectedWorkerId.value);
+        return Number(w?.default_wage_mi || 0);
+      }
+      return 0;
+    });
+
+    const salesTotalMi = computed(() =>
+      recordedSalesList.value.reduce((a, ln) => a + ln.amountMi, 0)
+    );
+    const expensesTotalMi = computed(() =>
+      expenses.value.reduce((a, ex) => a + Number(ex.amount_mi || 0), 0)
+    );
+    const shiftNetMi = computed(
+      () => salesTotalMi.value - expensesTotalMi.value - effectiveWageMi.value
+    );
+
+    const hasDraftData = computed(() => {
+      const hasQty = Object.values(qtyByProduct).some((v) => Number(v || 0) > 0);
+      const hasOpen = Object.values(handoverState.opening).some((v) => String(v || "").trim() !== "");
+      const hasClose = Object.values(handoverState.closing).some((v) => String(v || "").trim() !== "");
+      const hasItemRefills = Object.values(handoverState.refills).some(
+        (arr) => Array.isArray(arr) && arr.length > 0
+      );
+      return (
+        hasQty ||
+        expenses.value.length > 0 ||
+        hasOpen ||
+        hasClose ||
+        hasItemRefills ||
+        String(handoverState.coffeeOpening || "").trim() !== "" ||
+        String(handoverState.coffeeClosing || "").trim() !== "" ||
+        (handoverState.coffeeRefills || []).length > 0
+      );
+    });
+
+    const emitDraftSummary = () => {
+      emit("draft-change", {
+        hasData: hasDraftData.value,
+        itemsCount: recordedSalesList.value.length,
+        salesMi: salesTotalMi.value,
+      });
+    };
+
+    // ===== التخزين المحلي الفوري (localStorage) =====
+    const draftKey = () => {
+      if (!props.cafe?.id) return "";
+      if (isWorker.value) {
+        if (!props.member?.id) return "";
+        return `cc_shift_worker_${props.cafe.id}_${props.member.id}_v${props.member.session_version || 1}`;
+      }
+      return `cc_owner_cassa_${props.cafe.id}`;
+    };
+
+    const saveDraft = () => {
+      if (reopenShiftId.value) return; // لا نكتب فوق مسوّدة اليوم العادي أثناء تعديل يومية قديمة
+      const k = draftKey();
+      if (!k) return;
+      try {
+        localStorage.setItem(
+          k,
+          JSON.stringify({
+            workDate: workDate.value,
+            shiftType: shiftType.value,
+            selectedWorkerId: selectedWorkerId.value,
+            clientTxId: clientTxId.value,
+            shiftNote: shiftNote.value,
+            qtyByProduct: { ...qtyByProduct },
+            expenses: expenses.value,
+            handoverState: {
+              lockedOpening: handoverState.lockedOpening,
+              startedAt: handoverState.startedAt,
+              opening: { ...handoverState.opening },
+              closing: { ...handoverState.closing },
+              refills: JSON.parse(JSON.stringify(handoverState.refills || {})),
+              coffeeOpening: handoverState.coffeeOpening,
+              coffeeClosing: handoverState.coffeeClosing,
+              coffeeRefills: [...(handoverState.coffeeRefills || [])],
+            },
+          })
+        );
+      } catch { /* ignore quota */ }
+      emitDraftSummary();
+    };
+
+    const pickDefaultShiftType = () => {
+      if (!isMultiShiftPattern.value) {
+        shiftType.value = "full";
+        return;
+      }
+      const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
+      shiftType.value = free ? free.val : (isOwner.value ? "evening" : allowedShiftTypes.value[0].val);
+    };
+
+    const resetLocalFields = () => {
+      Object.keys(qtyByProduct).forEach((k) => delete qtyByProduct[k]);
+      Object.keys(oldPriceByProduct).forEach((k) => delete oldPriceByProduct[k]);
+      expenses.value = [];
+      unclassifiedExpText.value = "";
+      shiftNote.value = "";
+      selectedWorkerId.value = "";
+      reopenShiftId.value = null;
+      reopenWageMi.value = null;
+      handoverState.lockedOpening = false;
+      handoverState.startedAt = "";
+      handoverState.opening = {};
+      handoverState.closing = {};
+      handoverState.refills = {};
+      handoverState.coffeeOpening = "";
+      handoverState.coffeeClosing = "";
+      handoverState.coffeeRefills = [];
+      workDate.value = props.serverDate || new Date().toISOString().slice(0, 10);
+      clientTxId.value = generateTxId(isWorker.value ? "sh" : "csh");
+      pickDefaultShiftType();
+    };
+
+    const clearDraft = () => {
+      resetLocalFields();
+      saveDraft();
+    };
+
+    const draftObjectHasData = (d) => {
+      if (!d || typeof d !== "object") return false;
+      const hasQty = d.qtyByProduct && Object.values(d.qtyByProduct).some((v) => Number(v || 0) > 0);
+      const hasExp = Array.isArray(d.expenses) && d.expenses.length > 0;
+      const hs = d.handoverState || {};
+      const hasOpen = hs.opening && Object.values(hs.opening).some((v) => String(v || "").trim() !== "");
+      const hasCoffee = String(hs.coffeeOpening || "").trim() !== "" || (Array.isArray(hs.coffeeRefills) && hs.coffeeRefills.length > 0);
+      return Boolean(hasQty || hasExp || hasOpen || hasCoffee);
+    };
+
+    const loadDraft = () => {
+      resetLocalFields();
+      const k = draftKey();
+      if (!k) {
+        emitDraftSummary();
+        return;
+      }
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) {
+          emitDraftSummary();
+          return;
+        }
+        const d = JSON.parse(raw);
+        if (!d || typeof d !== "object") {
+          emitDraftSummary();
+          return;
+        }
+
+        const today = props.serverDate || workDate.value;
+        const yesterday = getYesterdayIso(today);
+        const allowRestore = isOwner.value
+          ? true
+          : (d.workDate === today || (d.workDate === yesterday && draftObjectHasData(d)));
+
+        if (allowRestore) {
+          if (d.workDate) workDate.value = d.workDate;
+          if (d.shiftType && allowedShiftTypes.value.some((o) => o.val === d.shiftType)) {
+            shiftType.value = d.shiftType;
+          }
+          if (typeof d.selectedWorkerId === "string") selectedWorkerId.value = d.selectedWorkerId;
+          if (d.clientTxId) clientTxId.value = d.clientTxId;
+          if (typeof d.shiftNote === "string") shiftNote.value = d.shiftNote;
+          if (d.qtyByProduct && typeof d.qtyByProduct === "object") {
+            Object.assign(qtyByProduct, d.qtyByProduct);
+          }
+          if (Array.isArray(d.expenses)) expenses.value = d.expenses;
+          if (d.handoverState && typeof d.handoverState === "object") {
+            handoverState.lockedOpening = Boolean(d.handoverState.lockedOpening);
+            handoverState.startedAt = d.handoverState.startedAt || "";
+            handoverState.opening = { ...(d.handoverState.opening || {}) };
+            handoverState.closing = { ...(d.handoverState.closing || {}) };
+            handoverState.refills = d.handoverState.refills && typeof d.handoverState.refills === "object"
+              ? d.handoverState.refills
+              : {};
+            handoverState.coffeeOpening = String(d.handoverState.coffeeOpening || "");
+            handoverState.coffeeClosing = String(d.handoverState.coffeeClosing || "");
+            handoverState.coffeeRefills = Array.isArray(d.handoverState.coffeeRefills)
+              ? d.handoverState.coffeeRefills
+              : [];
+          }
+        }
+      } catch { /* ignore */ }
+      emitDraftSummary();
+    };
+
+    const loadWorkerTakenSlots = async () => {
+      if (!isWorker.value || !props.cafe?.id || !workDate.value) return;
+      try {
+        const res = await callRpc("get_day_taken_slots", { p_work_date: workDate.value });
+        workerTakenSlots.value = Array.isArray(res) ? res : [];
+        if (!reopenShiftId.value && allowedShiftTypes.value.length > 1 && isSlotBlocked(shiftType.value)) {
+          const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
+          if (free) shiftType.value = free.val;
+        }
+      } catch {
+        workerTakenSlots.value = [];
+      }
+    };
+
+    const resetTxId = () => {
+      clientTxId.value = generateTxId(isWorker.value ? "sh" : "csh");
+      saveDraft();
+    };
+
+    const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+
+    const productCategoryClass = (cat) => {
+      const c = String(cat || "").toLowerCase();
+      if (c.includes("ساخن") || c.includes("قهوة") || c === "hot") return "cat-hot";
+      if (c.includes("بارد") || c.includes("ماء") || c === "cold") return "cat-cold";
+      if (c.includes("مأكول") || c.includes("حلوي") || c === "food") return "cat-food";
+      if (c.includes("ترفي") || c.includes("ألعاب") || c.includes("شيش") || c === "fun") return "cat-fun";
+      return "cat-cold";
+    };
+
+    const productStockFooter = (p) => {
+      if (!hasStock.value || !p.stock_item_id || Number(p.stock_deduct_qty || 0) <= 0) {
+        return { text: "تحضير مباشر", cls: "" };
+      }
+      const st = props.stockItems.find((x) => x.id === p.stock_item_id);
+      if (!st) return { text: "تحضير مباشر", cls: "" };
+      let totalDeducted = 0;
+      const effMap = effectiveQtyByProduct.value;
+      for (const prod of props.products) {
+        if (prod.stock_item_id === st.id && Number(prod.stock_deduct_qty || 0) > 0) {
+          totalDeducted += Number(effMap[prod.id] || 0) * Number(prod.stock_deduct_qty || 1);
+        }
+      }
+      const avail = Math.max(0, Number(st.current_qty || 0) - totalDeducted);
+      const deduct = Number(p.stock_deduct_qty || 1);
+      if (avail < deduct) return { text: `نفد (${formatMi(avail)} ${st.unit})`, cls: "danger" };
+      if (st.low_threshold > 0 && avail <= st.low_threshold) {
+        return { text: `منخفض: ${formatMi(avail)} ${st.unit}`, cls: "warn" };
+      }
+      return { text: `المخزون: ${formatMi(avail)} ${st.unit}`, cls: "" };
+    };
+
+    const selectShiftType = (val) => {
+      if (reopenShiftId.value) return;
+      shiftType.value = val;
+      resetTxId();
+    };
+
+    const selectAssistantWorker = (id) => {
+      selectedWorkerId.value = id;
+      resetTxId();
+    };
+
+    const onWorkDateChange = () => {
+      resetTxId();
+      if (isWorker.value) loadWorkerTakenSlots();
+    };
+
+    const discardYesterdayDraft = () => {
+      clearDraft();
+      loadWorkerTakenSlots();
+      emit("notify", { text: "تم البدء بوردية اليوم الجديد.", type: "ok" });
+    };
+
+    // ===== إدخال المستلم والباقي (بنّ + مواد معدودة) =====
+    const onCoffeeWeightInput = (field, rawVal) => {
+      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
+      handoverState[field] = formatSpacedIntInput(rawVal);
+      if (field === "coffeeOpening" && !handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      }
+      resetTxId();
+    };
+
+    const bumpCoffeeWeight = (field, delta) => {
+      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
+      const cur = inputToMi(handoverState[field] ?? "");
+      const next = Math.max(0, cur + delta);
+      onCoffeeWeightInput(field, next > 0 ? String(next) : "");
+    };
+
+    const changeSplitCoffeeQty = (prodId, delta) => {
+      const cur = Math.round(Number(qtyByProduct[prodId] || 0));
+      const next = Math.max(0, Math.min(10000, cur + delta));
+      if (next > 0) qtyByProduct[prodId] = next;
+      else delete qtyByProduct[prodId];
+      resetTxId();
+    };
+
+    const setSplitCoffeeQty = (prodId, rawVal) => {
+      const next = Math.max(0, Math.min(10000, Math.round(Number(rawVal || 0))));
+      if (next > 0) qtyByProduct[prodId] = next;
+      else delete qtyByProduct[prodId];
+      resetTxId();
+    };
+
+    const onHandoverInput = (side, prodId, rawVal) => {
+      if (side === "opening" && handoverState.lockedOpening) return;
+      handoverState[side][prodId] = formatSpacedIntInput(rawVal);
+      if (side === "opening" && !handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      }
+      resetTxId();
+    };
+
+    const bumpHandoverVal = (side, prodId, delta) => {
+      if (side === "opening" && handoverState.lockedOpening) return;
+      const cur = inputToMi(handoverState[side][prodId] ?? "");
+      onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
+    };
+
+    const toggleOpeningLock = () => {
+      if (!handoverState.lockedOpening) {
+        const hasAnyItem = shiftCountSplit.value.countable.some(
+          ({ product }) => String(handoverState.opening[product.id] ?? "").trim() !== ""
+        );
+        const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeOpening ?? "").trim() !== "";
+        if (!hasAnyItem && !hasCoffee) {
+          return emit("notify", { text: "أدخل المستلم لمادة واحدة على الأقل أولاً.", type: "err" });
+        }
+        if (!handoverState.startedAt) handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+        handoverState.lockedOpening = true;
+        playFeedbackTone(true);
+        emit("notify", { text: "✓ تم تثبيت المستلم محلياً.", type: "ok" });
+      } else {
+        handoverState.lockedOpening = false;
+      }
+      saveDraft();
+    };
+
+    // ===== نافذة التزويد أثناء الوردية (+ تزويد) =====
+    const refillModalLog = computed(() => {
+      if (!refillModal.open) return [];
+      if (refillModal.targetType === "coffee") return handoverState.coffeeRefills || [];
+      return handoverState.refills[refillModal.productId] || [];
+    });
+
+    const openCoffeeRefillModal = async () => {
+      refillModal.open = true;
+      refillModal.targetType = "coffee";
+      refillModal.productId = "";
+      refillModal.title = coffeeConfig.value.stockItem?.name || "بن قهوة";
+      refillModal.unit = "غ";
+      refillModal.quickBumps = [250, 500, 1000, 2000];
+      refillModal.qtyText = "";
+      emit("modal-open");
+      await nextTick();
+      refillInputRef.value?.focus();
+    };
+
+    const openItemRefillModal = async (row) => {
+      const pack = Math.max(1, Number(row.stockItem.pack_size || 6));
+      const bumps = Array.from(new Set([1, 5, pack, pack * 2])).sort((a, b) => a - b);
+      refillModal.open = true;
+      refillModal.targetType = "item";
+      refillModal.productId = row.product.id;
+      refillModal.title = row.product.name;
+      refillModal.unit = row.stockItem.unit;
+      refillModal.quickBumps = bumps;
+      refillModal.qtyText = "";
+      emit("modal-open");
+      await nextTick();
+      refillInputRef.value?.focus();
+    };
+
+    const bumpRefillQty = (delta) => {
+      const next = Math.max(0, inputToMi(refillModal.qtyText) + delta);
+      refillModal.qtyText = next > 0 ? formatMi(next) : "";
+    };
+
+    const confirmRefillModal = () => {
+      const qty = inputToMi(refillModal.qtyText);
+      if (qty <= 0) return emit("notify", { text: "أدخل كمية التزويد أولاً.", type: "err" });
+      const entry = { qty, time: currentTimeHHMM() };
+      if (refillModal.targetType === "coffee") {
+        handoverState.coffeeRefills.push(entry);
+      } else {
+        if (!Array.isArray(handoverState.refills[refillModal.productId])) {
+          handoverState.refills[refillModal.productId] = [];
+        }
+        handoverState.refills[refillModal.productId].push(entry);
+      }
+      refillModal.qtyText = "";
+      playFeedbackTone(true);
+      emit("notify", { text: `✓ تم تسجيل تزويد +${formatMi(qty)} ${refillModal.unit}.`, type: "ok" });
+      resetTxId();
+    };
+
+    const removeRefillEntry = (idx) => {
+      if (refillModal.targetType === "coffee") {
+        handoverState.coffeeRefills.splice(idx, 1);
+      } else if (Array.isArray(handoverState.refills[refillModal.productId])) {
+        handoverState.refills[refillModal.productId].splice(idx, 1);
+      }
+      resetTxId();
+    };
+
+    // ===== نافذة المبيعات للأصناف الأخرى (شاي، شيشة، رامي...) =====
+    const openSaleModal = async (p) => {
+      saleModal.product = p;
+      saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
+      emit("modal-open");
+      await nextTick();
+      saleInputRef.value?.focus();
+    };
+
+    const bumpSaleQty = (delta) => {
+      const next = Math.max(0, inputToMi(saleModal.qtyText) + delta);
+      saleModal.qtyText = next > 0 ? formatMi(next) : "";
+    };
+
+    const confirmSaleModal = () => {
+      if (!saleModal.product) return;
+      const q = inputToMi(saleModal.qtyText);
+      if (q <= 0) return emit("notify", { text: "أدخل كمية أكبر من صفر.", type: "err" });
+      qtyByProduct[saleModal.product.id] = q;
+      saleModal.product = null;
+      playFeedbackTone(true);
+      resetTxId();
+    };
+
+    const clearProductSale = (prodId) => {
+      delete qtyByProduct[prodId];
+      resetTxId();
+    };
+
+    // ===== المصاريف اليومية =====
+    const openDailyExpenseModal = () => {
+      dailyExpModal.open = true;
+      dailyExpModal.selectedTag = CONSUMABLE_QUICK_TAGS[0];
+      dailyExpModal.amountText = "";
+      emit("modal-open");
+    };
+
+    const bumpDailyExpAmount = (deltaMi) => {
+      const next = Math.max(0, inputToMi(dailyExpModal.amountText) + deltaMi);
+      dailyExpModal.amountText = next > 0 ? formatMi(next) : "";
+    };
+
+    const pushTaggedExpenseIfTyped = () => {
+      const amt = inputToMi(dailyExpModal.amountText);
+      if (amt <= 0) return false;
+      const lbl = dailyExpModal.selectedTag;
+      const existing = expenses.value.find((e) => e.label === lbl);
+      if (existing) {
+        existing.amount_mi = amt;
+        existing.time = currentTimeHHMM();
+      } else {
+        expenses.value.push({ label: lbl, amount_mi: amt, time: currentTimeHHMM() });
+      }
+      dailyExpModal.amountText = "";
+      resetTxId();
+      return true;
+    };
+
+    const selectDailyExpenseTag = (tag) => {
+      pushTaggedExpenseIfTyped();
+      dailyExpModal.selectedTag = tag;
+    };
+
+    const addDailyTaggedExpense = () => {
+      if (!pushTaggedExpenseIfTyped()) {
+        return emit("notify", { text: "أدخل المبلغ بالمليم أولاً.", type: "err" });
+      }
+      playFeedbackTone(true);
+      emit("notify", { text: `✓ تمت إضافة ${dailyExpModal.selectedTag}.`, type: "ok" });
+    };
+
+    const finishDailyExpenseModal = () => {
+      pushTaggedExpenseIfTyped();
+      dailyExpModal.open = false;
+    };
+
+    const closeDailyExpenseModal = () => {
+      dailyExpModal.open = false;
+      dailyExpModal.amountText = "";
+    };
+
+    const addUnclassifiedExpense = () => {
+      const amt = inputToMi(unclassifiedExpText.value);
+      if (amt <= 0) return emit("notify", { text: "أدخل المبلغ بالمليم أولاً.", type: "err" });
+      expenses.value.push({ label: "مصروف غير مصنف", amount_mi: amt, time: currentTimeHHMM() });
+      unclassifiedExpText.value = "";
+      playFeedbackTone(true);
+      resetTxId();
+    };
+
+    const removeExpense = (idx) => {
+      expenses.value.splice(idx, 1);
+      resetTxId();
+    };
+
+    // ===== تعديل يومية مُعاد فتحها (للعامل) =====
+    const loadReopenedShift = async (rs) => {
+      if (!rs?.id) return;
+      busy.value = true;
+      try {
+        const [sRes, eRes] = await Promise.all([
+          supabase.from("shift_sales").select("*").eq("shift_id", rs.id),
+          supabase.from("shift_expenses").select("*").eq("shift_id", rs.id),
+        ]);
+        if (sRes.error) throw sRes.error;
+        if (eRes.error) throw eRes.error;
+
+        resetLocalFields();
+        reopenShiftId.value = rs.id;
+        reopenWageMi.value = Number(rs.wage_mi ?? baseWorkerWageMi.value);
+        workDate.value = rs.work_date;
+        shiftType.value = rs.shift_type;
+        shiftNote.value = rs.note || "";
+        clientTxId.value = generateTxId("sh");
+
+        for (const ln of sRes.data || []) {
+          if (ln.product_id) {
+            qtyByProduct[ln.product_id] = Number(ln.qty || 0);
+            oldPriceByProduct[ln.product_id] = Number(ln.unit_price_mi || 0);
+          }
+        }
+        expenses.value = (eRes.data || []).map((ex) => ({
+          label: ex.label || "مصروف يومي",
+          amount_mi: Number(ex.amount_mi || 0),
+          time: ex.expense_time || "",
+        }));
+
+        if (rs.handover_data) {
+          handoverState.startedAt = rs.handover_data.started_at || "";
+          if (rs.handover_data.coffee) {
+            const c = rs.handover_data.coffee;
+            handoverState.coffeeOpening = formatMi(c.opening_grams);
+            handoverState.coffeeClosing = formatMi(c.closing_grams);
+            handoverState.coffeeRefills = Array.isArray(c.refills_log) ? [...c.refills_log] : [];
+          }
+          if (Array.isArray(rs.handover_data.items)) {
+            for (const item of rs.handover_data.items) {
+              if (item.product_id) {
+                handoverState.opening[item.product_id] = formatMi(item.opening_qty);
+                handoverState.closing[item.product_id] = formatMi(item.closing_qty);
+                if (Array.isArray(item.refills_log) && item.refills_log.length) {
+                  handoverState.refills[item.product_id] = [...item.refills_log];
+                }
+              }
+            }
+          }
+        }
+
+        emit("notify", { text: "تم تحميل اليومية المُعاد فتحها للتعديل.", type: "ok" });
+      } catch (e) {
+        emit("notify", { text: translateError(e), type: "err" });
+      } finally {
+        busy.value = false;
+      }
+    };
+
+    const cancelReopenEdit = () => {
+      reopenShiftId.value = null;
+      reopenWageMi.value = null;
+      loadDraft();
+      loadWorkerTakenSlots();
+    };
+
+    const confirmResetDraft = () => {
+      resetConfirmOpen.value = true;
+      emit("modal-open");
+    };
+
+    const executeResetDraft = () => {
+      resetConfirmOpen.value = false;
+      clearDraft();
+      emit("notify", { text: "تم تصفير البيانات المحلية.", type: "ok" });
+    };
+
+    // ===== تأكيد وإرسال اليومية إلى قاعدة البيانات =====
+    const openCloseModal = () => {
+      if (!props.canWrite) {
+        return emit("notify", { text: "وضع القراءة فقط مفعل حالياً.", type: "err" });
+      }
+      if (!reopenShiftId.value && isSlotBlocked(shiftType.value)) {
+        return emit("notify", { text: "هذه الحصة مسجّلة مسبقاً في هذا التاريخ، اختر حصة أخرى.", type: "err" });
+      }
+      if (inputToMi(unclassifiedExpText.value) > 0) {
+        return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
+      }
+      if (hasHandoverSection.value) {
+        if (coffeeConfig.value.active && coffeeSummary.value.isWeightInvalid) {
+          return emit("notify", { text: "الباقي من بنّ القهوة أكبر من المستلم والتزويد — راجع الوزن.", type: "err" });
+        }
+        if (coffeeConfig.value.active && coffeeSummary.value.isSplitOverflow) {
+          return emit("notify", { text: "عدد القهاوي المسجّلة حسب النوع أكبر من إجمالي الميزان.", type: "err" });
+        }
+        if (handoverRows.value.some((r) => r.isInvalid)) {
+          return emit("notify", { text: "يوجد صنف الباقي منه أكبر من المستلم — راجع الأعداد.", type: "err" });
+        }
+      }
+      if (!recordedSalesList.value.length && !expenses.value.length) {
+        return emit("notify", { text: translateError("EMPTY_SHIFT"), type: "err" });
+      }
+      closeModalOpen.value = true;
+      emit("modal-open");
+    };
+
+    const executeSubmit = async () => {
+      if (!navigator.onLine) {
+        return emit("notify", { text: "الهاتف غير متصل بالإنترنت — بياناتك محفوظة محلياً ولن تضيع.", type: "err" });
+      }
+
+      const salesPayload = recordedSalesList.value.map((ln) => ({
+        product_id: ln.product.id,
+        qty: Math.round(ln.qty),
+      }));
+      const expensesPayload = expenses.value
+        .filter((ex) => Number(ex.amount_mi) > 0)
+        .map((ex) => ({
+          label: ex.label || "مصروف يومي",
+          amount_mi: Math.round(Number(ex.amount_mi)),
+          time: ex.time || "",
+        }));
+
+      let handoverPayload = null;
+      if (hasHandoverSection.value) {
+        const items = handoverRows.value
+          .filter((r) => r.hasBoth)
+          .map((r) => ({
+            product_id: r.product.id,
+            stock_item_id: r.stockItem.id,
+            name: r.product.name,
+            unit: r.stockItem.unit,
+            opening_qty: r.openVal,
+            added_qty: r.added,
+            refills_log: [...(handoverState.refills[r.product.id] || [])],
+            closing_qty: r.closeVal,
+            consumed_qty: r.consumed,
+            price_mi: productPriceMi(r.product),
+            total_mi: r.totalMi,
+          }));
+
+        let coffeePayload = null;
+        if (coffeeConfig.value.active && coffeeSummary.value.hasBoth) {
+          const cfg = coffeeConfig.value;
+          const cs = coffeeSummary.value;
+          coffeePayload = {
+            mode: cfg.mode,
+            stock_item_id: cfg.stockItem?.id || null,
+            stock_item_name: cfg.stockItem?.name || "بن قهوة",
+            base_product_id: cfg.baseProduct.id,
+            base_product_name: cfg.baseProduct.name,
+            yield_per_kg: cfg.yieldPerKg,
+            opening_grams: cs.openVal,
+            refills_grams: cs.refillVal,
+            refills_log: [...(handoverState.coffeeRefills || [])],
+            closing_grams: cs.closeVal,
+            consumed_grams: cs.consumedGrams,
+            total_cups: cs.totalCups,
+            base_cups: cs.baseQty,
+            other_cups: cs.otherQty,
+          };
+        }
+
+        if (coffeePayload || items.length) {
+          handoverPayload = {
+            mode: "shift_count",
+            scope: "shift_allocation",
+            started_at: handoverState.startedAt || new Date(getServerNowMs()).toISOString(),
+            ended_at: new Date(getServerNowMs()).toISOString(),
+            coffee: coffeePayload,
+            items,
+          };
+        }
+      }
+
+      if (!clientTxId.value) clientTxId.value = generateTxId(isWorker.value ? "sh" : "csh");
+      saveDraft();
+
+      const snapDate = workDate.value;
+      const snapNet = shiftNetMi.value;
+      const snapSales = salesTotalMi.value;
+      const snapExp = expensesTotalMi.value;
+      const wasReopen = Boolean(reopenShiftId.value);
+
+      busy.value = true;
+      try {
+        await callRpc("submit_shift_with_handover", {
+          p_client_tx_id: clientTxId.value,
+          p_work_date: workDate.value,
+          p_shift_type: isMultiShiftPattern.value ? shiftType.value : "full",
+          p_sales: salesPayload,
+          p_expenses: expensesPayload,
+          p_note: shiftNote.value,
+          p_session_version: isWorker.value ? (props.member?.session_version ?? null) : null,
+          p_reopen_shift_id: isWorker.value ? (reopenShiftId.value || null) : null,
+          p_cafe_id: props.cafe.id,
+          p_worker_member_id: isOwnerWithWorker.value ? (selectedWorkerId.value || null) : null,
+          p_auto_approve: isOwner.value,
+          p_handover: handoverPayload,
+        });
+
+        closeModalOpen.value = false;
+        playFeedbackTone(true);
+
+        if (wasReopen) {
+          reopenShiftId.value = null;
+          reopenWageMi.value = null;
+          loadDraft();
+        } else {
+          clearDraft();
+        }
+
+        if (isOwner.value) {
+          emit("notify", { text: "تم إغلاق الكاسة وحفظ اليومية واعتمادها بنجاح.", type: "ok" });
+          emit("saved");
+        } else {
+          await loadWorkerTakenSlots();
+          emit("submitted", {
+            date: snapDate,
+            netMi: snapNet,
+            salesMi: snapSales,
+            expensesMi: snapExp,
+          });
+        }
+      } catch (e) {
+        if (isWorker.value && String(e?.message || "").includes("SESSION_RESET")) {
+          emit("session-reset");
+        }
+        emit("notify", { text: translateError(e), type: "err" });
+      } finally {
+        busy.value = false;
+      }
+    };
+
+    const closeTopModal = () => {
+      if (resetConfirmOpen.value) { resetConfirmOpen.value = false; return true; }
+      if (closeModalOpen.value) {
+        if (!busy.value) closeModalOpen.value = false;
+        return true;
+      }
+      if (refillModal.open) { refillModal.open = false; return true; }
+      if (dailyExpModal.open) { closeDailyExpenseModal(); return true; }
+      if (saleModal.product) { saleModal.product = null; return true; }
+      return false;
+    };
+
+    expose({
+      closeTopModal,
+      loadReopenedShift,
+      refreshTakenSlots: loadWorkerTakenSlots,
+      isEditingReopen: () => Boolean(reopenShiftId.value),
+    });
+
+    watch(() => [props.cafe?.id, props.member?.id], () => {
+      loadDraft();
+      loadWorkerTakenSlots();
+    });
+
+    watch(() => props.serverDate, (nextDate) => {
+      if (!nextDate || reopenShiftId.value) return;
+      if (!hasDraftData.value) {
+        workDate.value = nextDate;
+        loadWorkerTakenSlots();
+      }
+    });
+
+    watch([salesTotalMi, hasDraftData], emitDraftSummary);
+
+    onMounted(() => {
+      loadDraft();
+      loadWorkerTakenSlots();
+    });
+
+    return {
+      CONSUMABLE_QUICK_TAGS,
+      QUICK_EXP_BUMPS,
+      formatWorkDateAr,
+      isWorker,
+      isOwner,
+      busy,
+      workDate,
+      shiftType,
+      allowedShiftTypes,
+      takenSlots,
+      isSlotBlocked,
+      isYesterdayDraft,
+      reopenShiftId,
+      selectedWorkerId,
+      shiftNote,
+      hasStock,
+      isMultiShiftPattern,
+      isOwnerWithWorker,
+      isFullDoubleWagePattern,
+      coffeeConfig,
+      coffeeSummary,
+      shiftCountSplit,
+      hasHandoverSection,
+      handoverState,
+      handoverRows,
+      isAutoCalculatedProduct,
+      qtyByProduct,
+      expenses,
+      unclassifiedExpText,
+      recordedSalesList,
+      salesTotalMi,
+      expensesTotalMi,
+      effectiveWageMi,
+      shiftNetMi,
+      hasDraftData,
+      saleInputRef,
+      saleModal,
+      refillInputRef,
+      refillModal,
+      refillModalLog,
+      dailyExpModal,
+      closeModalOpen,
+      resetConfirmOpen,
+      formatMi,
+      inputToMi,
+      formatSpacedIntInput,
+      shiftTypeLabel,
+      productCategoryClass,
+      productPriceMi,
+      productStockFooter,
+      selectShiftType,
+      selectAssistantWorker,
+      onWorkDateChange,
+      discardYesterdayDraft,
+      onCoffeeWeightInput,
+      bumpCoffeeWeight,
+      changeSplitCoffeeQty,
+      setSplitCoffeeQty,
+      onHandoverInput,
+      bumpHandoverVal,
+      toggleOpeningLock,
+      openCoffeeRefillModal,
+      openItemRefillModal,
+      bumpRefillQty,
+      confirmRefillModal,
+      removeRefillEntry,
+      openSaleModal,
+      bumpSaleQty,
+      confirmSaleModal,
+      clearProductSale,
+      openDailyExpenseModal,
+      selectDailyExpenseTag,
+      bumpDailyExpAmount,
+      addDailyTaggedExpense,
+      finishDailyExpenseModal,
+      closeDailyExpenseModal,
+      addUnclassifiedExpense,
+      removeExpense,
+      cancelReopenEdit,
+      confirmResetDraft,
+      executeResetDraft,
+      openCloseModal,
+      executeSubmit,
+      resetTxId,
+    };
+  },
+  template: `
+    <div>
+      <!-- شريط تعديل يومية مُعاد فتحها -->
+      <div v-if="reopenShiftId" class="cc-alert">
+        <div class="row">
+          <strong>تعديل يومية مُعاد فتحها (<bdi class="num-ltr">{{ workDate }}</bdi>)</strong>
+          <button type="button" class="btn btn-sm btn-outline" @click="cancelReopenEdit">إلغاء</button>
+        </div>
+      </div>
+
+      <!-- تنبيه مسوّدة الأمس (بعد منتصف الليل) -->
+      <div v-if="isYesterdayDraft" class="cc-alert" style="font-size:0.82rem;">
+        <div class="row" style="gap:8px;">
+          <span>🌙 تواصل العمل على مسوّدة وردية أمس (<strong class="num-ltr">{{ workDate }}</strong>).</span>
+          <button type="button" class="btn btn-sm btn-outline" @click="discardYesterdayDraft">بدء يوم جديد</button>
+        </div>
+      </div>
+
+      <!-- بطاقة ملخص الوردية الحيّة -->
+      <div class="cc-sb-hero">
+        <div class="cc-sb-hero-top">
+          <span class="cc-sb-lbl">{{ isWorker ? 'الصافي المودع لليومية' : 'صافي الكاسة الحالية' }}</span>
+          <div class="cc-sb-val" :style="{ color: shiftNetMi < 0 ? '#fecaca' : '#ffffff' }">
+            <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> <small>مي</small>
+          </div>
+        </div>
+        <div class="cc-sb-split">
+          <div>
+            <span class="cc-sb-lbl">المبيعات ▲</span>
+            <strong><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong>
+          </div>
+          <div>
+            <span class="cc-sb-lbl">{{ effectiveWageMi > 0 ? 'المصاريف + الأجر ▼' : 'المصاريف ▼' }}</span>
+            <strong><bdi class="num-ltr">{{ formatMi(expensesTotalMi + effectiveWageMi) }}</bdi> مي</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- بطاقة التاريخ والحصّة -->
+      <div class="card" style="padding:10px 12px;">
+        <!-- تاريخ ثابت للعامل -->
+        <div v-if="isWorker" class="cc-sb-date-bar">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span style="font-size:1.15rem;">📅</span>
+            <div style="min-width:0;">
+              <div style="font-size:0.9rem; font-weight:800; color:var(--primary-dark);">{{ formatWorkDateAr(workDate) }}</div>
+              <div class="muted" style="font-size:0.75rem; font-weight:700;">
+                <bdi class="num-ltr">{{ workDate }}</bdi>
+                <span v-if="reopenShiftId" style="color:var(--warn); margin-right:4px;">• تعديل</span>
+              </div>
+            </div>
+          </div>
+          <div class="cc-sb-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
+            <span style="display:block; font-size:0.68rem; color:var(--muted); font-weight:700;">
+              {{ isFullDoubleWagePattern && shiftType === 'full' ? 'أجر يوم كامل (×2)' : 'الأجر' }}
+            </span>
+            <strong style="font-size:0.8rem; color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(effectiveWageMi) }}</bdi> مي</strong>
+          </div>
+        </div>
+
+        <!-- تاريخ قابل للتعديل للمالك -->
+        <div v-else class="row" style="gap:8px; flex-wrap:nowrap;">
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
+              📅 {{ formatWorkDateAr(workDate) }}
+            </div>
+            <input
+              type="date"
+              v-model="workDate"
+              @change="onWorkDateChange"
+              class="ltr"
+              style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
+            />
+          </div>
+          <button
+            v-if="hasDraftData"
+            type="button"
+            class="btn btn-sm btn-danger-soft"
+            style="align-self:flex-end; height:38px;"
+            @click="confirmResetDraft"
+          >
+            تصفير
+          </button>
+        </div>
+
+        <!-- اختيار الحصّة (صباحي / مسائي / يوم كامل) -->
+        <div v-if="isMultiShiftPattern" style="margin-top:9px;">
+          <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+            <button
+              type="button"
+              v-for="opt in allowedShiftTypes"
+              :key="opt.val"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: shiftType === opt.val }"
+              :disabled="Boolean(reopenShiftId)"
+              style="padding:8px 4px; font-size:0.84rem;"
+              @click="selectShiftType(opt.val)"
+            >
+              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- اختيار العامل المساعد في نمط مالك + عامل -->
+        <div v-if="isOwnerWithWorker" style="margin-top:8px;">
+          <div class="muted" style="font-size:0.76rem; margin-bottom:4px;">احتساب أجر العامل المساعد اليوم:</div>
+          <div class="cc-chips" style="margin:0;">
+            <button
+              type="button"
+              class="cc-chip cc-tap"
+              :class="{ active: selectedWorkerId === '' }"
+              @click="selectAssistantWorker('')"
+            >
+              بدون أجر
+            </button>
+            <button
+              type="button"
+              v-for="w in activeWorkers"
+              :key="w.id"
+              class="cc-chip cc-tap"
+              :class="{ active: selectedWorkerId === w.id }"
+              @click="selectAssistantWorker(w.id)"
+            >
+              {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
+            </button>
+          </div>
+        </div>
+
+        <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+          <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
+          <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
+          <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+        </div>
+      </div>
+
+      <!-- ======= القسم الرئيسي: جرد الوردية (المستلم ← الباقي) ======= -->
+      <div v-if="hasHandoverSection" class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.95rem;">📦 المستلم ← الباقي</strong>
+            <div class="muted" style="font-size:0.74rem;">
+              سجّل ما استلمته في البداية، والباقي في النهاية
+            </div>
+          </div>
+          <span class="cc-sb-local-tag">💾 حفظ محلي</span>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-sm btn-block"
+          :class="handoverState.lockedOpening ? 'btn-outline' : 'btn-primary'"
+          style="margin-bottom:10px;"
+          @click="toggleOpeningLock"
+        >
+          {{ handoverState.lockedOpening ? '🔓 تعديل أرقام المستلم' : '✓ تثبيت المستلم (بداية الوردية)' }}
+        </button>
+
+        <!-- بطاقة بنّ القهوة بالوزن (بالغرام) -->
+        <div
+          v-if="coffeeConfig.active"
+          class="cc-sb-coffee"
+          :class="{ 'has-error': coffeeSummary.isWeightInvalid || coffeeSummary.isSplitOverflow }"
+        >
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <strong style="font-size:0.95rem; color:var(--primary-dark);">
+                ☕ {{ coffeeConfig.stockItem?.name || 'بن قهوة' }} (بالغرام)
+              </strong>
+              <div class="muted" style="font-size:0.74rem;">
+                الدوزة: <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ
+                • {{ coffeeConfig.mode === 'weight_unified' ? 'ثمن موحّد (' + formatMi(productPriceMi(coffeeConfig.baseProduct)) + ' مي)' : 'حسب النوع' }}
+              </div>
+            </div>
+            <button type="button" class="cc-sb-refill-btn cc-tap" @click="openCoffeeRefillModal">
+              + تزويد<span v-if="coffeeSummary.refillVal > 0"> (<bdi class="num-ltr">{{ formatMi(coffeeSummary.refillVal) }}</bdi> غ)</span>
+            </button>
+          </div>
+
+          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
+                المستلم (غ)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', -100)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1; background:#fff;"
+                  :disabled="handoverState.lockedOpening"
+                  :value="handoverState.coffeeOpening"
+                  @input="onCoffeeWeightInput('coffeeOpening', $event.target.value)"
+                  placeholder="1 500"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', 500)">+</button>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
+                الباقي (غ)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', -50)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1; background:#fff;"
+                  :value="handoverState.coffeeClosing"
+                  @input="onCoffeeWeightInput('coffeeClosing', $event.target.value)"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', 50)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- نتيجة تحويل الوزن إلى قهاوي -->
+          <div style="margin-top:8px; font-size:0.8rem;">
+            <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
+              ⚠️ الباقي أكبر من المستلم والتزويد (<bdi class="num-ltr">+{{ formatMi(Math.abs(coffeeSummary.consumedGrams)) }}</bdi> غ)
+            </strong>
+            <div v-else-if="coffeeSummary.hasBoth" class="row" style="gap:6px;">
+              <span class="muted">مستهلك: <strong class="num-ltr">{{ formatMi(coffeeSummary.consumedGrams) }} غ</strong></span>
+              <strong style="color:var(--ok);">
+                ← <bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi> قهوة
+                <span v-if="coffeeConfig.mode === 'weight_unified'">
+                  (<bdi class="num-ltr">{{ formatMi(coffeeSummary.baseQty * productPriceMi(coffeeConfig.baseProduct)) }}</bdi> مي)
+                </span>
+              </strong>
+            </div>
+            <div v-else class="muted" style="font-size:0.74rem;">
+              أدخل وزن المستلم في البداية ثم الباقي في النهاية.
+            </div>
+          </div>
+
+          <!-- توزيع الأنواع (يظهر فقط إذا اختار المالك «حسب النوع») -->
+          <div
+            v-if="coffeeConfig.mode === 'weight_split'"
+            style="margin-top:8px; padding-top:8px; border-top:1px dashed #5eead4;"
+          >
+            <div style="font-size:0.75rem; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">
+              أدخل عدد الأنواع الأخرى (ويُحسب «{{ coffeeConfig.baseProduct.name }}» تلقائياً):
+            </div>
+
+            <div v-for="op in coffeeConfig.splitOtherProducts" :key="op.id" class="cc-sb-split-row">
+              <div style="min-width:0;">
+                <strong style="font-size:0.85rem;">{{ op.name }}</strong>
+                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(op)) }}</bdi> مي</div>
+              </div>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, -1)">-</button>
+                <input
+                  type="number"
+                  min="0"
+                  max="10000"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="width:52px; height:32px;"
+                  :value="qtyByProduct[op.id] || 0"
+                  @input="setSplitCoffeeQty(op.id, $event.target.value)"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 1)">+1</button>
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 5)">+5</button>
+              </div>
+            </div>
+
+            <div class="cc-sb-split-row" style="background:var(--primary-soft); border-color:#99f6e4;">
+              <div>
+                <strong style="font-size:0.86rem; color:var(--primary-dark);">{{ coffeeConfig.baseProduct.name }} (تلقائي)</strong>
+                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(coffeeConfig.baseProduct)) }}</bdi> مي</div>
+              </div>
+              <strong v-if="coffeeSummary.isSplitOverflow" style="color:var(--danger); font-size:0.78rem;">
+                ⚠️ تجاوز الإجمالي (<bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi>)
+              </strong>
+              <strong v-else style="color:var(--primary-dark); font-size:0.9rem;">
+                <bdi class="num-ltr">{{ coffeeSummary.baseQty }}</bdi> {{ coffeeConfig.baseProduct.sale_unit }}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- بقية المواد المعدودة (ماء، قازوز، كايك، قوبلي...) -->
+        <div
+          v-for="row in handoverRows"
+          :key="row.product.id"
+          class="cc-sb-row"
+          :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
+        >
+          <div class="row" style="margin-bottom:6px;">
+            <div style="min-width:0;">
+              <strong style="font-size:0.92rem;">{{ row.product.name }}</strong>
+              <div class="muted" style="font-size:0.74rem;">
+                <bdi class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</bdi> مي / {{ row.stockItem.unit }}
+              </div>
+            </div>
+            <button type="button" class="cc-sb-refill-btn cc-tap" @click="openItemRefillModal(row)">
+              + تزويد<span v-if="row.added > 0"> (<bdi class="num-ltr">{{ row.added }}</bdi>)</span>
+            </button>
+          </div>
+
+          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
+                المستلم ({{ row.stockItem.unit }})
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, -1)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1;"
+                  :disabled="handoverState.lockedOpening"
+                  :value="handoverState.opening[row.product.id] ?? ''"
+                  @input="onHandoverInput('opening', row.product.id, $event.target.value)"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, 1)">+</button>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
+                الباقي (النهاية)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1;"
+                  :value="handoverState.closing[row.product.id] ?? ''"
+                  @input="onHandoverInput('closing', row.product.id, $event.target.value)"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, 1)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:6px; font-size:0.78rem;">
+            <span v-if="row.added > 0" class="badge badge-info">+ تزويد: <bdi class="num-ltr">{{ row.added }}</bdi></span>
+            <span v-else class="muted" style="font-size:0.73rem;">في المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
+
+            <strong v-if="row.isInvalid" style="color:var(--danger);">
+              ⚠️ الباقي أكبر من المستلم
+            </strong>
+            <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
+              مباع: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
+            </strong>
+            <span v-else class="muted">{{ row.hasBoth ? 'مباع: 0' : 'أدخل المستلم والباقي' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======= أصناف أخرى بدون استلام (شاي، رامي، شيشة، عصير...) ======= -->
+      <div v-if="shiftCountSplit.direct.length || !hasHandoverSection" class="card">
+        <strong style="display:block; font-size:0.9rem; margin-bottom:8px;">
+          {{ hasHandoverSection ? 'أصناف أخرى (اضغط لإدخال العدد)' : 'اضغط على السلعة لتسجيل البيع' }}
+        </strong>
+
+        <div v-if="!shiftCountSplit.direct.length" style="text-align:center; padding:12px 4px;">
+          <p class="muted" style="margin:0 0 10px;">لا توجد سلع مضافة بعد.</p>
+          <button v-if="isOwner" type="button" class="btn btn-primary" @click="$emit('open-menu')">
+            + إضافة سلع المقهى الآن
+          </button>
+        </div>
+
+        <div v-else class="cc-prod-grid">
+          <button
+            v-for="item in shiftCountSplit.direct"
+            :key="item.product.id"
+            type="button"
+            class="cc-prod-card cc-tap"
+            :class="[productCategoryClass(item.product.category), qtyByProduct[item.product.id] > 0 ? 'registered' : '']"
+            @click="openSaleModal(item.product)"
+          >
+            <div class="cc-prod-title">{{ item.product.name }}</div>
+            <div v-if="qtyByProduct[item.product.id] > 0" class="cc-prod-sold">
+              ✓ <bdi class="num-ltr">{{ qtyByProduct[item.product.id] }}</bdi> {{ item.product.sale_unit }}
+            </div>
+            <div v-else class="cc-prod-price">
+              <bdi class="num-ltr">{{ formatMi(productPriceMi(item.product)) }}</bdi> مي / {{ item.product.sale_unit }}
+            </div>
+            <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
+              {{ productStockFooter(item.product).text }}
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- ======= المصاريف اليومية ======= -->
+      <div class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <strong>المصاريف اليومية ({{ expenses.length }})</strong>
+          <button type="button" class="btn btn-sm btn-primary" @click="openDailyExpenseModal">
+            + مواد يومية (بالضغط)
+          </button>
+        </div>
+
+        <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
+          <input
+            type="tel"
+            inputmode="numeric"
+            :value="unclassifiedExpText"
+            @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
+            class="ltr"
+            style="flex:1; text-align:center; font-weight:700;"
+            placeholder="مصروف آخر بالمليم..."
+          />
+          <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
+        </form>
+
+        <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
+          لا توجد مصاريف يومية مسجّلة.
+        </div>
+        <div v-for="(ex, idx) in expenses" :key="idx" class="cc-sb-list-row">
+          <div style="min-width:0; flex:1;">
+            <strong style="font-size:0.88rem;">{{ ex.label }}</strong>
+            <span v-if="ex.time" class="muted num-ltr" style="margin-right:6px; font-size:0.75rem;">{{ ex.time }}</span>
+          </div>
+          <div class="row" style="flex-wrap:nowrap; gap:6px;">
+            <strong style="color:var(--danger); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ex.amount_mi) }}</bdi> مي</strong>
+            <button type="button" class="btn btn-sm btn-danger-soft" @click="removeExpense(idx)">×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======= ملخّص المبيعات المحسوبة ======= -->
+      <div class="card" v-if="recordedSalesList.length">
+        <div class="row" style="margin-bottom:6px;">
+          <strong>ملخّص المبيعات ({{ recordedSalesList.length }})</strong>
+          <span class="badge badge-ok">محفوظة محلياً</span>
+        </div>
+        <div v-for="ln in recordedSalesList" :key="ln.product.id" class="cc-sb-list-row">
+          <div style="min-width:0; flex:1;">
+            <strong style="font-size:0.88rem;">{{ ln.product.name }}</strong>
+            <span class="muted" style="margin-right:4px; font-size:0.8rem;">(<bdi class="num-ltr">{{ ln.qty }}</bdi> {{ ln.product.sale_unit }})</span>
+          </div>
+          <div class="row" style="flex-wrap:nowrap; gap:6px;">
+            <strong style="color:var(--ok); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ln.amountMi) }}</bdi> مي</strong>
+            <button
+              v-if="!isAutoCalculatedProduct(ln.product.id)"
+              type="button"
+              class="btn btn-sm btn-danger-soft"
+              @click="clearProductSale(ln.product.id)"
+            >×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ملاحظة اختيارية -->
+      <div class="card" style="padding:10px;">
+        <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetTxId" placeholder="ملاحظة اختيارية..." />
+      </div>
+
+      <!-- زر الإرسال / الإغلاق -->
+      <button
+        type="button"
+        class="btn btn-primary btn-block"
+        style="min-height:48px; font-size:0.96rem;"
+        :disabled="busy || !canWrite"
+        @click="openCloseModal"
+      >
+        <template v-if="isWorker">
+          📤 {{ reopenShiftId ? 'إرسال التعديل إلى الإدارة' : 'إرسال يومية (' + workDate + ') إلى الإدارة' }}
+        </template>
+        <template v-else>
+          🔒 إغلاق الكاسة وحفظ يومية ({{ workDate }})
+        </template>
+      </button>
+
+      <!-- 1. نافذة تسجيل كمية صنف مباشر -->
+      <div v-if="saleModal.product" class="modal-backdrop" style="z-index:65;" @click.self="saleModal.product = null">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">{{ saleModal.product.name }}</h3>
+              <div class="muted" style="font-size:0.82rem;">
+                <bdi class="num-ltr">{{ formatMi(productPriceMi(saleModal.product)) }}</bdi> مي / {{ saleModal.product.sale_unit }}
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" @click="saleModal.product = null">إغلاق</button>
+          </div>
+
+          <form @submit.prevent="confirmSaleModal">
+            <div class="field">
+              <label>الكمية المباعة ({{ saleModal.product.sale_unit }})</label>
+              <div class="cc-chips">
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(-1)">-1</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(1)">+1</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(5)">+5</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(10)">+10</button>
+                <button type="button" class="cc-chip cc-tap" @click="saleModal.qtyText = ''">مسح</button>
+              </div>
+              <input
+                ref="saleInputRef"
+                type="tel"
+                inputmode="numeric"
+                :value="saleModal.qtyText"
+                @input="saleModal.qtyText = formatSpacedIntInput($event.target.value)"
+                class="cc-sb-big-input"
+                placeholder="0"
+              />
+            </div>
+
+            <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:12px;">
+              <div class="row">
+                <span class="muted">المجموع:</span>
+                <strong style="color:var(--primary); font-size:1.05rem;">
+                  <bdi class="num-ltr">{{ formatMi(inputToMi(saleModal.qtyText) * productPriceMi(saleModal.product)) }}</bdi> مي
+                </strong>
+              </div>
+            </div>
+
+            <div class="row" style="gap:8px;">
+              <button type="submit" class="btn btn-primary" style="flex:2;">✓ حفظ الكمية</button>
+              <button
+                v-if="qtyByProduct[saleModal.product.id] > 0"
+                type="button"
+                class="btn btn-danger-soft"
+                style="flex:1;"
+                @click="clearProductSale(saleModal.product.id); saleModal.product = null"
+              >حذف</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 2. نافذة التزويد أثناء الوردية (+ تزويد) -->
+      <div v-if="refillModal.open" class="modal-backdrop" style="z-index:68;" @click.self="refillModal.open = false">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">تزويد: {{ refillModal.title }}</h3>
+              <div class="muted" style="font-size:0.8rem;">أدخل الكمية المضافة أثناء الوردية ({{ refillModal.unit }})</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" @click="refillModal.open = false">إغلاق</button>
+          </div>
+
+          <form @submit.prevent="confirmRefillModal">
+            <div class="field">
+              <div class="cc-chips">
+                <button
+                  v-for="b in refillModal.quickBumps"
+                  :key="b"
+                  type="button"
+                  class="cc-chip cc-tap num-ltr"
+                  @click="bumpRefillQty(b)"
+                >
+                  +{{ formatMi(b) }}
+                </button>
+                <button type="button" class="cc-chip cc-tap" @click="refillModal.qtyText = ''">مسح</button>
+              </div>
+              <input
+                ref="refillInputRef"
+                type="tel"
+                inputmode="numeric"
+                :value="refillModal.qtyText"
+                @input="refillModal.qtyText = formatSpacedIntInput($event.target.value)"
+                class="cc-sb-big-input"
+                placeholder="0"
+              />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="inputToMi(refillModal.qtyText) <= 0">
+              + إضافة التزويد الآن
+            </button>
+          </form>
+
+          <div v-if="refillModalLog.length" style="margin-top:12px;">
+            <div class="muted" style="font-size:0.78rem; font-weight:700; margin-bottom:4px;">
+              التزويدات المسجّلة ({{ refillModalLog.length }}):
+            </div>
+            <div v-for="(entry, idx) in refillModalLog" :key="idx" class="cc-sb-list-row">
+              <span>
+                <strong style="color:var(--primary-dark);">+<bdi class="num-ltr">{{ formatMi(entry.qty) }}</bdi> {{ refillModal.unit }}</strong>
+                <span v-if="entry.time" class="muted num-ltr" style="margin-right:6px; font-size:0.76rem;">{{ entry.time }}</span>
+              </span>
+              <button type="button" class="btn btn-sm btn-danger-soft" @click="removeRefillEntry(idx)">×</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. نافذة المصاريف والمواد اليومية -->
+      <div v-if="dailyExpModal.open" class="modal-backdrop" style="z-index:65;" @click.self="closeDailyExpenseModal">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:10px;">
+            <h3 style="margin:0;">المصاريف والمواد اليومية</h3>
+            <button type="button" class="btn btn-sm btn-outline" @click="closeDailyExpenseModal">إغلاق</button>
+          </div>
+
+          <div class="cc-chips" style="margin-bottom:10px; max-height:175px; overflow-y:auto;">
+            <button
+              v-for="tag in CONSUMABLE_QUICK_TAGS"
+              :key="tag"
+              type="button"
+              class="cc-chip cc-tap"
+              :class="{ active: dailyExpModal.selectedTag === tag }"
+              @click="selectDailyExpenseTag(tag)"
+            >
+              {{ tag }}
+            </button>
+          </div>
+
+          <form @submit.prevent="addDailyTaggedExpense">
+            <div class="field">
+              <label>المبلغ بالمليم ({{ dailyExpModal.selectedTag }})</label>
+              <div class="cc-chips">
+                <button
+                  type="button"
+                  v-for="amt in QUICK_EXP_BUMPS"
+                  :key="amt"
+                  class="cc-chip cc-tap num-ltr"
+                  @click="bumpDailyExpAmount(amt)"
+                >
+                  +{{ formatMi(amt) }}
+                </button>
+                <button type="button" class="cc-chip cc-tap" @click="dailyExpModal.amountText = ''">مسح</button>
+              </div>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="dailyExpModal.amountText"
+                @input="dailyExpModal.amountText = formatSpacedIntInput($event.target.value)"
+                class="cc-sb-big-input"
+                placeholder="0"
+              />
+            </div>
+
+            <div class="cc-quick-grid" style="margin-bottom:0;">
+              <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark);">+ إضافة</button>
+              <button type="button" class="btn btn-primary" @click="finishDailyExpenseModal">✓ حفظ وإغلاق</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 4. نافذة تأكيد الإرسال / إغلاق الكاسة -->
+      <div v-if="closeModalOpen" class="modal-backdrop" style="z-index:65;" @click.self="!busy && (closeModalOpen = false)">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;">{{ isWorker ? 'مراجعة يومية' : 'إغلاق كاسة' }} <bdi class="num-ltr">{{ workDate }}</bdi></h3>
+              <div class="muted" style="font-size:0.82rem;">{{ formatWorkDateAr(workDate) }} • {{ shiftTypeLabel(shiftType) }}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
+          </div>
+
+          <div v-if="!recordedSalesList.length" class="cc-alert danger" style="font-size:0.84rem;">
+            ⚠️ لم تُسجّل أي مبيعات بعد (المداخيل <bdi class="num-ltr">0</bdi> مي).
+          </div>
+          <div v-if="isWorker && pendingInvoiceDraftCount > 0" class="cc-alert" style="font-size:0.84rem;">
+            ⚠️ لديك فاتورة مخزن غير مرسلة بعد في باب «الفواتير» ({{ pendingInvoiceDraftCount }} مواد).
+          </div>
+
+          <div class="card" style="background:#f9fafb; line-height:1.95; font-size:0.9rem;">
+            <div class="row"><span>إجمالي المبيعات</span><strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong></div>
+            <div class="row"><span>المصاريف اليومية</span><strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(expensesTotalMi) }}</bdi> مي</strong></div>
+            <div v-if="effectiveWageMi > 0" class="row">
+              <span>{{ isFullDoubleWagePattern && shiftType === 'full' ? 'أجر اليوم الكامل (×2)' : 'الأجر' }}</span>
+              <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(effectiveWageMi) }}</bdi> مي</strong>
+            </div>
+            <hr class="divider" />
+            <div class="row" style="font-size:1.05rem;">
+              <strong>{{ isWorker ? 'الصافي المودع' : 'الصافي المحفوظ' }}</strong>
+              <strong :style="{ color: shiftNetMi >= 0 ? 'var(--primary)' : 'var(--danger)' }">
+                <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> مي
+              </strong>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="executeSubmit">
+            <template v-if="isWorker">
+              {{ busy ? 'جارٍ الإرسال...' : '✓ تأكيد وإرسال للإدارة' }}
+            </template>
+            <template v-else>
+              {{ busy ? 'جارٍ الحفظ والاعتماد...' : '✓ تأكيد إغلاق الكاسة' }}
+            </template>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5. نافذة تأكيد تصفير الكاسة (للمالك) -->
+      <div v-if="resetConfirmOpen" class="modal-backdrop" style="z-index:70;" @click.self="resetConfirmOpen = false">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <h3 style="margin:0 0 8px;">تصفير البيانات المحلية</h3>
+          <p class="muted" style="margin:0 0 14px;">هل تريد مسح جميع الأرقام غير المحفوظة في الكاسة الحالية؟</p>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1;" @click="resetConfirmOpen = false">إلغاء</button>
+            <button type="button" class="btn btn-danger" style="flex:1.4;" @click="executeResetDraft">تأكيد التصفير</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `,
+};
