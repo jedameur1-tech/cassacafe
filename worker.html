@@ -9,7 +9,7 @@
   <title>CassaCafe — فضاء العامل</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./core/styles.css?v=1.3.0" />
+  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
   <style>
     .cc-bottom-nav.cols-2 {
       grid-template-columns: repeat(2, 1fr);
@@ -143,6 +143,37 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+
+    .cc-notif-box {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .cc-notif-item {
+      border-radius: 11px;
+      padding: 9px 10px;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+      background: #f9fafb;
+    }
+    .cc-notif-item.danger {
+      background: var(--danger-soft);
+      border-color: #fecaca;
+    }
+    .cc-notif-item.warn {
+      background: var(--warn-soft);
+      border-color: #fde68a;
+    }
+    .cc-notif-item.ok {
+      background: var(--ok-soft);
+      border-color: #bbf7d0;
+    }
+    .cc-notif-item.info {
+      background: var(--primary-soft);
+      border-color: #99f6e4;
     }
 
     .cc-worker-hero {
@@ -313,9 +344,56 @@
 
         <!-- ==================== تبويب 1: اليومية الحالية ==================== -->
         <section v-if="activeTab === 'daily'">
+          <!-- إشعارات الإدارة داخل التطبيق -->
+          <div v-if="notifications.length" class="cc-notif-box">
+            <div class="row">
+              <strong style="font-size:0.9rem; color:var(--primary-dark);">
+                🔔 إشعارات الإدارة ({{ notifications.length }})
+              </strong>
+              <button
+                v-if="notifications.length > 1"
+                type="button"
+                class="btn btn-sm btn-outline"
+                :disabled="busy"
+                @click="dismissAllNotifications"
+              >
+                تم الاطلاع على الكل
+              </button>
+            </div>
+            <div
+              v-for="n in notifications"
+              :key="n.id"
+              class="cc-notif-item"
+              :class="notifMeta(n.kind).cls"
+            >
+              <div class="row" style="align-items:flex-start; gap:8px;">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:0.86rem; font-weight:800;">
+                    {{ notifMeta(n.kind).icon }} {{ n.title }}
+                  </div>
+                  <div v-if="n.body" style="font-size:0.8rem; margin-top:3px; line-height:1.55;">
+                    {{ n.body }}
+                  </div>
+                  <div class="muted num-ltr" style="font-size:0.7rem; margin-top:4px;">
+                    {{ formatNotifTime(n.created_at) }}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  style="flex-shrink:0; background:#fff;"
+                  :disabled="busy"
+                  @click="dismissNotification(n)"
+                >
+                  تم الاطلاع
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- تنبيه اليومية المُعاد فتحها للتعديل -->
           <div v-if="reopenedShifts.length && !reopenShiftId" class="cc-alert">
-            <strong style="display:block; margin-bottom:6px;">🔔 يومية مُعاد فتحها للتعديل من الإدارة</strong>
+            <strong style="display:block; margin-bottom:6px;">🔓 يومية مُعاد فتحها للتعديل من الإدارة</strong>
             <div v-for="rs in reopenedShifts" :key="rs.id" style="padding-top:6px; border-top:1px solid rgba(146,64,14,0.2); margin-top:6px;">
               <div style="font-size:0.84rem; margin-bottom:6px;">
                 تاريخ <strong class="num-ltr">{{ rs.work_date }}</strong> ({{ shiftTypeLabel(rs.shift_type) }})
@@ -362,7 +440,7 @@
               <div class="cc-today-pill">
                 📅 <span class="num-ltr">{{ workDate }}</span>
               </div>
-              <div style="flex:1; min-width:155px;">
+              <div style="flex:1; min-width:175px;">
                 <div v-if="allowedShiftTypes.length > 1" class="cc-segment" style="margin-bottom:0;">
                   <button
                     type="button"
@@ -371,10 +449,10 @@
                     class="cc-seg-btn cc-tap"
                     :class="{ active: shiftType === opt.val }"
                     :disabled="Boolean(reopenShiftId)"
-                    style="padding:7px 4px; font-size:0.8rem;"
+                    style="padding:7px 4px; font-size:0.78rem;"
                     @click="selectShiftType(opt.val)"
                   >
-                    {{ opt.label }}<span v-if="takenSlots.includes(opt.val)" style="color:var(--warn);">•</span>
+                    {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn);">•</span>
                   </button>
                 </div>
                 <div v-else class="badge badge-info" style="width:100%; text-align:center; padding:8px; font-size:0.84rem;">
@@ -382,8 +460,19 @@
                 </div>
               </div>
             </div>
-            <div v-if="takenSlots.includes(shiftType) && !reopenShiftId" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-              ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة اليوم.
+            <div v-if="isFullDoubleWagePattern && shiftType === 'full' && !isSlotBlocked(shiftType)" style="margin-top:6px; font-size:0.76rem; color:var(--primary-dark); font-weight:700;">
+              ℹ️ يوم كامل: يُحتسب الأجر التلقائي بضعف أجر الحصّة (<span class="num-ltr">{{ formatMi(workerWageMi) }}</span> مي)، ويمكن للمالك تعديله عند الاعتماد.
+            </div>
+            <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+              <template v-if="takenSlots.includes('full')">
+                ⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.
+              </template>
+              <template v-else-if="shiftType === 'full'">
+                ⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً اليوم.
+              </template>
+              <template v-else>
+                ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة اليوم.
+              </template>
             </div>
           </div>
 
@@ -551,7 +640,9 @@
                   <div v-else class="cc-prod-price">
                     <span class="num-ltr">{{ formatMi(productPriceMi(item.product)) }}</span> مي / {{ item.product.sale_unit }}
                   </div>
-                  <div class="cc-prod-foot">تحضير مباشر</div>
+                  <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
+                    {{ productStockFooter(item.product).text }}
+                  </div>
                 </button>
               </div>
             </div>
@@ -706,7 +797,7 @@
                     <div style="min-width:0; flex:1; font-size:0.84rem;">
                       <strong>{{ it.name }}</strong>
                       <span class="muted" style="margin-right:4px;">
-                        <span class="num-ltr">{{ it.enteredQty }}</span> {{ it.unitLabel }} (+<span class="num-ltr">{{ it.convertedUnits }}</span> {{ it.baseUnit }})
+                        <span class="num-ltr">{{ it.enteredQty }}</span> {{ it.unitLabel }} (+<span class="num-ltr">{{ formatMi(it.convertedUnits) }}</span> {{ it.baseUnit }})
                       </span>
                     </div>
                     <button type="button" class="btn btn-sm btn-danger-soft" @click="removeInvoiceDraftItem(idx)">×</button>
@@ -894,7 +985,8 @@
             <div class="muted" style="line-height:1.95; margin-bottom:12px;">
               العامل: <strong>{{ member.display_name }}</strong> (<span class="num-ltr">{{ member.slot }}</span>)<br />
               المقهى: <strong>{{ cafeDisplayTitle }}</strong><br />
-              الأجر اليومي: <strong><span class="num-ltr">{{ formatMi(workerWageMi) }}</span> مي</strong>
+              {{ isFullDoubleWagePattern ? "أجر الحصّة الافتراضي:" : "الأجر اليومي:" }}
+              <strong><span class="num-ltr">{{ formatMi(baseWorkerWageMi) }}</span> مي</strong>
             </div>
             <button type="button" class="btn btn-danger-soft btn-block" @click="logout">🚪 تسجيل الخروج</button>
           </div>
@@ -904,7 +996,9 @@
       <!-- الشريط السفلي الثابت -->
       <nav class="cc-bottom-nav" :class="canUseWorkerInvoices ? 'cols-3' : 'cols-2'">
         <button class="cc-nav-btn cc-tap" :class="{ active: activeTab === 'daily' }" @click="activeTab = 'daily'">
-          <span v-if="reopenedShifts.length" class="cc-nav-dot">{{ reopenedShifts.length }}</span>
+          <span v-if="reopenedShifts.length + notifications.length > 0" class="cc-nav-dot">
+            {{ reopenedShifts.length + notifications.length }}
+          </span>
           <span class="ico">☕</span>
           <span>اليومية</span>
         </button>
@@ -1068,7 +1162,10 @@
         <div class="card" style="background:#f9fafb; line-height:1.95; font-size:0.9rem;">
           <div class="row"><span>إجمالي المبيعات</span><strong style="color:var(--ok);"><span class="num-ltr">{{ formatMi(salesTotalMi) }}</span> مي</strong></div>
           <div class="row"><span>المصاريف اليومية</span><strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(expensesTotalMi) }}</span> مي</strong></div>
-          <div class="row"><span>أجر اليوم</span><strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(workerWageMi) }}</span> مي</strong></div>
+          <div class="row">
+            <span>{{ isFullDoubleWagePattern && shiftType === 'full' ? "أجر اليوم الكامل (×2)" : "أجر الحصّة" }}</span>
+            <strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(workerWageMi) }}</span> مي</strong>
+          </div>
           <hr class="divider" />
           <div class="row" style="font-size:1.05rem;">
             <strong>الصافي المودع</strong>
@@ -1098,6 +1195,21 @@
       </div>
     </div>
 
+    <!-- 5. نافذة تأكيد مخصّصة بدل نافذة المتصفّح -->
+    <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <h3 style="margin:0 0 8px;">{{ uiDialog.title }}</h3>
+        <p v-if="uiDialog.message" class="muted" style="margin:0 0 14px;">{{ uiDialog.message }}</p>
+        <div class="row" style="gap:8px;">
+          <button type="button" class="btn btn-outline" style="flex:1;" @click="closeUiDialog(false)">إلغاء</button>
+          <button type="button" class="btn" :class="uiDialog.confirmClass" style="flex:1.4;" @click="closeUiDialog(true)">
+            {{ uiDialog.confirmText }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- إشعار Toast -->
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
@@ -1118,12 +1230,12 @@
       daysRemaining,
       translateError,
       logAppError,
-    } from "./core/supabase.js?v=1.3.1";
+    } from "./core/supabase.js?v=1.3.2";
     import {
       CONSUMABLE_QUICK_TAGS,
       convertPurchaseQuantity,
       classifyShiftCountProducts,
-    } from "./core/finance.js?v=1.3.1";
+    } from "./core/finance.js?v=1.3.2";
 
     createApp({
       setup() {
@@ -1147,12 +1259,14 @@
         const shiftType = ref("full");
         const takenSlots = ref([]);
         const reopenShiftId = ref(null);
+        const reopenWageMi = ref(null);
         const shiftClientTxId = ref("");
         const shiftNote = ref("");
 
         const products = ref([]);
         const stockItems = ref([]);
         const reopenedShifts = ref([]);
+        const notifications = ref([]);
         const todayInvoices = ref([]);
         const todayInvoiceItems = ref([]);
 
@@ -1183,6 +1297,33 @@
         const closeModalOpen = ref(false);
         const balanceState = reactive({ loading: false, error: "", data: {} });
         const thankYouInfo = ref(null);
+
+        const uiDialog = reactive({
+          open: false,
+          title: "",
+          message: "",
+          confirmText: "تأكيد",
+          confirmClass: "btn-primary",
+          resolve: null,
+        });
+
+        const closeUiDialog = (confirmed) => {
+          const done = uiDialog.resolve;
+          uiDialog.open = false;
+          uiDialog.resolve = null;
+          if (done) done(Boolean(confirmed));
+        };
+
+        const openConfirmDialog = ({ title, message = "", confirmText = "تأكيد", confirmClass = "btn-primary" }) =>
+          new Promise((resolve) => {
+            if (uiDialog.resolve) closeUiDialog(false);
+            uiDialog.open = true;
+            uiDialog.title = title;
+            uiDialog.message = message;
+            uiDialog.confirmText = confirmText;
+            uiDialog.confirmClass = confirmClass;
+            uiDialog.resolve = resolve;
+          });
 
         const toast = reactive({ text: "", type: "ok" });
         let toastTimer = null;
@@ -1265,6 +1406,32 @@
           }
         };
 
+        const formatNotifTime = (isoStr) => {
+          if (!isoStr) return "";
+          try {
+            return new Intl.DateTimeFormat("en-GB", {
+              timeZone: "Africa/Tunis",
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }).format(new Date(isoStr));
+          } catch {
+            return String(isoStr).slice(0, 16).replace("T", " ");
+          }
+        };
+
+        const notifMeta = (kind) => ({
+          shift_deleted: { icon: "🗑️", cls: "danger" },
+          shift_reopened: { icon: "🔓", cls: "warn" },
+          shift_approved: { icon: "✅", cls: "ok" },
+          invoice_rejected: { icon: "⚠️", cls: "danger" },
+          invoice_reversed: { icon: "↩️", cls: "danger" },
+          worker_settled: { icon: "💰", cls: "ok" },
+          wage_updated: { icon: "💵", cls: "info" },
+        }[kind] || { icon: "🔔", cls: "info" });
+
         const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
         // الفواتير للعامل اختيارية ومحصورة بتفعيل المشرف العام (وموقوفة افتراضياً)
         const canUseWorkerInvoices = computed(() =>
@@ -1272,7 +1439,21 @@
         );
         const subDaysLeft = computed(() => daysRemaining(cafe.value?.subscription_until, serverEpochMs.value));
         const canWrite = computed(() => Boolean(cafe.value?.active && subDaysLeft.value > 0));
-        const workerWageMi = computed(() => Number(member.value?.default_wage_mi || 0));
+
+        const baseWorkerWageMi = computed(() => Number(member.value?.default_wage_mi || 0));
+        const isFullDoubleWagePattern = computed(() => {
+          const pat = cafe.value?.work_pattern;
+          return pat === "worker_owner" || pat === "two_workers";
+        });
+        const workerWageMi = computed(() => {
+          if (reopenShiftId.value && reopenWageMi.value !== null) {
+            return Number(reopenWageMi.value);
+          }
+          if (isFullDoubleWagePattern.value && shiftType.value === "full") {
+            return baseWorkerWageMi.value * 2;
+          }
+          return baseWorkerWageMi.value;
+        });
 
         const allowedShiftTypes = computed(() => {
           const pat = cafe.value?.work_pattern;
@@ -1280,10 +1461,18 @@
             return [
               { val: "morning", label: "صباحي" },
               { val: "evening", label: "مسائي" },
+              { val: "full", label: "يوم كامل" },
             ];
           }
           return [{ val: "full", label: "يوم كامل" }];
         });
+
+        const isSlotBlocked = (val) => {
+          if (!takenSlots.value.length) return false;
+          if (takenSlots.value.includes("full")) return true;
+          if (val === "full") return takenSlots.value.length > 0;
+          return takenSlots.value.includes(val);
+        };
 
         const activeProducts = computed(() => products.value.filter((p) => p.active));
         const activeStockItems = computed(() => stockItems.value.filter((st) => st.active));
@@ -1404,13 +1593,24 @@
           }
           const st = stockItems.value.find((x) => x.id === p.stock_item_id);
           if (!st) return { text: "تحضير مباشر", cls: "" };
-          const soldQty = Number(qtyByProduct[p.id] || 0) * Number(p.stock_deduct_qty || 1);
-          const avail = Math.max(0, Number(st.current_qty || 0) - soldQty);
-          if (avail <= 0) return { text: `نفد (0 ${st.unit})`, cls: "danger" };
-          if (st.low_threshold > 0 && avail <= st.low_threshold) {
-            return { text: `منخفض: ${avail} ${st.unit}`, cls: "warn" };
+          let totalDeducted = 0;
+          const effMap = effectiveQtyByProduct.value;
+          for (const prod of products.value) {
+            if (prod.stock_item_id === st.id && Number(prod.stock_deduct_qty || 0) > 0) {
+              totalDeducted += Number(effMap[prod.id] || 0) * Number(prod.stock_deduct_qty || 1);
+            }
           }
-          return { text: `المخزون: ${avail} ${st.unit}`, cls: "" };
+          const avail = Math.max(0, Number(st.current_qty || 0) - totalDeducted);
+          const deduct = Number(p.stock_deduct_qty || 1);
+          if (avail < deduct) return { text: `نفد (${formatMi(avail)} ${st.unit})`, cls: "danger" };
+          if (st.low_threshold > 0 && avail <= st.low_threshold) {
+            return { text: `منخفض: ${formatMi(avail)} ${st.unit}`, cls: "warn" };
+          }
+          if (deduct > 1) {
+            const cupsLeft = Math.floor(avail / deduct);
+            return { text: `${formatMi(avail)} ${st.unit} (≈${cupsLeft})`, cls: "" };
+          }
+          return { text: `المخزون: ${formatMi(avail)} ${st.unit}`, cls: "" };
         };
 
         // ===== حفظ المسوّدة محلياً (مرتبطة باليوم الحالي فقط) =====
@@ -1455,7 +1655,6 @@
             if (!raw) return;
             const d = JSON.parse(raw);
             if (!d || typeof d !== "object") return;
-            // استعادة مسوّدة اليومية فقط إذا كانت تعود لنفس اليوم الحالي
             if (d.workDate === serverDateStr.value) {
               if (d.shiftType && allowedShiftTypes.value.some((x) => x.val === d.shiftType)) {
                 shiftType.value = d.shiftType;
@@ -1495,6 +1694,7 @@
           unclassifiedExpText.value = "";
           shiftNote.value = "";
           reopenShiftId.value = null;
+          reopenWageMi.value = null;
           workDate.value = serverDateStr.value;
           shiftClientTxId.value = generateTxId("sh");
           handoverState.lockedOpening = false;
@@ -1518,6 +1718,49 @@
           if (reopenShiftId.value) return;
           shiftType.value = val;
           resetShiftTxId();
+        };
+
+        // ===== إشعارات الإدارة داخل التطبيق =====
+        const loadNotifications = async () => {
+          if (!member.value || !cafe.value) return;
+          try {
+            const startIso = member.value.session_started_at || member.value.created_at;
+            const { data, error } = await supabase
+              .from("worker_notifications")
+              .select("*")
+              .eq("cafe_id", cafe.value.id)
+              .eq("worker_member_id", member.value.id)
+              .is("read_at", null)
+              .gte("created_at", startIso)
+              .order("created_at", { ascending: false })
+              .limit(20);
+            if (!error) notifications.value = data || [];
+          } catch { /* ignore */ }
+        };
+
+        const dismissNotification = async (n) => {
+          if (!n?.id) return;
+          busy.value = true;
+          try {
+            await callRpc("mark_worker_notification_read", { p_notification_id: n.id });
+            notifications.value = notifications.value.filter((x) => x.id !== n.id);
+          } catch (e) {
+            notify(translateError(e), "err");
+          } finally {
+            busy.value = false;
+          }
+        };
+
+        const dismissAllNotifications = async () => {
+          busy.value = true;
+          try {
+            await callRpc("mark_all_worker_notifications_read");
+            notifications.value = [];
+          } catch (e) {
+            notify(translateError(e), "err");
+          } finally {
+            busy.value = false;
+          }
         };
 
         // ===== إشعار ntfy.sh اختياري للمالك =====
@@ -1550,9 +1793,11 @@
           products.value = [];
           stockItems.value = [];
           reopenedShifts.value = [];
+          notifications.value = [];
           todayInvoices.value = [];
           todayInvoiceItems.value = [];
           reopenShiftId.value = null;
+          reopenWageMi.value = null;
           loginForm.pin = "";
         };
 
@@ -1562,9 +1807,9 @@
             const res = await callRpc("get_day_taken_slots", { p_work_date: workDate.value });
             takenSlots.value = Array.isArray(res) ? res : [];
             if (!reopenShiftId.value && allowedShiftTypes.value.length > 1) {
-              const free = allowedShiftTypes.value.find((o) => !takenSlots.value.includes(o.val));
-              if (free && takenSlots.value.includes(shiftType.value)) {
-                shiftType.value = free.val;
+              if (isSlotBlocked(shiftType.value)) {
+                const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
+                if (free) shiftType.value = free.val;
               }
             }
           } catch {
@@ -1680,6 +1925,7 @@
             }
 
             await Promise.all([
+              loadNotifications(),
               loadTakenSlots(),
               loadTodayInvoices(),
               activeTab.value === "account" ? loadBalance() : Promise.resolve(),
@@ -1941,6 +2187,7 @@
             if (eRes.error) throw eRes.error;
 
             reopenShiftId.value = rs.id;
+            reopenWageMi.value = Number(rs.wage_mi ?? baseWorkerWageMi.value);
             workDate.value = rs.work_date;
             shiftType.value = rs.shift_type;
             shiftNote.value = rs.note || "";
@@ -1993,6 +2240,9 @@
 
         // ===== إرسال اليومية =====
         const openCloseShiftModal = () => {
+          if (!reopenShiftId.value && isSlotBlocked(shiftType.value)) {
+            return notify("هذه الحصة محجوزة مسبقاً اليوم، اختر حصة أخرى.", "err");
+          }
           if (inputToMi(unclassifiedExpText.value) > 0) {
             return notify("كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", "err");
           }
@@ -2170,8 +2420,14 @@
           saveDraftLocal();
         };
 
-        const requestClearInvoiceDraft = () => {
-          if (!confirm("مسح مسوّدة الفاتورة الحالية؟")) return;
+        const requestClearInvoiceDraft = async () => {
+          const ok = await openConfirmDialog({
+            title: "مسح مسوّدة الفاتورة",
+            message: "هل تريد مسح جميع المواد المضافة في مسوّدة الفاتورة الحالية؟",
+            confirmText: "مسح المسوّدة",
+            confirmClass: "btn-danger",
+          });
+          if (!ok) return;
           invDraftItems.value = [];
           invStep.value = 1;
           invSupplierName.value = "";
@@ -2251,7 +2507,12 @@
 
         const onOnline = () => { isOnline.value = true; };
         const onOffline = () => { isOnline.value = false; };
-        const onVisChange = () => { if (!document.hidden) requestWakeLock(); };
+        const onVisChange = () => {
+          if (!document.hidden) {
+            requestWakeLock();
+            if (member.value && cafe.value && navigator.onLine) loadNotifications();
+          }
+        };
 
         onMounted(() => {
           window.addEventListener("online", onOnline);
@@ -2272,15 +2533,17 @@
           CONSUMABLE_QUICK_TAGS, QUICK_EXP_BUMPS,
           booting, busy, refreshing, isOnline, member, cafe, cafeDisplayTitle, headerInfo,
           loginForm, setupName,
-          activeTab, salesEntryMode, workDate, shiftType, allowedShiftTypes, takenSlots,
+          activeTab, salesEntryMode, workDate, shiftType, allowedShiftTypes, takenSlots, isSlotBlocked,
           reopenShiftId, shiftNote, products, activeProducts, activeStockItems,
-          reopenedShifts, todayInvoices,
+          reopenedShifts, notifications, notifMeta, formatNotifTime, dismissNotification, dismissAllNotifications,
+          todayInvoices,
           qtyByProduct, expenses, unclassifiedExpText,
           handoverState, shiftCountSplit, handoverRows, isCountableProduct,
-          recordedSalesList, salesTotalMi, expensesTotalMi, workerWageMi, shiftNetMi,
+          recordedSalesList, salesTotalMi, expensesTotalMi, baseWorkerWageMi, isFullDoubleWagePattern, workerWageMi, shiftNetMi,
           invStep, invSelectedStockId, currentInvStockItem, invQtyInputText, invQtyPreview,
           invDraftItems, invSupplierName, invPaymentSource, invNote, invTotalCostMi,
-          saleInputRef, saleModal, dailyExpModal, closeModalOpen, balanceState, thankYouInfo, toast,
+          saleInputRef, saleModal, dailyExpModal, closeModalOpen, balanceState, thankYouInfo,
+          uiDialog, closeUiDialog, toast,
           canWrite, hasFeature, canUseWorkerInvoices,
           formatMi, inputToMi, formatSpacedIntInput,
           shiftTypeLabel, invoiceStatusLabel,
