@@ -7,7 +7,7 @@
   <title>CassaCafe — لوحة المشرف العام</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./core/styles.css?v=1.3.0" />
+  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
   <style>
     .num-ltr {
       direction: ltr !important;
@@ -79,13 +79,13 @@
 
         <!-- التبويبات -->
         <div class="tabs">
-          <button class="tab" :class="{ active: tab === 'cafes' }" @click="tab = 'cafes'">
+          <button class="tab" :class="{ active: tab === 'cafes' }" @click="navigateTab('cafes')">
             المقاهي ({{ cafes.length }})
           </button>
-          <button class="tab" :class="{ active: tab === 'feedback' }" @click="tab = 'feedback'">
+          <button class="tab" :class="{ active: tab === 'feedback' }" @click="navigateTab('feedback')">
             ملاحظات التجربة ({{ feedback.length }})
           </button>
-          <button class="tab" :class="{ active: tab === 'errors' }" @click="tab = 'errors'">
+          <button class="tab" :class="{ active: tab === 'errors' }" @click="navigateTab('errors')">
             سجل الأعطال ({{ errors.length }})
           </button>
         </div>
@@ -612,12 +612,27 @@
       </div>
     </div>
 
+    <!-- نافذة تأكيد مخصّصة بدل نافذة المتصفّح -->
+    <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <h3 style="margin:0 0 8px;">{{ uiDialog.title }}</h3>
+        <p v-if="uiDialog.message" class="muted" style="margin:0 0 14px;">{{ uiDialog.message }}</p>
+        <div class="row" style="gap:8px;">
+          <button type="button" class="btn btn-outline" style="flex:1;" @click="closeUiDialog(false)">إلغاء</button>
+          <button type="button" class="btn" :class="uiDialog.confirmClass" style="flex:1.4;" @click="closeUiDialog(true)">
+            {{ uiDialog.confirmText }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- إشعار Toast -->
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
 
   <script type="module">
-    import { createApp, ref, reactive, computed, onMounted } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
+    import { createApp, ref, reactive, computed, onMounted, onUnmounted } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
     import {
       supabase,
       callManageAccounts,
@@ -634,7 +649,7 @@
       generateRandomPin,
       WORK_PATTERNS,
       FEATURE_LABELS,
-    } from "./core/supabase.js?v=1.3.1";
+    } from "./core/supabase.js?v=1.3.2";
 
     createApp({
       setup() {
@@ -663,6 +678,69 @@
           toastTimer = setTimeout(() => { toast.text = ""; }, 4500);
         };
 
+        // ===== النافذة المخصّصة وإدارة زر الرجوع في الهاتف =====
+        const navStack = [];
+
+        const pushHistoryGuard = (rearmed = false) => {
+          if (!member.value) return;
+          history.pushState(
+            rearmed ? { ccApp: true, guard: true, rearmed: true } : { ccApp: true, guard: true },
+            ""
+          );
+        };
+
+        const ensureBackGuard = () => {
+          if (!member.value) return;
+          const st = history.state;
+          if (!st || !st.ccApp || st.sentinel || st.rearmed) {
+            history.pushState({ ccApp: true, guard: true }, "");
+          }
+        };
+
+        const uiDialog = reactive({
+          open: false,
+          title: "",
+          message: "",
+          confirmText: "تأكيد",
+          confirmClass: "btn-primary",
+          resolve: null,
+        });
+
+        const closeUiDialog = (confirmed) => {
+          const done = uiDialog.resolve;
+          uiDialog.open = false;
+          uiDialog.resolve = null;
+          if (done) done(Boolean(confirmed));
+        };
+
+        const openConfirmDialog = ({ title, message = "", confirmText = "تأكيد", confirmClass = "btn-primary" }) =>
+          new Promise((resolve) => {
+            if (uiDialog.resolve) closeUiDialog(false);
+            uiDialog.open = true;
+            uiDialog.title = title;
+            uiDialog.message = message;
+            uiDialog.confirmText = confirmText;
+            uiDialog.confirmClass = confirmClass;
+            uiDialog.resolve = resolve;
+            pushHistoryGuard();
+          });
+
+        const navigateTab = (nextTab) => {
+          if (tab.value === nextTab) return;
+          if (nextTab === "cafes") {
+            navStack.length = 0;
+          } else {
+            const top = navStack[navStack.length - 1];
+            if (top === nextTab) navStack.pop();
+            else {
+              navStack.push(tab.value);
+              if (navStack.length > 20) navStack.shift();
+            }
+          }
+          tab.value = nextTab;
+          pushHistoryGuard();
+        };
+
         const appBaseUrl = () => new URL("./", window.location.href).href;
 
         const openShareCard = ({ title, phone = "", lines = [] }) => {
@@ -671,6 +749,7 @@
             phone: formatWaPhone(phone),
             text: lines.filter((l) => l !== null && l !== undefined && l !== false).join("\n"),
           };
+          pushHistoryGuard();
         };
 
         const whatsappShareUrl = computed(() => {
@@ -772,6 +851,42 @@
         });
         const deleteModal = reactive({ cafe: null, typed: "" });
 
+        const closeTopModal = () => {
+          if (uiDialog.open) { closeUiDialog(false); return true; }
+          if (shareCard.value) { shareCard.value = null; return true; }
+          if (deleteModal.cafe) { deleteModal.cafe = null; return true; }
+          if (resetModal.worker) { resetModal.worker = null; return true; }
+          if (pinModal.worker) { pinModal.worker = null; return true; }
+          if (selectedCafe.value) { selectedCafe.value = null; return true; }
+          if (showCreate.value) { showCreate.value = false; return true; }
+          return false;
+        };
+
+        const onPopState = (e) => {
+          if (!member.value) return;
+          const st = e.state;
+          if (!st || !st.guard) {
+            pushHistoryGuard(true);
+          }
+
+          if (closeTopModal()) return;
+
+          if (tab.value === "cafes") {
+            navStack.length = 0;
+            return;
+          }
+
+          while (navStack.length) {
+            const prev = navStack.pop();
+            if (prev && prev !== tab.value) {
+              tab.value = prev;
+              return;
+            }
+          }
+
+          tab.value = "cafes";
+        };
+
         const filteredCafes = computed(() => {
           const q = search.value.toLowerCase();
           if (!q) return cafes.value;
@@ -818,6 +933,7 @@
         };
 
         const clearAllState = () => {
+          if (uiDialog.resolve) closeUiDialog(false);
           member.value = null;
           cafes.value = [];
           members.value = [];
@@ -832,6 +948,7 @@
           deleteModal.cafe = null;
           ownerNewPass.value = "";
           search.value = "";
+          navStack.length = 0;
           loginForm.password = "";
         };
 
@@ -860,6 +977,7 @@
             }
             member.value = data;
             loginForm.password = "";
+            pushHistoryGuard(true);
             await refreshAll(false);
             return true;
           } catch (e) {
@@ -940,6 +1058,7 @@
         const openCreateModal = () => {
           Object.assign(createForm, defaultCreateForm());
           showCreate.value = true;
+          pushHistoryGuard();
         };
 
         const createCafe = async () => {
@@ -1052,6 +1171,7 @@
             ...(cafe.features || {}),
           };
           clearPatternWarning();
+          pushHistoryGuard();
         };
 
         const saveCafeChanges = async () => {
@@ -1117,7 +1237,13 @@
         };
 
         const quickExtend = async (cafe, days) => {
-          if (!confirm(`تأكيد تمديد اشتراك «${cafe.name}» بمقدار +${days} يوم؟`)) return;
+          const ok = await openConfirmDialog({
+            title: "تمديد الاشتراك",
+            message: `تأكيد تمديد اشتراك «${cafe.name}» بمقدار +${days} يوم؟`,
+            confirmText: `تمديد +${days} يوم`,
+            confirmClass: "btn-primary",
+          });
+          if (!ok) return;
           busy.value = true;
           try {
             await callManageAccounts({
@@ -1135,18 +1261,24 @@
         };
 
         const toggleActive = async (cafe) => {
-          const msg = cafe.active
-            ? `تأكيد إيقاف مقهى «${cafe.name}»؟ سيُمنع المالك والعمال من الكتابة فوراً.`
-            : `تأكيد إعادة تفعيل مقهى «${cafe.name}»؟`;
-          if (!confirm(msg)) return;
+          const wasActive = Boolean(cafe.active);
+          const ok = await openConfirmDialog({
+            title: wasActive ? "إيقاف المقهى" : "تفعيل المقهى",
+            message: wasActive
+              ? `تأكيد إيقاف مقهى «${cafe.name}»؟ سيُمنع المالك والعمال من الكتابة فوراً.`
+              : `تأكيد إعادة تفعيل مقهى «${cafe.name}»؟`,
+            confirmText: wasActive ? "إيقاف المقهى" : "تفعيل المقهى",
+            confirmClass: wasActive ? "btn-warn" : "btn-primary",
+          });
+          if (!ok) return;
           busy.value = true;
           try {
             await callManageAccounts({
               action: "update_cafe_admin",
               cafe_id: cafe.id,
-              active: !cafe.active,
+              active: !wasActive,
             });
-            notify(cafe.active ? "تم إيقاف المقهى." : "تم تفعيل المقهى.");
+            notify(wasActive ? "تم إيقاف المقهى." : "تم تفعيل المقهى.");
             await refreshAll(false);
           } catch (e) {
             notify(translateError(e), "err");
@@ -1188,6 +1320,7 @@
         const openPinModal = (w) => {
           pinModal.worker = w;
           pinModal.pin = generateRandomPin();
+          pushHistoryGuard();
         };
 
         const submitWorkerPin = async () => {
@@ -1230,6 +1363,7 @@
           resetModal.force = false;
           resetModal.canForce = false;
           resetModal.warning = "";
+          pushHistoryGuard();
         };
 
         const submitResetWorker = async () => {
@@ -1286,6 +1420,7 @@
         const openDeleteModal = (cafe) => {
           deleteModal.cafe = cafe;
           deleteModal.typed = "";
+          pushHistoryGuard();
         };
 
         const submitDeleteCafe = async () => {
@@ -1325,10 +1460,21 @@
           }
         };
 
-        onMounted(() => checkSession(false));
+        onMounted(() => {
+          history.replaceState({ ccApp: true, sentinel: true }, "");
+          window.addEventListener("popstate", onPopState);
+          document.addEventListener("click", ensureBackGuard, { passive: true });
+          checkSession(false);
+        });
+
+        onUnmounted(() => {
+          window.removeEventListener("popstate", onPopState);
+          document.removeEventListener("click", ensureBackGuard);
+        });
 
         return {
           booting, busy, member, serverToday, tab, search, shareCard, whatsappShareUrl,
+          navigateTab, uiDialog, closeUiDialog,
           cafes, filteredCafes, feedback, errors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
           loginForm, toast, showCreate, createForm, selectedCafe, editForm, ownerNewPass,
