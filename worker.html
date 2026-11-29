@@ -21,11 +21,6 @@
       }
     }
 
-    .cc-segment.cols-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
     .num-ltr {
       direction: ltr !important;
       unicode-bidi: isolate !important;
@@ -122,56 +117,6 @@
       background: #f0fdf4;
     }
 
-    .cc-handover-row {
-      background: #f9fafb;
-      border: 1.5px solid var(--border);
-      border-radius: 13px;
-      padding: 10px;
-      margin-bottom: 8px;
-    }
-    .cc-handover-row.has-consumed {
-      border-color: var(--ok);
-      background: #f0fdf4;
-    }
-    .cc-handover-row.has-error {
-      border-color: var(--danger);
-      background: var(--danger-soft);
-    }
-
-    .cc-coffee-box {
-      background: #f0fdfa;
-      border: 1.5px solid #5eead4;
-      border-radius: 14px;
-      padding: 11px;
-      margin-bottom: 10px;
-    }
-    .cc-coffee-box.has-error {
-      background: var(--danger-soft);
-      border-color: var(--danger);
-    }
-    .cc-refill-btn {
-      border: 1px solid #0f766e;
-      background: #fff;
-      color: var(--primary-dark);
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 0.75rem;
-      font-weight: 800;
-      font-family: inherit;
-      touch-action: manipulation;
-    }
-    .cc-split-row {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 7px 9px;
-      margin-top: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
     .cc-list-row {
       background: #f9fafb;
       border: 1px solid var(--border);
@@ -202,56 +147,6 @@
     .cc-notif-item.warn { background: var(--warn-soft); border-color: #fde68a; }
     .cc-notif-item.ok { background: var(--ok-soft); border-color: #bbf7d0; }
     .cc-notif-item.info { background: var(--primary-soft); border-color: #99f6e4; }
-
-    .cc-worker-hero {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: #fff;
-      border-radius: var(--radius-lg);
-      padding: 14px 14px 12px;
-      margin-bottom: 12px;
-      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.2);
-    }
-    .cc-worker-hero-top { text-align: center; margin-bottom: 10px; }
-    .cc-worker-hero-top span.lbl { display: block; font-size: 0.78rem; opacity: 0.9; }
-    .cc-worker-hero-top strong { font-size: 1.65rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .cc-worker-hero-split {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border-top: 1px solid rgba(255, 255, 255, 0.2);
-      padding-top: 8px;
-      text-align: center;
-    }
-    .cc-worker-hero-split > div:first-child { border-left: 1px solid rgba(255, 255, 255, 0.2); }
-    .cc-worker-hero-split span.lbl { display: block; font-size: 0.72rem; opacity: 0.88; }
-    .cc-worker-hero-split strong { font-size: 0.92rem; font-weight: 700; }
-
-    .cc-date-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--primary-soft);
-      border: 1px solid #99f6e4;
-      border-radius: 11px;
-      padding: 8px 11px;
-    }
-    .cc-date-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .cc-date-ico { font-size: 1.2rem; flex-shrink: 0; }
-    .cc-date-day { font-size: 0.9rem; font-weight: 800; color: var(--primary-dark); line-height: 1.3; }
-    .cc-date-iso { font-size: 0.75rem; font-weight: 700; color: var(--muted); }
-    .cc-wage-pill {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 4px 9px;
-      text-align: center;
-      flex-shrink: 0;
-      line-height: 1.25;
-    }
-    .cc-wage-pill span.lbl { display: block; font-size: 0.68rem; color: var(--muted); font-weight: 700; }
-    .cc-wage-pill strong { font-size: 0.8rem; color: var(--primary-dark); font-weight: 800; }
-    .cc-wage-pill.double { background: #fef3c7; border-color: #f59e0b; }
-    .cc-wage-pill.double strong { color: #92400e; }
   </style>
 </head>
 <body>
@@ -360,8 +255,8 @@
           اشتراك المقهى متوقّف أو منتهٍ حالياً. راجع المالك قبل إرسال عمليات جديدة.
         </div>
 
-        <!-- ==================== تبويب 1: اليومية الحالية ==================== -->
-        <section v-if="activeTab === 'daily'">
+        <!-- ==================== تبويب 1: اليومية الحالية (المكوّن الموحّد) ==================== -->
+        <section v-show="activeTab === 'daily'">
           <!-- إشعارات الإدارة داخل التطبيق -->
           <div v-if="notifications.length" class="cc-notif-box">
             <div class="row">
@@ -410,520 +305,36 @@
           </div>
 
           <!-- تنبيه اليومية المُعاد فتحها للتعديل -->
-          <div v-if="reopenedShifts.length && !reopenShiftId" class="cc-alert">
+          <div v-if="reopenedShifts.length && !isEditingReopen" class="cc-alert">
             <strong style="display:block; margin-bottom:6px;">🔓 يومية مُعاد فتحها للتعديل من الإدارة</strong>
             <div v-for="rs in reopenedShifts" :key="rs.id" style="padding-top:6px; border-top:1px solid rgba(146,64,14,0.2); margin-top:6px;">
               <div style="font-size:0.84rem; margin-bottom:6px;">
                 تاريخ <strong class="num-ltr">{{ rs.work_date }}</strong> ({{ shiftTypeLabel(rs.shift_type) }})
                 <span v-if="rs.reopen_reason" style="display:block; color:var(--danger);">السبب: {{ rs.reopen_reason }}</span>
               </div>
-              <button class="btn btn-sm btn-primary btn-block" @click="loadReopenedShift(rs)" :disabled="busy">
+              <button class="btn btn-sm btn-primary btn-block" @click="openReopenedShift(rs)" :disabled="busy">
                 فتح اليومية للتعديل وإعادة الإرسال
               </button>
             </div>
           </div>
 
-          <!-- شريط تعديل يومية مُعاد فتحها -->
-          <div v-if="reopenShiftId" class="cc-alert">
-            <div class="row">
-              <strong>تعديل يومية مُعاد فتحها (<span class="num-ltr">{{ workDate }}</span>)</strong>
-              <button class="btn btn-sm btn-outline" @click="cancelReopenEdit">إلغاء</button>
-            </div>
-          </div>
-
-          <!-- بطاقة ملخص اليومية الحالية -->
-          <div class="cc-worker-hero">
-            <div class="cc-worker-hero-top">
-              <span class="lbl">الصافي المودع لليومية</span>
-              <strong :style="{ color: shiftNetMi < 0 ? '#fecaca' : '#ffffff' }">
-                <span class="num-ltr">{{ formatMi(shiftNetMi) }}</span>
-                <small style="font-size:0.85rem; opacity:0.9; margin-right:3px;">مي</small>
-              </strong>
-            </div>
-            <div class="cc-worker-hero-split">
-              <div>
-                <span class="lbl">المبيعات ▲</span>
-                <strong><span class="num-ltr">{{ formatMi(salesTotalMi) }}</span> مي</strong>
-              </div>
-              <div>
-                <span class="lbl">المصاريف + الأجر ▼</span>
-                <strong><span class="num-ltr">{{ formatMi(expensesTotalMi + workerWageMi) }}</span> مي</strong>
-              </div>
-            </div>
-          </div>
-
-          <!-- التاريخ الثابت في الأعلى + سطر الحصص الكامل في الأسفل -->
-          <div class="card" style="padding:10px 12px;">
-            <div class="cc-date-header">
-              <div class="cc-date-main">
-                <span class="cc-date-ico">📅</span>
-                <div style="min-width:0;">
-                  <div class="cc-date-day">{{ formatWorkDateAr(workDate) }}</div>
-                  <div class="cc-date-iso">
-                    <span class="num-ltr">{{ workDate }}</span>
-                    <span v-if="reopenShiftId" style="color:var(--warn); margin-right:5px;">• تعديل</span>
-                  </div>
-                </div>
-              </div>
-              <div class="cc-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
-                <span class="lbl">{{ isFullDoubleWagePattern && shiftType === 'full' ? "أجر يوم كامل (×2)" : "الأجر" }}</span>
-                <strong><span class="num-ltr">{{ formatMi(workerWageMi) }}</span> مي</strong>
-              </div>
-            </div>
-
-            <div style="margin-top:9px;">
-              <div v-if="allowedShiftTypes.length > 1" class="cc-segment cols-3" style="margin-bottom:0;">
-                <button
-                  type="button"
-                  v-for="opt in allowedShiftTypes"
-                  :key="opt.val"
-                  class="cc-seg-btn cc-tap"
-                  :class="{ active: shiftType === opt.val }"
-                  :disabled="Boolean(reopenShiftId)"
-                  style="padding:8px 4px; font-size:0.84rem;"
-                  @click="selectShiftType(opt.val)"
-                >
-                  {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
-                </button>
-              </div>
-              <div v-else class="badge badge-info" style="width:100%; text-align:center; padding:8px; font-size:0.84rem;">
-                {{ allowedShiftTypes[0]?.label || "يوم كامل" }}
-              </div>
-            </div>
-
-            <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-              <template v-if="takenSlots.includes('full')">
-                ⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.
-              </template>
-              <template v-else-if="shiftType === 'full'">
-                ⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً اليوم.
-              </template>
-              <template v-else>
-                ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة اليوم.
-              </template>
-            </div>
-          </div>
-
-          <!-- تبديل طريقة الإدخال (يظهر فقط إذا كان إعداد المقهى "مرن") -->
-          <div v-if="canToggleEntryMode" class="cc-segment">
-            <button
-              type="button"
-              class="cc-seg-btn cc-tap"
-              :class="{ active: effectiveSalesEntryMode === 'shift_count' }"
-              @click="setSalesEntryMode('shift_count')"
-            >
-              📦 جرد الوردية
-            </button>
-            <button
-              type="button"
-              class="cc-seg-btn cc-tap"
-              :class="{ active: effectiveSalesEntryMode === 'direct' }"
-              @click="setSalesEntryMode('direct')"
-            >
-              ☕ إدخال مباشر
-            </button>
-          </div>
-
-          <!-- ======= أ) وضع جرد الوردية الموحّد: استلام + تزويد − متبقّي ======= -->
-          <div v-if="effectiveSalesEntryMode === 'shift_count'" class="card">
-            <div class="row" style="margin-bottom:8px;">
-              <div>
-                <strong style="font-size:0.95rem;">جرد الوردية (استلام ← متبقّي)</strong>
-                <div class="muted" style="font-size:0.75rem;">
-                  {{ isShiftAllocation
-                    ? "سجّل ما تسلّمته للوردية، وأضف الزيادات بزر «+ تزويد»، ثم المتبقّي في النهاية"
-                    : "سجّل رصيد البدء ثم المتبقّي في النهاية ليُحسب المستهلك تلقائياً" }}
-                </div>
-              </div>
-              <span v-if="handoverState.lockedOpening" class="badge badge-ok">✓ تم الاستلام</span>
-            </div>
-
-            <div class="cc-quick-grid" :style="isShiftAllocation ? 'grid-template-columns:1fr; margin-bottom:10px;' : 'margin-bottom:10px;'">
-              <button
-                v-if="!isShiftAllocation"
-                type="button"
-                class="btn btn-sm btn-outline"
-                @click="fillOpeningFromSystemStock"
-                :disabled="handoverState.lockedOpening"
-              >
-                ⚡ تعبئة برصيد النظام
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                :class="handoverState.lockedOpening ? 'btn-outline' : 'btn-primary'"
-                @click="toggleOpeningLock"
-              >
-                {{ handoverState.lockedOpening ? "🔓 تعديل أرقام الاستلام" : "✓ تثبيت الاستلام" }}
-              </button>
-            </div>
-
-            <!-- تنبيه إذا فعّل المالك حساب البن بالوزن دون ربط سلعة قهوة -->
-            <div v-if="coffeeConfig.enabled && !coffeeConfig.active" class="cc-alert" style="font-size:0.8rem;">
-              ⚠️ حساب القهوة بالوزن مفعّل، لكن لم يتم تحديد سلعة القهوة في إعدادات المقهى.
-            </div>
-
-            <!-- بطاقة جرد بنّ القهوة بالوزن (بالغرام) -->
-            <div
-              v-if="coffeeConfig.active"
-              class="cc-coffee-box"
-              :class="{ 'has-error': coffeeSummary.isWeightInvalid || coffeeSummary.isSplitOverflow }"
-            >
-              <div class="row" style="margin-bottom:8px;">
-                <div>
-                  <strong style="font-size:0.95rem; color:var(--primary-dark);">
-                    ☕ {{ coffeeConfig.stockItem?.name || "بن قهوة" }} (بالغرام)
-                  </strong>
-                  <div class="muted" style="font-size:0.74rem;">
-                    عيار <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ
-                    • {{ coffeeConfig.mode === 'weight_unified' ? `سعر موحّد (${formatMi(productPriceMi(coffeeConfig.baseProduct))} مي)` : 'أسعار مختلفة' }}
-                  </div>
-                </div>
-                <button type="button" class="cc-refill-btn cc-tap" @click="openCoffeeRefillModal">
-                  + تزويد<span v-if="coffeeSummary.refillVal > 0"> (<span class="num-ltr">{{ formatMi(coffeeSummary.refillVal) }}</span> غ)</span>
-                </button>
-              </div>
-
-              <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
-                <div>
-                  <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
-                    الاستلام (غ)
-                  </label>
-                  <div class="cc-stepper">
-                    <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', -100)">-</button>
-                    <input
-                      type="tel"
-                      inputmode="numeric"
-                      class="input-ltr cc-step-input"
-                      style="flex:1; background:#fff;"
-                      :disabled="handoverState.lockedOpening"
-                      :value="handoverState.coffeeOpening"
-                      @input="onCoffeeWeightInput('coffeeOpening', $event.target.value)"
-                      placeholder="1 500"
-                    />
-                    <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', 500)">+</button>
-                  </div>
-                </div>
-                <div>
-                  <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
-                    المتبقّي (غ)
-                  </label>
-                  <div class="cc-stepper">
-                    <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', -50)">-</button>
-                    <input
-                      type="tel"
-                      inputmode="numeric"
-                      class="input-ltr cc-step-input"
-                      style="flex:1; background:#fff;"
-                      :value="handoverState.coffeeClosing"
-                      @input="onCoffeeWeightInput('coffeeClosing', $event.target.value)"
-                      placeholder="0"
-                    />
-                    <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', 50)">+</button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- ملخص التحويل من غرام إلى عدد قهاوي -->
-              <div style="margin-top:8px; font-size:0.8rem;">
-                <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
-                  ⚠️ الوزن المتبقّي أكبر من الاستلام والتزويد (<span class="num-ltr">+{{ formatMi(Math.abs(coffeeSummary.consumedGrams)) }}</span> غ)
-                </strong>
-                <div v-else-if="coffeeSummary.hasBoth" class="row" style="gap:6px;">
-                  <span class="muted">
-                    مستهلك: <strong class="num-ltr">{{ formatMi(coffeeSummary.consumedGrams) }} غ</strong>
-                  </span>
-                  <strong style="color:var(--ok);">
-                    ← <span class="num-ltr">{{ coffeeSummary.totalCups }}</span> قهوة
-                    <span v-if="coffeeConfig.mode === 'weight_unified'">
-                      (<span class="num-ltr">{{ formatMi(coffeeSummary.baseQty * productPriceMi(coffeeConfig.baseProduct)) }}</span> مي)
-                    </span>
-                  </strong>
-                </div>
-                <div v-else class="muted" style="font-size:0.75rem;">
-                  أدخل وزن الاستلام بالغرام ثم الوزن المتبقّي آخر الوردية.
-                </div>
-              </div>
-
-              <!-- تفصيل الأسعار المختلفة (إدخال الكابوسان / الديريكت وحساب الإكسبراس تلقائياً) -->
-              <div
-                v-if="coffeeConfig.mode === 'weight_split'"
-                style="margin-top:8px; padding-top:8px; border-top:1px dashed #5eead4;"
-              >
-                <div style="font-size:0.76rem; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">
-                  توزيع القهاوي حسب السعر (يُحسب «{{ coffeeConfig.baseProduct.name }}» تلقائياً من الباقي):
-                </div>
-
-                <div v-for="op in coffeeConfig.splitOtherProducts" :key="op.id" class="cc-split-row">
-                  <div style="min-width:0;">
-                    <strong style="font-size:0.85rem;">{{ op.name }}</strong>
-                    <div class="muted" style="font-size:0.72rem;"><span class="num-ltr">{{ formatMi(productPriceMi(op)) }}</span> مي</div>
-                  </div>
-                  <div class="cc-stepper">
-                    <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, -1)">-</button>
-                    <input
-                      type="number"
-                      min="0"
-                      max="10000"
-                      inputmode="numeric"
-                      class="input-ltr cc-step-input"
-                      style="width:52px; height:32px;"
-                      :value="qtyByProduct[op.id] || 0"
-                      @input="setSplitCoffeeQty(op.id, $event.target.value)"
-                    />
-                    <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 1)">+1</button>
-                    <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 5)">+5</button>
-                  </div>
-                </div>
-
-                <div class="cc-split-row" style="background:var(--primary-soft); border-color:#99f6e4;">
-                  <div>
-                    <strong style="font-size:0.86rem; color:var(--primary-dark);">{{ coffeeConfig.baseProduct.name }} (تلقائي)</strong>
-                    <div class="muted" style="font-size:0.72rem;"><span class="num-ltr">{{ formatMi(productPriceMi(coffeeConfig.baseProduct)) }}</span> مي</div>
-                  </div>
-                  <strong v-if="coffeeSummary.isSplitOverflow" style="color:var(--danger); font-size:0.78rem;">
-                    ⚠️ العدد تجاوز الإجمالي (<span class="num-ltr">{{ coffeeSummary.totalCups }}</span>)
-                  </strong>
-                  <strong v-else style="color:var(--primary-dark); font-size:0.9rem;">
-                    <span class="num-ltr">{{ coffeeSummary.baseQty }}</span> {{ coffeeConfig.baseProduct.sale_unit }}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            <!-- جدول البضائع المعدودة (ماء، قازوز، كايك، قوبلي...) -->
-            <div
-              v-for="row in handoverRows"
-              :key="row.product.id"
-              class="cc-handover-row"
-              :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
-            >
-              <div class="row" style="margin-bottom:6px;">
-                <div style="min-width:0;">
-                  <strong style="font-size:0.92rem;">{{ row.product.name }}</strong>
-                  <div class="muted" style="font-size:0.74rem;">
-                    <span class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</span> مي / {{ row.stockItem.unit }}
-                  </div>
-                </div>
-                <button type="button" class="cc-refill-btn cc-tap" @click="openItemRefillModal(row)">
-                  + تزويد<span v-if="row.manualRefills > 0"> (<span class="num-ltr">{{ row.manualRefills }}</span>)</span>
-                </button>
-              </div>
-
-              <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
-                <div>
-                  <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
-                    الاستلام ({{ row.stockItem.unit }})
-                  </label>
-                  <div class="cc-stepper">
-                    <button
-                      type="button"
-                      class="cc-step-btn cc-tap"
-                      style="min-width:28px; height:36px;"
-                      :disabled="handoverState.lockedOpening"
-                      @click="bumpHandoverVal('opening', row.product.id, -1)"
-                    >-</button>
-                    <input
-                      type="tel"
-                      inputmode="numeric"
-                      class="input-ltr cc-step-input"
-                      style="flex:1;"
-                      :disabled="handoverState.lockedOpening"
-                      :value="handoverState.opening[row.product.id] ?? ''"
-                      @input="onHandoverInput('opening', row.product.id, $event.target.value)"
-                      :placeholder="isShiftAllocation ? '0' : String(row.stockItem.current_qty)"
-                    />
-                    <button
-                      type="button"
-                      class="cc-step-btn plus cc-tap"
-                      style="min-width:28px; height:36px;"
-                      :disabled="handoverState.lockedOpening"
-                      @click="bumpHandoverVal('opening', row.product.id, 1)"
-                    >+</button>
-                  </div>
-                </div>
-                <div>
-                  <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
-                    المتبقّي (النهاية)
-                  </label>
-                  <div class="cc-stepper">
-                    <button
-                      type="button"
-                      class="cc-step-btn cc-tap"
-                      style="min-width:28px; height:36px;"
-                      @click="bumpHandoverVal('closing', row.product.id, -1)"
-                    >-</button>
-                    <input
-                      type="tel"
-                      inputmode="numeric"
-                      class="input-ltr cc-step-input"
-                      style="flex:1;"
-                      :value="handoverState.closing[row.product.id] ?? ''"
-                      @input="onHandoverInput('closing', row.product.id, $event.target.value)"
-                      placeholder="0"
-                    />
-                    <button
-                      type="button"
-                      class="cc-step-btn plus cc-tap"
-                      style="min-width:28px; height:36px;"
-                      @click="bumpHandoverVal('closing', row.product.id, 1)"
-                    >+</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="row" style="margin-top:6px; font-size:0.78rem;">
-                <span v-if="row.added > 0" class="badge badge-info">
-                  + تزويد: <span class="num-ltr">{{ row.added }}</span>
-                </span>
-                <span v-else class="muted" style="font-size:0.74rem;">
-                  رصيد المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong>
-                </span>
-
-                <strong v-if="row.isInvalid" style="color:var(--danger);">
-                  ⚠️ المتبقّي أكبر من الاستلام (<span class="num-ltr">+{{ Math.abs(row.consumed) }}</span>)
-                </strong>
-                <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
-                  المستهلك: <span class="num-ltr">{{ row.consumed }}</span> ← <span class="num-ltr">{{ formatMi(row.totalMi) }}</span> مي
-                </strong>
-                <span v-else-if="row.hasBoth && row.consumed === 0" class="muted">المستهلك: 0</span>
-                <span v-else class="muted">أدخل الاستلام والمتبقّي</span>
-              </div>
-            </div>
-
-            <!-- أصناف التحضير المباشر أسفل جرد الوردية -->
-            <div v-if="shiftCountSplit.direct.length" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-              <strong style="display:block; font-size:0.86rem; color:var(--muted); margin-bottom:8px;">
-                أصناف أخرى (اضغط لإدخال العدد)
-              </strong>
-              <div class="cc-prod-grid">
-                <button
-                  v-for="item in shiftCountSplit.direct"
-                  :key="item.product.id"
-                  type="button"
-                  class="cc-prod-card cc-tap"
-                  :class="[productCategoryClass(item.product.category), qtyByProduct[item.product.id] > 0 ? 'registered' : '']"
-                  @click="openSaleModal(item.product)"
-                >
-                  <div class="cc-prod-title">{{ item.product.name }}</div>
-                  <div v-if="qtyByProduct[item.product.id] > 0" class="cc-prod-sold">
-                    ✓ <span class="num-ltr">{{ qtyByProduct[item.product.id] }}</span> {{ item.product.sale_unit }}
-                  </div>
-                  <div v-else class="cc-prod-price">
-                    <span class="num-ltr">{{ formatMi(productPriceMi(item.product)) }}</span> مي / {{ item.product.sale_unit }}
-                  </div>
-                  <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
-                    {{ productStockFooter(item.product).text }}
-                  </div>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- ======= ب) وضع إدخال المبيعات المباشر ======= -->
-          <div v-else class="card">
-            <strong style="display:block; font-size:0.92rem; margin-bottom:8px;">اضغط على السلعة لتسجيل البيع</strong>
-            <div v-if="!activeProducts.length" class="muted" style="text-align:center; padding:12px 0;">
-              لا توجد سلع مضافة بعد. اطلب من المالك إضافة السلع والأسعار.
-            </div>
-            <div v-else class="cc-prod-grid">
-              <button
-                v-for="p in activeProducts"
-                :key="p.id"
-                type="button"
-                class="cc-prod-card cc-tap"
-                :class="[productCategoryClass(p.category), qtyByProduct[p.id] > 0 ? 'registered' : '']"
-                @click="openSaleModal(p)"
-              >
-                <div class="cc-prod-title">{{ p.name }}</div>
-                <div v-if="qtyByProduct[p.id] > 0" class="cc-prod-sold">
-                  ✓ <span class="num-ltr">{{ qtyByProduct[p.id] }}</span> {{ p.sale_unit }}
-                </div>
-                <div v-else class="cc-prod-price">
-                  <span class="num-ltr">{{ formatMi(productPriceMi(p)) }}</span> مي / {{ p.sale_unit }}
-                </div>
-                <div class="cc-prod-foot" :class="productStockFooter(p).cls">
-                  {{ productStockFooter(p).text }}
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <!-- ======= المصاريف اليومية ======= -->
-          <div class="card">
-            <div class="row" style="margin-bottom:8px;">
-              <strong>المصاريف اليومية ({{ expenses.length }})</strong>
-              <button type="button" class="btn btn-sm btn-primary" @click="openDailyExpenseModal">
-                + مواد يومية (بالضغط)
-              </button>
-            </div>
-
-            <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
-              <input
-                type="tel"
-                inputmode="numeric"
-                :value="unclassifiedExpText"
-                @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
-                class="input-ltr"
-                placeholder="مصروف آخر بالمليم..."
-                style="flex:1;"
-              />
-              <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
-            </form>
-
-            <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
-              لا توجد مصاريف يومية مسجّلة.
-            </div>
-            <div v-for="(ex, idx) in expenses" :key="idx" class="cc-list-row">
-              <div style="min-width:0; flex:1;">
-                <strong style="font-size:0.88rem;">{{ ex.label }}</strong>
-                <span v-if="ex.time" class="muted num-ltr" style="margin-right:6px; font-size:0.75rem;">{{ ex.time }}</span>
-              </div>
-              <div class="row" style="flex-wrap:nowrap; gap:6px;">
-                <strong style="color:var(--danger); font-size:0.88rem;"><span class="num-ltr">{{ formatMi(ex.amount_mi) }}</span> مي</strong>
-                <button type="button" class="btn btn-sm btn-danger-soft" @click="removeExpense(idx)">×</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- ======= مبيعات اليوم المسجّلة ======= -->
-          <div class="card" v-if="recordedSalesList.length">
-            <div class="row" style="margin-bottom:6px;">
-              <strong>مبيعات اليوم المسجّلة ({{ recordedSalesList.length }})</strong>
-              <span class="badge badge-ok">جاهزة للإرسال</span>
-            </div>
-            <div v-for="ln in recordedSalesList" :key="ln.product.id" class="cc-list-row">
-              <div style="min-width:0; flex:1;">
-                <strong style="font-size:0.88rem;">{{ ln.product.name }}</strong>
-                <span class="muted" style="margin-right:4px; font-size:0.8rem;">(<span class="num-ltr">{{ ln.qty }}</span> {{ ln.product.sale_unit }})</span>
-              </div>
-              <div class="row" style="flex-wrap:nowrap; gap:6px;">
-                <strong style="color:var(--ok); font-size:0.88rem;"><span class="num-ltr">{{ formatMi(ln.amountMi) }}</span> مي</strong>
-                <button
-                  v-if="!isAutoCalculatedProduct(ln.product.id)"
-                  type="button"
-                  class="btn btn-sm btn-danger-soft"
-                  @click="clearProductSale(ln.product.id)"
-                >×</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- ملاحظة اختيارية -->
-          <div class="card" style="padding:10px;">
-            <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetShiftTxId" placeholder="ملاحظة اختيارية للإدارة..." />
-          </div>
-
-          <!-- زر إرسال اليومية -->
-          <button
-            type="button"
-            class="btn btn-primary btn-block"
-            style="min-height:48px; font-size:0.98rem;"
-            :disabled="busy || !canWrite"
-            @click="openCloseShiftModal"
-          >
-            📤 {{ reopenShiftId ? "إرسال التعديل إلى الإدارة" : `إرسال يومية (${workDate}) إلى الإدارة` }}
-          </button>
+          <!-- لوحة الوردية الموحّدة (المستلم ← الباقي + حفظ محلي) -->
+          <shift-board
+            v-if="cafe && member"
+            ref="shiftBoardRef"
+            role="worker"
+            :cafe="cafe"
+            :member="member"
+            :products="products"
+            :stock-items="stockItems"
+            :server-date="serverDateStr"
+            :can-write="canWrite"
+            :pending-invoice-draft-count="canUseWorkerInvoices ? invDraftItems.length : 0"
+            @submitted="onShiftSubmitted"
+            @notify="notify($event.text, $event.type)"
+            @modal-open="pushHistoryGuard()"
+            @session-reset="onSessionReset"
+          ></shift-board>
         </section>
 
         <!-- ==================== تبويب 2: فواتير المخزن (اختياري للمشرف) ==================== -->
@@ -1055,7 +466,7 @@
                     type="tel"
                     inputmode="numeric"
                     :value="it.costText"
-                    @input="it.costText = formatSpacedIntInput($event.target.value); resetInvoiceTxId(); saveDraftLocal();"
+                    @input="it.costText = formatSpacedIntInput($event.target.value); resetInvoiceTxId(); saveInvDraftLocal();"
                     class="input-ltr"
                     :class="{ 'input-big': invDraftItems.length === 1 }"
                     placeholder="المبلغ بالمليم (مثال: 25 000)"
@@ -1092,7 +503,7 @@
           <!-- فواتير اليوم المرسلة -->
           <div v-if="todayInvoices.length" class="card">
             <strong style="display:block; font-size:0.9rem; margin-bottom:6px;">
-              فواتير اليوم (<span class="num-ltr">{{ workDate }}</span>)
+              فواتير اليوم (<span class="num-ltr">{{ serverDateStr }}</span>)
             </strong>
             <div v-for="inv in todayInvoices" :key="inv.id" class="cc-list-row">
               <div>
@@ -1189,225 +600,7 @@
       </nav>
     </div>
 
-    <!-- ==================== النوافذ السفلية المنبثقة (Bottom Sheets) ==================== -->
-
-    <!-- 1. نافذة تسجيل مبيعات سلعة -->
-    <div v-if="saleModal.product" class="modal-backdrop" @click.self="saleModal.product = null">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:8px;">
-          <div>
-            <h3 style="margin:0;">{{ saleModal.product.name }}</h3>
-            <div class="muted" style="font-size:0.82rem;">
-              <span class="num-ltr">{{ formatMi(productPriceMi(saleModal.product)) }}</span> مي / {{ saleModal.product.sale_unit }}
-            </div>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline" @click="saleModal.product = null">إغلاق</button>
-        </div>
-
-        <div v-if="qtyByProduct[saleModal.product.id] > 0" class="cc-alert" style="padding:8px 12px; font-size:0.82rem;">
-          المسجّل حالياً: <strong class="num-ltr">{{ qtyByProduct[saleModal.product.id] }}</strong> {{ saleModal.product.sale_unit }}
-        </div>
-
-        <form @submit.prevent="confirmSaleModal">
-          <div class="field">
-            <label>الكمية المباعة ({{ saleModal.product.sale_unit }})</label>
-            <div class="cc-chips">
-              <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(-1)">-1</button>
-              <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(1)">+1</button>
-              <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(5)">+5</button>
-              <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(10)">+10</button>
-              <button type="button" class="cc-chip cc-tap" @click="saleModal.qtyText = ''">مسح</button>
-            </div>
-            <input
-              ref="saleInputRef"
-              type="tel"
-              inputmode="numeric"
-              :value="saleModal.qtyText"
-              @input="saleModal.qtyText = formatSpacedIntInput($event.target.value)"
-              class="input-ltr input-big"
-              placeholder="0"
-            />
-          </div>
-
-          <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:12px;">
-            <div class="row">
-              <span class="muted">المجموع:</span>
-              <strong style="color:var(--primary); font-size:1.05rem;">
-                <span class="num-ltr">{{ formatMi(inputToMi(saleModal.qtyText) * productPriceMi(saleModal.product)) }}</span> مي
-              </strong>
-            </div>
-          </div>
-
-          <div class="row" style="gap:8px;">
-            <button type="submit" class="btn btn-primary" style="flex:2;">✓ حفظ الكمية</button>
-            <button
-              v-if="qtyByProduct[saleModal.product.id] > 0"
-              type="button"
-              class="btn btn-danger-soft"
-              style="flex:1;"
-              @click="clearProductSale(saleModal.product.id); saleModal.product = null"
-            >
-              حذف
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 1.5 نافذة التزويد أثناء الوردية (+ تزويد للبنّ أو لأي بضاعة) -->
-    <div v-if="refillModal.open" class="modal-backdrop" style="z-index:68;" @click.self="refillModal.open = false">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:8px;">
-          <div>
-            <h3 style="margin:0;">تزويد: {{ refillModal.title }}</h3>
-            <div class="muted" style="font-size:0.8rem;">أدخل الكمية المضافة أثناء الوردية ({{ refillModal.unit }})</div>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline" @click="refillModal.open = false">إغلاق</button>
-        </div>
-
-        <form @submit.prevent="confirmRefillModal">
-          <div class="field">
-            <div class="cc-chips">
-              <button
-                v-for="b in refillModal.quickBumps"
-                :key="b"
-                type="button"
-                class="cc-chip cc-tap num-ltr"
-                @click="bumpRefillQty(b)"
-              >
-                +{{ formatMi(b) }}
-              </button>
-              <button type="button" class="cc-chip cc-tap" @click="refillModal.qtyText = ''">مسح</button>
-            </div>
-            <input
-              ref="refillInputRef"
-              type="tel"
-              inputmode="numeric"
-              :value="refillModal.qtyText"
-              @input="refillModal.qtyText = formatSpacedIntInput($event.target.value)"
-              class="input-ltr input-big"
-              placeholder="0"
-            />
-          </div>
-          <button type="submit" class="btn btn-primary btn-block" :disabled="inputToMi(refillModal.qtyText) <= 0">
-            + إضافة التزويد الآن
-          </button>
-        </form>
-
-        <div v-if="refillModalLog.length" style="margin-top:12px;">
-          <div class="muted" style="font-size:0.78rem; font-weight:700; margin-bottom:4px;">
-            التزويدات المسجّلة في هذه الوردية ({{ refillModalLog.length }}):
-          </div>
-          <div v-for="(entry, idx) in refillModalLog" :key="idx" class="cc-list-row">
-            <span>
-              <strong style="color:var(--primary-dark);">+<span class="num-ltr">{{ formatMi(entry.qty) }}</span> {{ refillModal.unit }}</strong>
-              <span v-if="entry.time" class="muted num-ltr" style="margin-right:6px; font-size:0.76rem;">{{ entry.time }}</span>
-            </span>
-            <button type="button" class="btn btn-sm btn-danger-soft" @click="removeRefillEntry(idx)">×</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. نافذة المواد اليومية -->
-    <div v-if="dailyExpModal.open" class="modal-backdrop" @click.self="closeDailyExpenseModal">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">المصاريف والمواد اليومية</h3>
-          <button type="button" class="btn btn-sm btn-outline" @click="closeDailyExpenseModal">إغلاق</button>
-        </div>
-
-        <div class="cc-chips" style="margin-bottom:10px; max-height:175px; overflow-y:auto;">
-          <button
-            v-for="tag in CONSUMABLE_QUICK_TAGS"
-            :key="tag"
-            type="button"
-            class="cc-chip cc-tap"
-            :class="{ active: dailyExpModal.selectedTag === tag }"
-            @click="selectDailyExpenseTag(tag)"
-          >
-            {{ tag }}
-          </button>
-        </div>
-
-        <form @submit.prevent="addDailyTaggedExpense">
-          <div class="field">
-            <label>المبلغ بالمليم ({{ dailyExpModal.selectedTag }})</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="amt in QUICK_EXP_BUMPS"
-                :key="amt"
-                class="cc-chip cc-tap num-ltr"
-                @click="bumpDailyExpAmount(amt)"
-              >
-                +{{ formatMi(amt) }}
-              </button>
-              <button type="button" class="cc-chip cc-tap" @click="dailyExpModal.amountText = ''">مسح</button>
-            </div>
-            <input
-              type="tel"
-              inputmode="numeric"
-              :value="dailyExpModal.amountText"
-              @input="dailyExpModal.amountText = formatSpacedIntInput($event.target.value)"
-              class="input-ltr input-big"
-              placeholder="0"
-            />
-          </div>
-
-          <div class="cc-quick-grid" style="margin-bottom:0;">
-            <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark);">+ إضافة</button>
-            <button type="button" class="btn btn-primary" @click="finishDailyExpenseModal">✓ حفظ وإغلاق</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 3. نافذة تأكيد إرسال اليومية -->
-    <div v-if="closeModalOpen" class="modal-backdrop" @click.self="!busy && (closeModalOpen = false)">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:10px;">
-          <div>
-            <h3 style="margin:0;">مراجعة يومية <span class="num-ltr">{{ workDate }}</span></h3>
-            <div class="muted" style="font-size:0.82rem;">{{ formatWorkDateAr(workDate) }} • {{ shiftTypeLabel(shiftType) }}</div>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
-        </div>
-
-        <div v-if="!recordedSalesList.length" class="cc-alert danger" style="font-size:0.84rem;">
-          ⚠️ لم تسجّل أي مبيعات بعد (المداخيل <span class="num-ltr">0</span> مي). تأكّد قبل الإرسال.
-        </div>
-        <div v-if="canUseWorkerInvoices && invDraftItems.length" class="cc-alert" style="font-size:0.84rem;">
-          ⚠️ لديك فاتورة مخزن غير مرسلة بعد في باب «الفواتير» ({{ invDraftItems.length }} مواد).
-        </div>
-
-        <div class="card" style="background:#f9fafb; line-height:1.95; font-size:0.9rem;">
-          <div class="row"><span>إجمالي المبيعات</span><strong style="color:var(--ok);"><span class="num-ltr">{{ formatMi(salesTotalMi) }}</span> مي</strong></div>
-          <div class="row"><span>المصاريف اليومية</span><strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(expensesTotalMi) }}</span> مي</strong></div>
-          <div class="row">
-            <span>{{ isFullDoubleWagePattern && shiftType === 'full' ? "أجر اليوم الكامل (×2)" : "أجر الحصّة" }}</span>
-            <strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(workerWageMi) }}</span> مي</strong>
-          </div>
-          <hr class="divider" />
-          <div class="row" style="font-size:1.05rem;">
-            <strong>الصافي المودع</strong>
-            <strong :style="{ color: shiftNetMi >= 0 ? 'var(--primary)' : 'var(--danger)' }">
-              <span class="num-ltr">{{ formatMi(shiftNetMi) }}</span> مي
-            </strong>
-          </div>
-        </div>
-
-        <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="executeSubmitShift">
-          {{ busy ? "جارٍ الإرسال..." : "✓ تأكيد وإرسال للإدارة" }}
-        </button>
-      </div>
-    </div>
-
-    <!-- 4. نافذة الشكر بعد الإرسال -->
+    <!-- نافذة الشكر بعد الإرسال -->
     <div v-if="thankYouInfo" class="modal-backdrop" @click.self="thankYouInfo = null">
       <div class="modal" style="text-align:center;">
         <div class="cc-sheet-handle"></div>
@@ -1421,7 +614,7 @@
       </div>
     </div>
 
-    <!-- 5. نافذة تأكيد مخصّصة بدل نافذة المتصفّح -->
+    <!-- نافذة تأكيد مخصّصة بدل نافذة المتصفّح -->
     <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
