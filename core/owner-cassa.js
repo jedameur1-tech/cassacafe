@@ -14,11 +14,11 @@ import {
   inputToMi,
   formatSpacedIntInput,
   translateError,
-} from "./supabase.js?v=1.3.1";
+} from "./supabase.js?v=1.3.2";
 import {
   CONSUMABLE_QUICK_TAGS,
   classifyShiftCountProducts,
-} from "./finance.js?v=1.3.1";
+} from "./finance.js?v=1.3.2";
 
 const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
 
@@ -33,8 +33,8 @@ export const OwnerCassa = {
     serverDate: { type: String, required: true },
     canWrite: { type: Boolean, default: true },
   },
-  emits: ["saved", "notify", "open-menu", "draft-change"],
-  setup(props, { emit }) {
+  emits: ["saved", "notify", "open-menu", "draft-change", "modal-open"],
+  setup(props, { emit, expose }) {
     const busy = ref(false);
     const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
     const shiftType = ref("full");
@@ -63,6 +63,7 @@ export const OwnerCassa = {
       amountText: "",
     });
     const closeModalOpen = ref(false);
+    const resetConfirmOpen = ref(false);
 
     const generateTxId = () => {
       const rnd =
@@ -86,16 +87,19 @@ export const OwnerCassa = {
     };
 
     const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
-    const isWorkerOwner = computed(() => props.cafe?.work_pattern === "worker_owner");
+    const isMultiShiftPattern = computed(() =>
+      ["worker_owner", "two_workers"].includes(props.cafe?.work_pattern)
+    );
     const isOwnerWithWorker = computed(
       () => props.cafe?.work_pattern === "owner_with_worker" && props.activeWorkers.length > 0
     );
 
     const allowedShiftTypes = computed(() => {
-      if (isWorkerOwner.value) {
+      if (isMultiShiftPattern.value) {
         return [
           { val: "morning", label: "صباحي" },
           { val: "evening", label: "مسائي" },
+          { val: "full", label: "يوم كامل" },
         ];
       }
       return [{ val: "full", label: "يوم كامل" }];
@@ -106,6 +110,13 @@ export const OwnerCassa = {
         .filter((s) => s.work_date === workDate.value)
         .map((s) => s.shift_type)
     );
+
+    const isSlotBlocked = (val) => {
+      if (!takenSlots.value.length) return false;
+      if (takenSlots.value.includes("full")) return true;
+      if (val === "full") return takenSlots.value.length > 0;
+      return takenSlots.value.includes(val);
+    };
 
     const activeProducts = computed(() => props.products.filter((p) => p.active));
 
@@ -244,6 +255,15 @@ export const OwnerCassa = {
       emitDraftSummary();
     };
 
+    const pickDefaultShiftType = () => {
+      if (!isMultiShiftPattern.value) {
+        shiftType.value = "full";
+        return;
+      }
+      const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
+      shiftType.value = free ? free.val : "evening";
+    };
+
     const clearDraft = () => {
       Object.keys(qtyByProduct).forEach((k) => delete qtyByProduct[k]);
       expenses.value = [];
@@ -258,15 +278,6 @@ export const OwnerCassa = {
       clientTxId.value = generateTxId();
       pickDefaultShiftType();
       saveDraft();
-    };
-
-    const pickDefaultShiftType = () => {
-      if (!isWorkerOwner.value) {
-        shiftType.value = "full";
-        return;
-      }
-      const free = allowedShiftTypes.value.find((o) => !takenSlots.value.includes(o.val));
-      shiftType.value = free ? free.val : "evening";
     };
 
     const loadDraft = () => {
@@ -373,13 +384,24 @@ export const OwnerCassa = {
       }
       const st = props.stockItems.find((x) => x.id === p.stock_item_id);
       if (!st) return { text: "تحضير مباشر", cls: "" };
-      const soldQty = Number(qtyByProduct[p.id] || 0) * Number(p.stock_deduct_qty || 1);
-      const avail = Math.max(0, Number(st.current_qty || 0) - soldQty);
-      if (avail <= 0) return { text: "نفد (0 " + st.unit + ")", cls: "danger" };
-      if (st.low_threshold > 0 && avail <= st.low_threshold) {
-        return { text: "منخفض: " + avail + " " + st.unit, cls: "warn" };
+      let totalDeducted = 0;
+      const effMap = effectiveQtyByProduct.value;
+      for (const prod of props.products) {
+        if (prod.stock_item_id === st.id && Number(prod.stock_deduct_qty || 0) > 0) {
+          totalDeducted += Number(effMap[prod.id] || 0) * Number(prod.stock_deduct_qty || 1);
+        }
       }
-      return { text: "المخزون: " + avail + " " + st.unit, cls: "" };
+      const avail = Math.max(0, Number(st.current_qty || 0) - totalDeducted);
+      const deduct = Number(p.stock_deduct_qty || 1);
+      if (avail < deduct) return { text: `نفد (${formatMi(avail)} ${st.unit})`, cls: "danger" };
+      if (st.low_threshold > 0 && avail <= st.low_threshold) {
+        return { text: `منخفض: ${formatMi(avail)} ${st.unit}`, cls: "warn" };
+      }
+      if (deduct > 1) {
+        const cupsLeft = Math.floor(avail / deduct);
+        return { text: `${formatMi(avail)} ${st.unit} (≈${cupsLeft})`, cls: "" };
+      }
+      return { text: `المخزون: ${formatMi(avail)} ${st.unit}`, cls: "" };
     };
 
     const selectShiftType = (val) => {
@@ -445,6 +467,7 @@ export const OwnerCassa = {
     const openSaleModal = async (p) => {
       saleModal.product = p;
       saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
+      emit("modal-open");
       await nextTick();
       saleInputRef.value?.focus();
     };
@@ -472,6 +495,7 @@ export const OwnerCassa = {
       dailyExpModal.open = true;
       dailyExpModal.selectedTag = CONSUMABLE_QUICK_TAGS[0];
       dailyExpModal.amountText = "";
+      emit("modal-open");
     };
 
     const bumpDailyExpAmount = (deltaMi) => {
@@ -531,13 +555,21 @@ export const OwnerCassa = {
     };
 
     const confirmResetCassa = () => {
-      if (!confirm("تصفير الكاسة المفتوحة ومسح المبيعات والمصاريف غير المحفوظة؟")) return;
+      resetConfirmOpen.value = true;
+      emit("modal-open");
+    };
+
+    const executeResetCassa = () => {
+      resetConfirmOpen.value = false;
       clearDraft();
       emit("notify", { text: "تم تصفير الكاسة.", type: "ok" });
     };
 
     const openCloseModal = () => {
       if (!props.canWrite) return emit("notify", { text: "وضع القراءة فقط مفعل حالياً.", type: "err" });
+      if (isSlotBlocked(shiftType.value)) {
+        return emit("notify", { text: "هذه الحصة محجوزة مسبقاً في هذا التاريخ.", type: "err" });
+      }
       if (inputToMi(unclassifiedExpText.value) > 0) {
         return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
       }
@@ -548,6 +580,7 @@ export const OwnerCassa = {
         return emit("notify", { text: translateError("EMPTY_SHIFT"), type: "err" });
       }
       closeModalOpen.value = true;
+      emit("modal-open");
     };
 
     const executeCloseCassa = async () => {
@@ -600,7 +633,7 @@ export const OwnerCassa = {
         await callRpc("submit_shift_with_handover", {
           p_client_tx_id: clientTxId.value,
           p_work_date: workDate.value,
-          p_shift_type: isWorkerOwner.value ? shiftType.value : "full",
+          p_shift_type: isMultiShiftPattern.value ? shiftType.value : "full",
           p_sales: salesPayload,
           p_expenses: expensesPayload,
           p_note: shiftNote.value,
@@ -623,6 +656,19 @@ export const OwnerCassa = {
       }
     };
 
+    const closeTopModal = () => {
+      if (resetConfirmOpen.value) { resetConfirmOpen.value = false; return true; }
+      if (closeModalOpen.value) {
+        if (!busy.value) closeModalOpen.value = false;
+        return true;
+      }
+      if (dailyExpModal.open) { closeDailyExpenseModal(); return true; }
+      if (saleModal.product) { saleModal.product = null; return true; }
+      return false;
+    };
+
+    expose({ closeTopModal });
+
     watch(() => props.cafe?.id, () => {
       loadDraft();
       loadTodayInvoiceItems();
@@ -643,12 +689,13 @@ export const OwnerCassa = {
       shiftType,
       allowedShiftTypes,
       takenSlots,
+      isSlotBlocked,
       selectedWorkerId,
       selectedWorkerWageMi,
       salesEntryMode,
       shiftNote,
       hasStock,
-      isWorkerOwner,
+      isMultiShiftPattern,
       isOwnerWithWorker,
       activeProducts,
       shiftCountSplit,
@@ -667,6 +714,7 @@ export const OwnerCassa = {
       saleModal,
       dailyExpModal,
       closeModalOpen,
+      resetConfirmOpen,
       formatMi,
       inputToMi,
       formatSpacedIntInput,
@@ -694,6 +742,7 @@ export const OwnerCassa = {
       addUnclassifiedExpense,
       removeExpense,
       confirmResetCassa,
+      executeResetCassa,
       openCloseModal,
       executeCloseCassa,
       resetTxId,
@@ -731,17 +780,17 @@ export const OwnerCassa = {
             class="ltr"
             style="width:auto; flex:1; padding:7px 8px; font-size:0.88rem;"
           />
-          <div v-if="isWorkerOwner" class="cc-segment" style="margin:0; flex:1.1;">
+          <div v-if="isMultiShiftPattern" class="cc-segment" style="margin:0; flex:1.35;">
             <button
               type="button"
               v-for="opt in allowedShiftTypes"
               :key="opt.val"
               class="cc-seg-btn cc-tap"
               :class="{ active: shiftType === opt.val }"
-              style="padding:7px 4px; font-size:0.8rem;"
+              style="padding:7px 4px; font-size:0.78rem;"
               @click="selectShiftType(opt.val)"
             >
-              {{ opt.label }}<span v-if="takenSlots.includes(opt.val)" style="color:var(--warn);">•</span>
+              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn);">•</span>
             </button>
           </div>
           <button
@@ -778,8 +827,16 @@ export const OwnerCassa = {
           </div>
         </div>
 
-        <div v-if="takenSlots.includes(shiftType)" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-          ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة في هذا التاريخ.
+        <div v-if="isSlotBlocked(shiftType)" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+          <template v-if="takenSlots.includes('full')">
+            ⚠️ تم تسجيل «يوم كامل» مسبقاً في هذا التاريخ.
+          </template>
+          <template v-else-if="shiftType === 'full'">
+            ⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً في هذا التاريخ.
+          </template>
+          <template v-else>
+            ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة في هذا التاريخ.
+          </template>
         </div>
       </div>
 
@@ -915,7 +972,9 @@ export const OwnerCassa = {
               <div v-else class="cc-prod-price">
                 <bdi class="num-ltr">{{ formatMi(item.product.price_mi) }}</bdi> مي / {{ item.product.sale_unit }}
               </div>
-              <div class="cc-prod-foot">تحضير مباشر</div>
+              <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
+                {{ productStockFooter(item.product).text }}
+              </div>
             </button>
           </div>
         </div>
@@ -1172,6 +1231,19 @@ export const OwnerCassa = {
           <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="executeCloseCassa">
             {{ busy ? 'جارٍ الحفظ والاعتماد...' : '✓ تأكيد إغلاق الكاسة' }}
           </button>
+        </div>
+      </div>
+
+      <!-- نافذة تأكيد تصفير الكاسة -->
+      <div v-if="resetConfirmOpen" class="modal-backdrop" style="z-index:70;" @click.self="resetConfirmOpen = false">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <h3 style="margin:0 0 8px;">تصفير الكاسة المفتوحة</h3>
+          <p class="muted" style="margin:0 0 14px;">هل تريد مسح جميع المبيعات والمصاريف غير المحفوظة في الكاسة الحالية؟</p>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1;" @click="resetConfirmOpen = false">إلغاء</button>
+            <button type="button" class="btn btn-danger" style="flex:1.4;" @click="executeResetCassa">تأكيد التصفير</button>
+          </div>
         </div>
       </div>
     </div>
