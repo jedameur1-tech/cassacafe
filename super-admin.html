@@ -432,6 +432,99 @@
           </label>
         </div>
 
+        <!-- تخصيص طريقة العمل والقهوة للمقهى (نيابة عن المالك) -->
+        <div class="card" style="background:#f9fafb; padding:12px; margin-bottom:12px;">
+          <strong style="display:block; margin-bottom:8px; color:var(--primary-dark);">
+            ⚙️ تخصيص طريقة العمل والقهوة (حسب رغبة المالك)
+          </strong>
+
+          <div class="field">
+            <label>1. طريقة تسجيل المبيعات</label>
+            <div class="cc-segment three" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.sales_entry_mode === 'shift_count' }" @click="editForm.sales_entry_mode = 'shift_count'">
+                جرد الوردية
+              </button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.sales_entry_mode === 'direct' }" @click="editForm.sales_entry_mode = 'direct'">
+                إدخال مباشر
+              </button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.sales_entry_mode === 'both' }" @click="editForm.sales_entry_mode = 'both'">
+                مرن (كلاهما)
+              </button>
+            </div>
+          </div>
+
+          <div class="field" v-if="editForm.sales_entry_mode !== 'direct'">
+            <label>2. أسلوب الاستلام في جرد الوردية</label>
+            <div class="cc-segment" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.handover_scope === 'shift_allocation' }" @click="editForm.handover_scope = 'shift_allocation'">
+                تخصيص للوردية (+ تزويد)
+              </button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.handover_scope === 'total_stock' }" @click="editForm.handover_scope = 'total_stock'">
+                المخزن الكلّي
+              </button>
+            </div>
+          </div>
+
+          <div class="field" v-if="editForm.sales_entry_mode !== 'direct'" style="margin-bottom:0;">
+            <label>3. طريقة حساب القهوة في جرد الوردية</label>
+            <div class="cc-segment three" style="margin-bottom:8px;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.coffee_mode === 'count' }" @click="editForm.coffee_mode = 'count'">
+                بالعدد العادي
+              </button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.coffee_mode === 'weight_unified' }" @click="editForm.coffee_mode = 'weight_unified'">
+                وزن (سعر موحّد)
+              </button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: editForm.coffee_mode === 'weight_split' }" @click="editForm.coffee_mode = 'weight_split'">
+                وزن (أسعار مختلفة)
+              </button>
+            </div>
+
+            <template v-if="editForm.coffee_mode !== 'count'">
+              <div class="field">
+                <label>عيار القهوة: كم قهوة يُنتج 1 كغ في هذا المقهى؟</label>
+                <div class="cc-chips" style="margin-bottom:6px;">
+                  <button
+                    v-for="y in [70, 75, 80, 85, 90, 100]"
+                    :key="y"
+                    type="button"
+                    class="cc-chip cc-tap num-ltr"
+                    :class="{ active: Number(editForm.coffee_yield_per_kg) === y }"
+                    @click="editForm.coffee_yield_per_kg = y"
+                  >
+                    {{ y }}
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min="20"
+                  max="500"
+                  step="1"
+                  v-model.number="editForm.coffee_yield_per_kg"
+                  class="ltr"
+                  style="text-align:center; font-weight:800;"
+                />
+              </div>
+
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="field" style="margin-bottom:0;">
+                  <label>مادة البنّ في المخزن</label>
+                  <select v-model="editForm.coffee_stock_item_id">
+                    <option value="">تلقائي (بن قهوة)</option>
+                    <option v-for="st in manageCafeStockItems" :key="st.id" :value="st.id">{{ st.name }}</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label>{{ editForm.coffee_mode === 'weight_split' ? 'السلعة الأساسية للباقي (إكسبراس)' : 'سلعة القهوة الموحّدة' }}</label>
+                  <select v-model="editForm.coffee_base_product_id">
+                    <option value="">تلقائي</option>
+                    <option v-for="p in manageCafeProducts" :key="p.id" :value="p.id">{{ p.name }} ({{ formatMi(p.price_mi) }} مي)</option>
+                  </select>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
         <button
           class="btn btn-primary btn-block"
           @click="saveCafeChanges"
@@ -635,6 +728,7 @@
     import { createApp, ref, reactive, computed, onMounted, onUnmounted } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
     import {
       supabase,
+      callRpc,
       callManageAccounts,
       getServerTime,
       formatMi,
@@ -650,6 +744,7 @@
       WORK_PATTERNS,
       FEATURE_LABELS,
     } from "./core/supabase.js?v=1.3.2";
+    import { normalizeCafeWorkSettings } from "./core/finance.js?v=1.3.2";
 
     createApp({
       setup() {
@@ -822,6 +917,9 @@
 
         const selectedCafe = ref(null);
         const ownerNewPass = ref("");
+        const manageCafeProducts = ref([]);
+        const manageCafeStockItems = ref([]);
+
         const editForm = reactive({
           name: "",
           owner_name: "",
@@ -829,6 +927,12 @@
           work_pattern: "owner_only",
           features: {},
           worker_invoices_enabled: false,
+          sales_entry_mode: "both",
+          handover_scope: "shift_allocation",
+          coffee_mode: "count",
+          coffee_yield_per_kg: 80,
+          coffee_stock_item_id: "",
+          coffee_base_product_id: "",
           patternWarning: "",
           patternCanForce: false,
           patternForce: false,
@@ -940,6 +1044,8 @@
           feedback.value = [];
           errors.value = [];
           selectedCafe.value = null;
+          manageCafeProducts.value = [];
+          manageCafeStockItems.value = [];
           clearPatternWarning();
           shareCard.value = null;
           showCreate.value = false;
@@ -1020,7 +1126,14 @@
               const fresh = cafes.value.find((c) => c.id === selectedCafe.value.id);
               selectedCafe.value = fresh || null;
               if (fresh) {
+                const ws = normalizeCafeWorkSettings(fresh);
                 editForm.worker_invoices_enabled = Boolean(fresh.settings?.worker_invoices_enabled);
+                editForm.sales_entry_mode = ws.salesEntryMode;
+                editForm.handover_scope = ws.handoverScope;
+                editForm.coffee_mode = ws.coffeeMode;
+                editForm.coffee_yield_per_kg = ws.coffeeYieldPerKg;
+                editForm.coffee_stock_item_id = ws.coffeeStockItemId;
+                editForm.coffee_base_product_id = ws.coffeeBaseProductId;
               }
             }
           } catch (e) {
@@ -1152,14 +1265,24 @@
           }
         };
 
-        const openManageModal = (cafe) => {
+        const openManageModal = async (cafe) => {
           selectedCafe.value = cafe;
           ownerNewPass.value = "";
+          manageCafeProducts.value = [];
+          manageCafeStockItems.value = [];
+
+          const ws = normalizeCafeWorkSettings(cafe);
           editForm.name = cafe.name;
           editForm.owner_name = cafe.owner_name || "";
           editForm.phone = cafe.phone || "";
           editForm.work_pattern = cafe.work_pattern;
           editForm.worker_invoices_enabled = Boolean(cafe.settings?.worker_invoices_enabled);
+          editForm.sales_entry_mode = ws.salesEntryMode;
+          editForm.handover_scope = ws.handoverScope;
+          editForm.coffee_mode = ws.coffeeMode;
+          editForm.coffee_yield_per_kg = ws.coffeeYieldPerKg;
+          editForm.coffee_stock_item_id = ws.coffeeStockItemId;
+          editForm.coffee_base_product_id = ws.coffeeBaseProductId;
           editForm.features = {
             stock: false,
             credit: false,
@@ -1172,6 +1295,15 @@
           };
           clearPatternWarning();
           pushHistoryGuard();
+
+          try {
+            const [pRes, sRes] = await Promise.all([
+              supabase.from("products").select("id, name, price_mi, active").eq("cafe_id", cafe.id).eq("active", true).order("name"),
+              supabase.from("stock_items").select("id, name, unit, active").eq("cafe_id", cafe.id).eq("active", true).order("name"),
+            ]);
+            manageCafeProducts.value = pRes.data || [];
+            manageCafeStockItems.value = sRes.data || [];
+          } catch { /* ignore */ }
         };
 
         const saveCafeChanges = async () => {
@@ -1200,8 +1332,18 @@
               await saveWorkerInvoicesSetting({ cafeId: cafeRef.id, enabled: nextWorkerInv });
             }
 
+            await callRpc("update_cafe_work_settings", {
+              p_cafe_id: cafeRef.id,
+              p_sales_entry_mode: editForm.sales_entry_mode,
+              p_handover_scope: editForm.handover_scope,
+              p_coffee_mode: editForm.coffee_mode,
+              p_coffee_yield_per_kg: Math.max(20, Math.min(500, Math.round(Number(editForm.coffee_yield_per_kg || 80)))),
+              p_coffee_stock_item_id: editForm.coffee_stock_item_id || null,
+              p_coffee_base_product_id: editForm.coffee_base_product_id || null,
+            });
+
             clearPatternWarning();
-            notify("تم حفظ التعديلات.");
+            notify("تم حفظ التعديلات وإعدادات طريقة العمل.");
             const pins = res.worker_pins || {};
             if (Object.keys(pins).length) {
               const lines = [
@@ -1477,6 +1619,7 @@
           navigateTab, uiDialog, closeUiDialog,
           cafes, filteredCafes, feedback, errors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
+          manageCafeProducts, manageCafeStockItems,
           loginForm, toast, showCreate, createForm, selectedCafe, editForm, ownerNewPass,
           pinModal, resetModal, deleteModal,
           WORK_PATTERNS, FEATURE_LABELS,
