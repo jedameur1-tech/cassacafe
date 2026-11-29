@@ -908,7 +908,7 @@
                 </div>
 
                 <div class="cc-quick-grid" style="margin-bottom:0;">
-                  <button type="button" class="btn btn-outline" @click="invStep = 1">رجوع للمواد</button>
+                  <button type="button" class="btn btn-outline" @click="navigateTab('invoices', 1)">رجوع للمواد</button>
                   <button type="submit" class="btn btn-primary" :disabled="busy || !canWrite">
                     {{ busy ? "جارٍ الإرسال..." : "📤 إرسال للإدارة" }}
                   </button>
@@ -995,7 +995,7 @@
 
       <!-- الشريط السفلي الثابت -->
       <nav class="cc-bottom-nav" :class="canUseWorkerInvoices ? 'cols-3' : 'cols-2'">
-        <button class="cc-nav-btn cc-tap" :class="{ active: activeTab === 'daily' }" @click="activeTab = 'daily'">
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeTab === 'daily' }" @click="navigateTab('daily')">
           <span v-if="reopenedShifts.length + notifications.length > 0" class="cc-nav-dot">
             {{ reopenedShifts.length + notifications.length }}
           </span>
@@ -1006,7 +1006,7 @@
           v-if="canUseWorkerInvoices"
           class="cc-nav-btn cc-tap"
           :class="{ active: activeTab === 'invoices' }"
-          @click="activeTab = 'invoices'"
+          @click="navigateTab('invoices')"
         >
           <span v-if="invDraftItems.length" class="cc-nav-dot">{{ invDraftItems.length }}</span>
           <span class="ico">📦</span>
@@ -1307,6 +1307,22 @@
           resolve: null,
         });
 
+        // ===== إدارة زر الرجوع في الهاتف (رجوع داخلي + منع الخروج من الرئيسية) =====
+        const navStack = [];
+
+        const pushHistoryGuard = (rearmed = false) => {
+          if (!member.value) return;
+          history.pushState(rearmed ? { ccApp: true, guard: true, rearmed: true } : { ccApp: true, guard: true }, "");
+        };
+
+        const ensureBackGuard = () => {
+          if (!member.value) return;
+          const st = history.state;
+          if (!st || !st.ccApp || st.sentinel || st.rearmed) {
+            history.pushState({ ccApp: true, guard: true }, "");
+          }
+        };
+
         const closeUiDialog = (confirmed) => {
           const done = uiDialog.resolve;
           uiDialog.open = false;
@@ -1323,7 +1339,20 @@
             uiDialog.confirmText = confirmText;
             uiDialog.confirmClass = confirmClass;
             uiDialog.resolve = resolve;
+            pushHistoryGuard();
           });
+
+        const closeTopModal = () => {
+          if (uiDialog.open) { closeUiDialog(false); return true; }
+          if (thankYouInfo.value) { thankYouInfo.value = null; return true; }
+          if (closeModalOpen.value) {
+            if (!busy.value) closeModalOpen.value = false;
+            return true;
+          }
+          if (dailyExpModal.open) { closeDailyExpenseModal(); return true; }
+          if (saleModal.product) { saleModal.product = null; return true; }
+          return false;
+        };
 
         const toast = reactive({ text: "", type: "ok" });
         let toastTimer = null;
@@ -1786,6 +1815,84 @@
           }
         };
 
+        // ===== التنقل وسجل الرجوع =====
+        const loadBalance = async () => {
+          if (!member.value) return;
+          balanceState.loading = true;
+          balanceState.error = "";
+          try {
+            const res = await callRpc("get_worker_balance", { p_worker_member_id: member.value.id });
+            balanceState.data = res || {};
+          } catch (e) {
+            balanceState.error = translateError(e);
+          } finally {
+            balanceState.loading = false;
+          }
+        };
+
+        const navigateTab = (tab, step = null) => {
+          const nextTab = (tab === "invoices" && !canUseWorkerInvoices.value) ? "daily" : tab;
+          const nextStep = nextTab === "invoices" ? (step ?? invStep.value) : 1;
+          const sameView = activeTab.value === nextTab && (nextTab !== "invoices" || invStep.value === nextStep);
+          if (sameView) return;
+
+          if (nextTab === "daily") {
+            navStack.length = 0;
+          } else {
+            const top = navStack[navStack.length - 1];
+            if (top && top.tab === nextTab && top.invStep === nextStep) {
+              navStack.pop();
+            } else {
+              navStack.push({ tab: activeTab.value, invStep: invStep.value });
+              if (navStack.length > 20) navStack.shift();
+            }
+          }
+
+          activeTab.value = nextTab;
+          if (nextTab === "invoices") invStep.value = nextStep;
+          if (nextTab === "account") loadBalance();
+          pushHistoryGuard();
+        };
+
+        const openAccountTab = () => {
+          navigateTab("account");
+        };
+
+        const onPopState = (e) => {
+          if (!member.value) return;
+          const st = e.state;
+          if (!st || !st.guard) {
+            pushHistoryGuard(true);
+          }
+
+          // 1. إغلاق أي نافذة مفتوحة أولاً
+          if (closeTopModal()) return;
+
+          // 2. في الشاشة الرئيسية (اليومية) لا يخرج ولا يفعل شيئاً
+          if (activeTab.value === "daily") {
+            navStack.length = 0;
+            return;
+          }
+
+          // 3. الرجوع للورقة السابقة داخل التطبيق
+          while (navStack.length) {
+            const prev = navStack.pop();
+            const targetTab = (prev.tab === "invoices" && !canUseWorkerInvoices.value) ? "daily" : prev.tab;
+            const targetStep = targetTab === "invoices"
+              ? (prev.invStep === 2 && invDraftItems.value.length ? 2 : 1)
+              : 1;
+            if (targetTab === activeTab.value && (targetTab !== "invoices" || targetStep === invStep.value)) {
+              continue;
+            }
+            activeTab.value = targetTab;
+            if (targetTab === "invoices") invStep.value = targetStep;
+            if (targetTab === "account") loadBalance();
+            return;
+          }
+
+          activeTab.value = "daily";
+        };
+
         // ===== الجلسة والدخول =====
         const clearAllState = () => {
           member.value = null;
@@ -1798,6 +1905,7 @@
           todayInvoiceItems.value = [];
           reopenShiftId.value = null;
           reopenWageMi.value = null;
+          navStack.length = 0;
           loginForm.pin = "";
         };
 
@@ -1845,25 +1953,6 @@
           } catch { /* ignore */ }
         };
 
-        const loadBalance = async () => {
-          if (!member.value) return;
-          balanceState.loading = true;
-          balanceState.error = "";
-          try {
-            const res = await callRpc("get_worker_balance", { p_worker_member_id: member.value.id });
-            balanceState.data = res || {};
-          } catch (e) {
-            balanceState.error = translateError(e);
-          } finally {
-            balanceState.loading = false;
-          }
-        };
-
-        const openAccountTab = () => {
-          activeTab.value = "account";
-          loadBalance();
-        };
-
         const refreshAll = async (showFeedback = false) => {
           if (!member.value || !cafe.value) return;
           const shouldNotify = showFeedback === true;
@@ -1900,6 +1989,7 @@
 
             if (activeTab.value === "invoices" && !canUseWorkerInvoices.value) {
               activeTab.value = "daily";
+              navStack.length = 0;
             }
 
             const cid = cafe.value.id;
@@ -1974,6 +2064,7 @@
 
             member.value = mRow;
             cafe.value = cRow;
+            pushHistoryGuard(true);
 
             const t = await getServerTime().catch(() => null);
             if (t?.today) {
@@ -2088,6 +2179,7 @@
         const openSaleModal = async (p) => {
           saleModal.product = p;
           saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
+          pushHistoryGuard();
           await nextTick();
           saleInputRef.value?.focus();
         };
@@ -2117,6 +2209,7 @@
           dailyExpModal.open = true;
           dailyExpModal.selectedTag = CONSUMABLE_QUICK_TAGS[0];
           dailyExpModal.amountText = "";
+          pushHistoryGuard();
         };
 
         const bumpDailyExpAmount = (deltaMi) => {
@@ -2224,6 +2317,7 @@
             }
 
             activeTab.value = "daily";
+            navStack.length = 0;
             notify("تم تحميل اليومية المُعاد فتحها للتعديل.");
           } catch (e) {
             notify(translateError(e), "err");
@@ -2253,6 +2347,7 @@
             return notify(translateError("EMPTY_SHIFT"), "err");
           }
           closeModalOpen.value = true;
+          pushHistoryGuard();
         };
 
         const executeSubmitShift = async () => {
@@ -2324,6 +2419,7 @@
             playTone(true);
             clearShiftDraft();
             thankYouInfo.value = { date: submittedDate, netMi: submittedNet };
+            pushHistoryGuard(true);
 
             sendOptionalNtfy(
               `☕ ${cafeDisplayTitle.value} — يومية ${formatNotifDatePlain(submittedDate)}`,
@@ -2416,7 +2512,7 @@
         const goToInvoiceStep2 = () => {
           pushInvoiceQtyIfTyped();
           if (!invDraftItems.value.length) return notify("أضف مادة واحدة على الأقل أولاً.", "err");
-          invStep.value = 2;
+          navigateTab("invoices", 2);
           saveDraftLocal();
         };
 
@@ -2515,6 +2611,9 @@
         };
 
         onMounted(() => {
+          history.replaceState({ ccApp: true, sentinel: true }, "");
+          window.addEventListener("popstate", onPopState);
+          document.addEventListener("click", ensureBackGuard, { passive: true });
           window.addEventListener("online", onOnline);
           window.addEventListener("offline", onOffline);
           document.addEventListener("visibilitychange", onVisChange);
@@ -2523,6 +2622,8 @@
         });
 
         onUnmounted(() => {
+          window.removeEventListener("popstate", onPopState);
+          document.removeEventListener("click", ensureBackGuard);
           window.removeEventListener("online", onOnline);
           window.removeEventListener("offline", onOffline);
           document.removeEventListener("visibilitychange", onVisChange);
@@ -2548,7 +2649,7 @@
           formatMi, inputToMi, formatSpacedIntInput,
           shiftTypeLabel, invoiceStatusLabel,
           productCategoryClass, productPriceMi, productStockFooter, draftItemByStockId,
-          loginWorker, completeSetup, logout, refreshAll, selectShiftType,
+          loginWorker, completeSetup, logout, refreshAll, selectShiftType, navigateTab,
           setSalesEntryMode, onHandoverInput, bumpHandoverVal, fillOpeningFromSystemStock, toggleOpeningLock,
           openSaleModal, bumpSaleQty, confirmSaleModal, clearProductSale,
           openDailyExpenseModal, selectDailyExpenseTag, bumpDailyExpAmount, addDailyTaggedExpense,
