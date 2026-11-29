@@ -1,5 +1,7 @@
 // =====================================================================
 // CassaCafe v1.3.2 — Owner Dashboard Application Module
+// 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
+//              Stock (Qty & Invoices) | Settings (CafeSetup/Workers/Cafe)
 // =====================================================================
 
 import {
@@ -27,12 +29,11 @@ import {
   WORK_PATTERNS,
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
-import { normalizeCafeWorkSettings } from "./finance.js?v=1.3.2";
 import { ShiftBoard } from "./shift-board.js?v=1.3.2";
-import { CoffeeSettingsCard } from "./coffee-settings.js?v=1.3.2";
+import { CafeSetup } from "./cafe-setup.js?v=1.3.2";
 
 createApp({
-  components: { ShiftBoard, CoffeeSettingsCard },
+  components: { ShiftBoard, CafeSetup },
   setup() {
     const ARABIC_DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
     const ARABIC_MONTHS = [
@@ -47,81 +48,6 @@ createApp({
     const QUICK_EXPENSE_LABELS = ["ثلج", "ماء", "حليب", "تنظيف", "غاز", "خبز", "نقل"];
     const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
     const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
-    const QUICK_PRICES_MI = [200, 300, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
-    const QUICK_UNITS = ["كأس", "قارورة", "رأس", "قطعة", "حصة", "وحدة"];
-
-    const PRODUCT_CATALOG = [
-      {
-        category: "قهوة ومشروبات ساخنة",
-        defaultUnit: "كأس",
-        items: [
-          { name: "قهوة" }, { name: "إكسبراس" }, { name: "كابوسان" }, { name: "ديريكت" },
-          { name: "قهوة حليب" }, { name: "قهوة عربي" }, { name: "قهوة تركي" },
-          { name: "نسكافي" }, { name: "قهوة بوفريوة" }, { name: "شاي أخضر" },
-          { name: "شاي أحمر" }, { name: "شاي بالنعناع" }, { name: "شاي باللوز" },
-          { name: "شاي بالبندق" }, { name: "تيزانة" }, { name: "شوكولا ساخنة" },
-          { name: "قوبلي (كأس ورقي)", unit: "كأس" },
-        ],
-      },
-      {
-        category: "ماء ومشروبات باردة",
-        defaultUnit: "قارورة",
-        items: [
-          { name: "ماء 0.5 لتر", unit: "قارورة" }, { name: "ماء 1 لتر", unit: "قارورة" },
-          { name: "ماء 1.5 لتر", unit: "قارورة" }, { name: "ماء غازي", unit: "قارورة" },
-          { name: "كوكا كولا", unit: "قارورة" }, { name: "بوقة", unit: "قارورة" },
-          { name: "فانتا", unit: "قارورة" }, { name: "سبرايت", unit: "قارورة" },
-          { name: "شويبس", unit: "قارورة" }, { name: "أورانجينا", unit: "قارورة" },
-          { name: "عصير معلب", unit: "علبة" }, { name: "عصير طازج", unit: "كأس" },
-          { name: "ليموناضة", unit: "كأس" }, { name: "مشروب طاقة", unit: "علبة" },
-          { name: "قهوة باردة", unit: "كأس" },
-        ],
-      },
-      {
-        category: "شيشة",
-        defaultUnit: "رأس",
-        items: [
-          { name: "شيشة تفاح" }, { name: "شيشة نعناع" }, { name: "شيشة لوف" },
-          { name: "شيشة عنب" }, { name: "شيشة علكة" }, { name: "شيشة فواكه" },
-          { name: "تغيير رأس" },
-        ],
-      },
-      {
-        category: "حلويات ومأكولات",
-        defaultUnit: "قطعة",
-        items: [
-          { name: "كرواسون" }, { name: "بان أو شوكولا" }, { name: "كعك" },
-          { name: "مادلان" }, { name: "كريب" }, { name: "وافل" },
-          { name: "توست" }, { name: "فطور صباح", unit: "وحدة" }, { name: "فاكهة جافة", unit: "طبق" },
-        ],
-      },
-      {
-        category: "ألعاب وخدمات",
-        defaultUnit: "حصة",
-        items: [
-          { name: "بلياردو" }, { name: "بلايستيشن" }, { name: "بيبي فوت" }, { name: "كارطة / رامي" },
-        ],
-      },
-    ];
-
-    const STOCK_CATALOG = [
-      { name: "بن قهوة", unit: "قهوة", pack_label: "كغ", pack_size: 80, low_threshold: 80 },
-      { name: "قوبلي (كأس ورقي)", unit: "كأس", pack_label: "رولو", pack_size: 50, low_threshold: 50 },
-      { name: "ماء 0.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "ماء 1 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "ماء 1.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "ماء غازي", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "حليب", unit: "لتر", pack_label: "صندوق", pack_size: 6, low_threshold: 6 },
-      { name: "كوكا كولا", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "بوقة", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "فانتا / غازوز", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "عصير معلب", unit: "علبة", pack_label: "صندوق", pack_size: 12, low_threshold: 6 },
-      { name: "مشروب طاقة", unit: "علبة", pack_label: "صندوق", pack_size: 24, low_threshold: 6 },
-      { name: "سكر", unit: "كغ", pack_label: "كيس", pack_size: 5, low_threshold: 5 },
-      { name: "شاي", unit: "كغ", pack_label: "كيس", pack_size: 1, low_threshold: 1 },
-      { name: "معسل شيشة", unit: "علبة", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-      { name: "فحم شيشة", unit: "كغ", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-    ];
 
     const booting = ref(true);
     const busy = ref(false);
@@ -136,13 +62,17 @@ createApp({
     const serverEpochMs = ref(Date.now());
     const currentServerMonth = ref(new Date().toISOString().slice(0, 7));
 
-    const tab = ref("home");
-    const stockSubTab = ref("items");
+    // التبويبات الرئيسية والفرعية
+    const tab = ref("home"); // 'home' | 'cassa' | 'accounting' | 'shift_detail' | 'stock' | 'settings'
+    const accountingSubTab = ref("shifts"); // 'shifts' | 'fixed' | 'settlements' | 'archive'
+    const stockSubTab = ref("items"); // 'items' | 'invoices'
+    const settingsSubTab = ref("catalog"); // 'catalog' | 'workers' | 'cafe'
+
     const stockFilter = ref("all");
-    const menuSearch = ref("");
     const feedbackNote = ref("");
     const shareCard = ref(null);
     const ownerCassaRef = ref(null);
+    const cafeSetupRef = ref(null);
 
     const members = ref([]);
     const products = ref([]);
@@ -306,6 +236,7 @@ createApp({
       ["owner_only", "owner_with_worker", "worker_owner"].includes(cafe.value?.work_pattern)
     );
 
+    // ===== معاينة مسوّدة كاسة المالك =====
     const cassaDraft = reactive({ hasData: false, itemsCount: 0, salesMi: 0 });
     const onCassaDraftChange = (info) => {
       cassaDraft.hasData = Boolean(info?.hasData);
@@ -375,19 +306,11 @@ createApp({
       return stockItems.value;
     });
 
-    const filteredProducts = computed(() => {
-      const q = menuSearch.value.toLowerCase();
-      if (!q) return products.value;
-      return products.value.filter((p) =>
-        [p.name, p.category].some((v) => String(v || "").toLowerCase().includes(q))
-      );
-    });
-
     const activeBottomNav = computed(() => {
       if (tab.value === "home" || (tab.value === "cassa" && ownerWorksInShift.value)) return "home";
-      if (tab.value === "shifts" || tab.value === "workers" || tab.value === "shift_detail") return "shifts";
+      if (tab.value === "accounting" || tab.value === "shift_detail") return "accounting";
       if (tab.value === "stock") return "stock";
-      return "cafe";
+      return "settings";
     });
 
     const detailShift = reactive({
@@ -400,35 +323,44 @@ createApp({
 
     const headerInfo = computed(() => {
       const ds = detailShift.shift;
-      const map = {
-        home: {
+      if (tab.value === "home") {
+        return {
           title: cafeDisplayTitle.value,
           sub: `${serverToday.value || "توقيت تونس"}${isSuperAdmin.value ? " • وضع المشرف" : ""}`,
-        },
-        cassa: {
+        };
+      }
+      if (tab.value === "cassa") {
+        return {
           title: ownerWorksInShift.value ? "الكاسة" : "كاسة الطوارئ",
           sub: `${cafeDisplayTitle.value} • ${ownerWorksInShift.value ? "وردية المالك" : "تغطية غياب عامل"}`,
-        },
-        shifts: {
-          title: "اليوميات",
-          sub: isOwnerOnly.value ? `سجل المبيعات والمصاريف — ${currentMonthLabel.value}` : `اضغط على أي يومية للتفاصيل — ${currentMonthLabel.value}`,
-        },
-        shift_detail: {
+        };
+      }
+      if (tab.value === "shift_detail") {
+        return {
           title: "تفاصيل اليومية",
           sub: ds ? `${ds.work_date}${!isOwnerOnly.value ? ` • ${ds.worker_name_snapshot}` : ""}` : cafeDisplayTitle.value,
-        },
-        workers: { title: "العمال والتسوية", sub: "أرصدة وتسويات العمال" },
-        stock: {
-          title: stockSubTab.value === "items" ? "المخزن" : "فواتير الشراء",
-          sub: stockSubTab.value === "items" ? "اضغط على أي بضاعة لمفصل تحركاتها" : `مشتريات شهر ${currentMonthLabel.value}`,
-        },
-        cafe: { title: "أقسام المقهى", sub: cafeDisplayTitle.value },
-        archive: { title: "الأرشيف والرسم البياني", sub: `متابعة الأشهر والسنوات — ${cafeDisplayTitle.value}` },
-        menu: { title: "السلع والأسعار", sub: `${products.value.length} سلعة` },
-        finance: { title: "المصاريف وتفصيل الشهر", sub: currentMonthLabel.value },
-        settings: { title: "الإعدادات ومعلومات المقهى", sub: cafeDisplayTitle.value },
+        };
+      }
+      if (tab.value === "accounting") {
+        const subMap = {
+          shifts: { title: "المحاسبة — اليوميات", sub: `يوميات شهر ${currentMonthLabel.value}` },
+          fixed: { title: "المحاسبة — المصاريف القارّة", sub: `تفصيل ومصاريف ${currentMonthLabel.value}` },
+          settlements: { title: "المحاسبة — التسويات", sub: "ذمّة وتسوية حسابات العمال" },
+          archive: { title: "المحاسبة — الأرشيف", sub: "الرسوم البيانية والأشهر المنقضية" },
+        };
+        return subMap[accountingSubTab.value] || subMap.shifts;
+      }
+      if (tab.value === "stock") {
+        return stockSubTab.value === "items"
+          ? { title: "المخزن — الكميات والجرد", sub: "اضغط على أي مادة للجرد والتالف" }
+          : { title: "المخزن — فواتير الشراء", sub: `مشتريات شهر ${currentMonthLabel.value}` };
+      }
+      const setMap = {
+        catalog: { title: "الإعدادات — القهوة والسلع", sub: "ضبط الدوزة والأسعار ومواد المخزن" },
+        workers: { title: "الإعدادات — العمال", sub: "الأسماء، الأجور، PIN، وتصفير المقعد" },
+        cafe: { title: "الإعدادات — المقهى", sub: cafeDisplayTitle.value },
       };
-      return map[tab.value] || map.home;
+      return setMap[settingsSubTab.value] || setMap.catalog;
     });
 
     const shiftNetMi = (s) =>
@@ -525,7 +457,6 @@ createApp({
     };
 
     const stockItemById = (id) => stockItems.value.find((s) => s.id === id) || null;
-    const stockItemNameById = (id) => stockItemById(id)?.name || "—";
     const memberNameById = (id) => members.value.find((m) => m.id === id)?.display_name || "عامل";
     const actorNameByUserId = (uid) => {
       if (!uid) return "";
@@ -619,8 +550,146 @@ createApp({
       };
     };
 
-    // ==================== الأرشيف والرسم البياني ====================
+    // ==================== الأرشيف: يومي (الشهر الحالي) + سنوي (الأشهر المنقضية) ====================
+    const archiveView = ref("daily"); // 'daily' | 'yearly'
+    const dailyChartMetric = ref("net"); // 'net' | 'sales' | 'expenses'
+    const dailySelectedDate = ref("");
+
+    const dailyMonthDays = computed(() => {
+      const [y, m] = String(currentServerMonth.value || "").split("-").map(Number);
+      const daysInMonth = (y && m) ? new Date(Date.UTC(y, m, 0)).getUTCDate() : 30;
+      const byDate = new Map();
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${y || 2026}-${String(m || 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        byDate.set(iso, {
+          dayNum: d,
+          work_date: iso,
+          salesMi: 0,
+          expensesMi: 0,
+          wagesMi: 0,
+          netMi: 0,
+          shifts: [],
+          hasData: false,
+        });
+      }
+
+      for (const s of monthShifts.value) {
+        const bucket = byDate.get(s.work_date);
+        if (!bucket) continue;
+        bucket.shifts.push(s);
+        if (s.status === "approved") {
+          bucket.salesMi += Number(s.sales_total_mi || 0);
+          bucket.expensesMi += Number(s.expenses_total_mi || 0);
+          bucket.wagesMi += Number(s.wage_mi || 0);
+          bucket.netMi += shiftNetMi(s);
+          bucket.hasData = true;
+        }
+      }
+
+      const list = Array.from(byDate.values());
+      for (const b of list) {
+        b.shifts.sort((a, bShift) => (SHIFT_ORDER[a.shift_type] || 9) - (SHIFT_ORDER[bShift.shift_type] || 9));
+      }
+      return list;
+    });
+
+    const syncDefaultDailySelection = () => {
+      const days = dailyMonthDays.value;
+      if (!days.length) {
+        dailySelectedDate.value = "";
+        return;
+      }
+      if (days.some((d) => d.work_date === dailySelectedDate.value)) return;
+      const active = days.filter((d) => d.hasData || d.shifts.length > 0);
+      if (active.length) {
+        dailySelectedDate.value = active[active.length - 1].work_date;
+      } else if (days.some((d) => d.work_date === serverDateStr.value)) {
+        dailySelectedDate.value = serverDateStr.value;
+      } else {
+        dailySelectedDate.value = days[0].work_date;
+      }
+    };
+
+    const dailyFocusDay = computed(() =>
+      dailyMonthDays.value.find((d) => d.work_date === dailySelectedDate.value) || dailyMonthDays.value[0] || null
+    );
+
+    const dailyChart = computed(() => {
+      const days = dailyMonthDays.value;
+      const count = Math.max(1, days.length);
+      const topPad = 12;
+      const chartH = 122;
+      const slotW = 348 / count;
+      const barW = Math.max(5, Math.min(12, Math.floor(slotW - 3.2)));
+
+      const vals = days.map((d) =>
+        dailyChartMetric.value === "sales" ? d.salesMi
+          : dailyChartMetric.value === "expenses" ? (d.expensesMi + d.wagesMi)
+          : d.netMi
+      );
+
+      const maxPos = Math.max(0, ...vals);
+      const minNeg = Math.min(0, ...vals);
+      const allZero = maxPos === 0 && minNeg === 0;
+      const span = allZero ? 1 : (maxPos - minNeg);
+      const zeroY = allZero ? (topPad + chartH) : (topPad + (maxPos / span) * chartH);
+
+      let activeDaysCount = 0;
+      const bars = days.map((d, i) => {
+        if (d.hasData) activeDaysCount += 1;
+        const val = vals[i] || 0;
+        const slotX = 6 + i * slotW;
+        const cx = slotX + slotW / 2;
+        const x = cx - barW / 2;
+        let h = 0;
+        let y = zeroY;
+        if (val > 0) {
+          h = Math.max(4, (val / span) * chartH);
+          y = zeroY - h;
+        } else if (val < 0) {
+          h = Math.max(4, (Math.abs(val) / span) * chartH);
+          y = zeroY;
+        } else {
+          h = 2;
+          y = zeroY - 2;
+        }
+
+        let color = "#0f766e";
+        if (dailyChartMetric.value === "expenses") color = "#d97706";
+        else if (dailyChartMetric.value === "net" && val < 0) color = "#dc2626";
+        else if (!d.hasData) color = "#cbd5e1";
+
+        const showLabel =
+          d.dayNum === 1 ||
+          d.dayNum === 5 ||
+          d.dayNum === 10 ||
+          d.dayNum === 15 ||
+          d.dayNum === 20 ||
+          d.dayNum === 25 ||
+          d.dayNum === count;
+
+        return {
+          work_date: d.work_date,
+          dayNum: d.dayNum,
+          hasData: d.hasData,
+          showLabel,
+          slotX,
+          slotW,
+          cx,
+          x,
+          y,
+          w: barW,
+          h,
+          color,
+        };
+      });
+
+      return { zeroY, bars, activeDaysCount };
+    });
+
     const archiveYear = ref(new Date().getFullYear());
+    const archiveLoadedYear = ref(null);
     const archiveLoading = ref(false);
     const archiveMetric = ref("net");
     const archiveMonths = ref([]);
@@ -713,6 +782,7 @@ createApp({
         }
 
         archiveMonths.value = buckets;
+        archiveLoadedYear.value = year;
 
         const active = buckets.filter((b) => b.hasData);
         if (active.length) {
@@ -727,39 +797,15 @@ createApp({
       }
     };
 
-    const navigateTab = (nextTab, nextSub = null) => {
-      let targetTab = nextTab || "home";
-      if (targetTab === "stock" && !hasFeature("stock")) targetTab = "home";
-      if (targetTab === "workers" && isOwnerOnly.value) targetTab = "shifts";
-      const targetSub = targetTab === "stock" ? (nextSub || stockSubTab.value) : stockSubTab.value;
-
-      const sameView =
-        tab.value === targetTab &&
-        (targetTab !== "stock" || stockSubTab.value === targetSub);
-      if (sameView) return;
-
-      if (targetTab === "home") {
-        navStack.length = 0;
-      } else {
-        const top = navStack[navStack.length - 1];
-        if (top && top.tab === targetTab && (targetTab !== "stock" || top.stockSubTab === targetSub)) {
-          navStack.pop();
-        } else {
-          navStack.push({ tab: tab.value, stockSubTab: stockSubTab.value });
-          if (navStack.length > 30) navStack.shift();
-        }
+    const openYearlyArchiveView = async () => {
+      archiveView.value = "yearly";
+      const curY = Number(currentServerMonth.value.slice(0, 4)) || new Date().getFullYear();
+      if (!archiveLoadedYear.value) {
+        archiveYear.value = curY;
       }
-
-      tab.value = targetTab;
-      if (targetTab === "stock") stockSubTab.value = targetSub;
-      pushHistoryGuard();
-    };
-
-    const openArchive = async () => {
-      navigateTab("archive");
-      const y = Number(currentServerMonth.value.slice(0, 4)) || new Date().getFullYear();
-      archiveYear.value = y;
-      await loadArchiveYear(y);
+      if (archiveLoadedYear.value !== archiveYear.value || !archiveMonths.value.length) {
+        await loadArchiveYear(archiveYear.value);
+      }
     };
 
     const changeArchiveYear = async (delta) => {
@@ -879,6 +925,63 @@ createApp({
       } finally {
         archiveDetail.loading = false;
       }
+    };
+
+    // ==================== التنقل بين الأبواب الأربعة ====================
+    const currentSubForTab = (t) => {
+      if (t === "accounting") return accountingSubTab.value;
+      if (t === "stock") return stockSubTab.value;
+      if (t === "settings") return settingsSubTab.value;
+      return "";
+    };
+
+    const navigateTab = (nextTab, nextSub = null) => {
+      let targetTab = nextTab || "home";
+      if (targetTab === "stock" && !hasFeature("stock")) targetTab = "home";
+
+      let targetSub = nextSub || currentSubForTab(targetTab);
+      if (targetTab === "accounting") {
+        if (!["shifts", "fixed", "settlements", "archive"].includes(targetSub)) targetSub = "shifts";
+        if (targetSub === "settlements" && isOwnerOnly.value) targetSub = "shifts";
+      } else if (targetTab === "stock") {
+        if (!["items", "invoices"].includes(targetSub)) targetSub = "items";
+      } else if (targetTab === "settings") {
+        if (!["catalog", "workers", "cafe"].includes(targetSub)) targetSub = "catalog";
+        if (targetSub === "workers" && isOwnerOnly.value) targetSub = "catalog";
+      } else {
+        targetSub = "";
+      }
+
+      const sameView = tab.value === targetTab && currentSubForTab(targetTab) === targetSub;
+      if (sameView) return;
+
+      if (targetTab === "home") {
+        navStack.length = 0;
+      } else {
+        const top = navStack[navStack.length - 1];
+        if (top && top.tab === targetTab && top.sub === targetSub) {
+          navStack.pop();
+        } else {
+          navStack.push({ tab: tab.value, sub: currentSubForTab(tab.value) });
+          if (navStack.length > 30) navStack.shift();
+        }
+      }
+
+      tab.value = targetTab;
+      if (targetTab === "accounting") {
+        accountingSubTab.value = targetSub;
+        if (targetSub === "archive") {
+          syncDefaultDailySelection();
+          if (archiveView.value === "yearly" && !archiveMonths.value.length) {
+            openYearlyArchiveView();
+          }
+        }
+      } else if (targetTab === "stock") {
+        stockSubTab.value = targetSub;
+      } else if (targetTab === "settings") {
+        settingsSubTab.value = targetSub;
+      }
+      pushHistoryGuard();
     };
 
     // --- مشاركة واتساب ---
@@ -1027,7 +1130,10 @@ createApp({
         if (error || !fresh) {
           detailShift.shift = null;
           detailShift.dayShifts = [];
-          if (tab.value === "shift_detail") tab.value = "shifts";
+          if (tab.value === "shift_detail") {
+            tab.value = "accounting";
+            accountingSubTab.value = "shifts";
+          }
           return;
         }
 
@@ -1064,6 +1170,8 @@ createApp({
       stockDetail.item = null;
       stockDetail.moves = [];
       archiveDetail.month = null;
+      archiveMonths.value = [];
+      archiveLoadedYear.value = null;
       shareCard.value = null;
       navStack.length = 0;
       loginForm.password = "";
@@ -1102,6 +1210,7 @@ createApp({
           serverDateStr.value = t.today;
           serverToday.value = `${t.today} • ${t.time_hhmm}`;
           currentServerMonth.value = t.today.slice(0, 7);
+          archiveYear.value = Number(t.today.slice(0, 4)) || new Date().getFullYear();
           if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
         }
 
@@ -1144,6 +1253,13 @@ createApp({
       if (!target) return;
       cafe.value = target;
       tab.value = "home";
+      accountingSubTab.value = "shifts";
+      stockSubTab.value = "items";
+      settingsSubTab.value = "catalog";
+      archiveView.value = "daily";
+      archiveMonths.value = [];
+      archiveLoadedYear.value = null;
+      dailySelectedDate.value = "";
       navStack.length = 0;
       pushHistoryGuard(true);
       await refreshAll(false);
@@ -1194,7 +1310,7 @@ createApp({
 
         await refreshMonthData(false);
         await refreshDetailShiftIfOpen();
-        if (tab.value === "archive") {
+        if (tab.value === "accounting" && accountingSubTab.value === "archive" && archiveView.value === "yearly") {
           await loadArchiveYear(archiveYear.value);
         }
         if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
@@ -1224,6 +1340,7 @@ createApp({
         monthShifts.value = msRes.data || [];
         monthInvoices.value = miRes.error ? [] : (miRes.data || []);
         fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
+        syncDefaultDailySelection();
       } catch (e) {
         notify(translateError(e), "err");
       } finally {
@@ -1494,7 +1611,7 @@ createApp({
       }
     };
 
-    // ==================== 2. منطق العمال والتسوية ====================
+    // ==================== 2. التسويات وإدارة العمال ====================
     const settleModal = reactive({
       worker: null,
       client_tx_id: "",
@@ -1709,322 +1826,7 @@ createApp({
       }
     };
 
-    // ==================== 3. منطق السلع والأسعار ====================
-    const productModal = reactive({
-      open: false,
-      id: null,
-      name: "",
-      category: "",
-      price_mi_text: "",
-      sale_unit: "كأس",
-      stock_item_id: "",
-      stock_deduct_qty: 1,
-      customCategoryMode: false,
-      customNameMode: false,
-    });
-
-    const allProductCategories = computed(() => {
-      const base = PRODUCT_CATALOG.map((c) => c.category);
-      const custom = [];
-      for (const p of products.value) {
-        const c = String(p.category || "").trim();
-        if (c && c !== "عام" && !base.includes(c) && !custom.includes(c)) {
-          custom.push(c);
-        }
-      }
-      return [...base, ...custom];
-    });
-
-    const currentCategoryPresets = computed(() => {
-      const found = PRODUCT_CATALOG.find((c) => c.category === productModal.category);
-      return found ? found.items : [];
-    });
-
-    const existingProductNames = computed(() =>
-      new Set(products.value.map((p) => String(p.name || "").trim().toLowerCase()))
-    );
-
-    const selectProductCategory = (cat) => {
-      productModal.category = cat;
-      productModal.customCategoryMode = false;
-      const found = PRODUCT_CATALOG.find((c) => c.category === cat);
-      if (!productModal.id) {
-        if (found) {
-          productModal.sale_unit = found.defaultUnit;
-          productModal.customNameMode = false;
-          productModal.name = "";
-        } else {
-          productModal.customNameMode = true;
-        }
-      }
-    };
-
-    const enableCustomCategory = () => {
-      productModal.customCategoryMode = true;
-      productModal.category = "";
-      if (!productModal.id) productModal.customNameMode = true;
-    };
-
-    const selectProductPreset = (preset) => {
-      productModal.name = preset.name;
-      productModal.customNameMode = false;
-      const found = PRODUCT_CATALOG.find((c) => c.category === productModal.category);
-      productModal.sale_unit = preset.unit || found?.defaultUnit || "كأس";
-    };
-
-    const enableCustomProductName = () => {
-      productModal.customNameMode = true;
-      productModal.name = "";
-    };
-
-    const setQuickPrice = (priceMi) => {
-      productModal.price_mi_text = formatMi(priceMi);
-    };
-
-    const bumpProductPrice = (deltaMi) => {
-      const next = Math.max(0, inputToMi(productModal.price_mi_text) + deltaMi);
-      productModal.price_mi_text = next > 0 ? formatMi(next) : "";
-    };
-
-    const openProductModal = (p) => {
-      productModal.open = true;
-      productModal.id = p?.id || null;
-      if (p) {
-        productModal.name = p.name || "";
-        productModal.category = p.category || PRODUCT_CATALOG[0].category;
-        productModal.price_mi_text = formatMi(p.price_mi);
-        productModal.sale_unit = p.sale_unit || "كأس";
-        productModal.stock_item_id = p.stock_item_id || "";
-        productModal.stock_deduct_qty = Number(p.stock_deduct_qty || 1);
-        productModal.customCategoryMode = !allProductCategories.value.includes(productModal.category);
-        productModal.customNameMode = true;
-      } else {
-        productModal.name = "";
-        productModal.category = PRODUCT_CATALOG[0].category;
-        productModal.price_mi_text = "";
-        productModal.sale_unit = PRODUCT_CATALOG[0].defaultUnit;
-        productModal.stock_item_id = "";
-        productModal.stock_deduct_qty = 1;
-        productModal.customCategoryMode = false;
-        productModal.customNameMode = false;
-      }
-      pushHistoryGuard();
-    };
-
-    const saveProduct = async (keepOpen = false) => {
-      if (!productModal.name.trim()) return notify("اختر سلعة أو اكتب اسمها.", "err");
-      const priceMi = inputToMi(productModal.price_mi_text);
-      if (priceMi <= 0) return notify("أدخل سعراً أكبر من صفر.", "err");
-      const linkedStock = hasFeature("stock") && productModal.stock_item_id ? productModal.stock_item_id : null;
-      const catName = productModal.category.trim() || "عام";
-      const payload = {
-        name: productModal.name.trim(),
-        category: catName,
-        price_mi: priceMi,
-        sale_unit: productModal.sale_unit.trim() || "وحدة",
-        stock_item_id: linkedStock,
-        stock_deduct_qty: linkedStock ? Math.max(1, Math.round(Number(productModal.stock_deduct_qty || 1))) : 0,
-        updated_at: new Date().toISOString(),
-      };
-      busy.value = true;
-      try {
-        const { error } = productModal.id
-          ? await supabase.from("products").update(payload).eq("id", productModal.id).eq("cafe_id", cafe.value.id)
-          : await supabase.from("products").insert({ ...payload, cafe_id: cafe.value.id, active: true });
-        if (error) throw error;
-
-        await refreshAll(false);
-
-        if (keepOpen === true && !productModal.id) {
-          notify(`تمت إضافة «${payload.name}» — اختر السلعة التالية.`);
-          productModal.name = "";
-          productModal.price_mi_text = "";
-          productModal.stock_item_id = "";
-          productModal.stock_deduct_qty = 1;
-          productModal.customCategoryMode = false;
-          productModal.category = catName;
-          productModal.customNameMode = !PRODUCT_CATALOG.some((c) => c.category === catName);
-        } else {
-          productModal.open = false;
-          notify("تم حفظ السلعة.");
-        }
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const toggleProductActive = async (p) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("products")
-          .update({ active: !p.active, updated_at: new Date().toISOString() })
-          .eq("id", p.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        p.active = !p.active;
-        notify(p.active ? "تم تفعيل السلعة." : "تم إيقاف السلعة.");
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // ==================== 4. منطق المخزن والاختيار المتعدد والفواتير ====================
-    const existingStockNames = computed(() =>
-      new Set(stockItems.value.map((s) => String(s.name || "").trim().toLowerCase()))
-    );
-
-    const availableStockCatalogPresets = computed(() =>
-      STOCK_CATALOG.filter((p) => !existingStockNames.value.has(p.name.trim().toLowerCase()))
-    );
-
-    const stockItemModal = reactive({
-      open: false,
-      id: null,
-      mode: "multi",
-      selectedPresets: [],
-      coffee_yield: 80,
-      name: "",
-      unit: "قارورة",
-      pack_label: "ستيكة",
-      pack_size: 12,
-      unit_cost_mi_text: "0",
-      low_threshold: 5,
-      current_qty: 0,
-    });
-
-    const toggleStockPreset = (presetName) => {
-      if (existingStockNames.value.has(presetName.trim().toLowerCase())) return;
-      const idx = stockItemModal.selectedPresets.indexOf(presetName);
-      if (idx === -1) stockItemModal.selectedPresets.push(presetName);
-      else stockItemModal.selectedPresets.splice(idx, 1);
-    };
-
-    const selectAllAvailablePresets = () => {
-      stockItemModal.selectedPresets = availableStockCatalogPresets.value.map((p) => p.name);
-    };
-
-    const clearSelectedPresets = () => {
-      stockItemModal.selectedPresets = [];
-    };
-
-    const openStockItemModal = (st) => {
-      stockItemModal.open = true;
-      stockItemModal.id = st?.id || null;
-      stockItemModal.selectedPresets = [];
-      stockItemModal.coffee_yield = normalizeCafeWorkSettings(cafe.value).coffeeYieldPerKg || 80;
-      stockItemModal.mode = st ? "single" : (availableStockCatalogPresets.value.length ? "multi" : "single");
-      stockItemModal.name = st?.name || "";
-      stockItemModal.unit = st?.unit || "قارورة";
-      stockItemModal.pack_label = st?.pack_label || "ستيكة";
-      stockItemModal.pack_size = Number(st?.pack_size || 12);
-      stockItemModal.unit_cost_mi_text = st ? formatMi(st.unit_cost_mi) : "";
-      stockItemModal.low_threshold = Number(st?.low_threshold || 5);
-      stockItemModal.current_qty = Number(st?.current_qty || 0);
-      pushHistoryGuard();
-    };
-
-    const saveSelectedStockPresets = async () => {
-      if (!stockItemModal.selectedPresets.length) return;
-      const nowIso = new Date().toISOString();
-      const coffeeYield = Math.max(20, Math.min(500, Math.round(Number(stockItemModal.coffee_yield || 80))));
-      const rows = STOCK_CATALOG
-        .filter(
-          (p) =>
-            stockItemModal.selectedPresets.includes(p.name) &&
-            !existingStockNames.value.has(p.name.trim().toLowerCase())
-        )
-        .map((p) => {
-          const isCoffee = p.name === "بن قهوة";
-          const packSize = isCoffee ? coffeeYield : Math.max(1, Math.round(Number(p.pack_size || 1)));
-          const lowThreshold = isCoffee ? coffeeYield : Math.max(0, Math.round(Number(p.low_threshold || 0)));
-          return {
-            cafe_id: cafe.value.id,
-            name: p.name,
-            unit: p.unit,
-            pack_label: p.pack_label,
-            pack_size: packSize,
-            unit_cost_mi: 0,
-            low_threshold: lowThreshold,
-            current_qty: 0,
-            active: true,
-            updated_at: nowIso,
-          };
-        });
-
-      if (!rows.length) {
-        stockItemModal.open = false;
-        return;
-      }
-
-      busy.value = true;
-      try {
-        const { error } = await supabase.from("stock_items").insert(rows);
-        if (error) throw error;
-        stockItemModal.open = false;
-        stockItemModal.selectedPresets = [];
-        notify(`تمت إضافة ${rows.length} بضائع للمخزن بنجاح.`);
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const saveStockItem = async () => {
-      const payload = {
-        name: stockItemModal.name,
-        unit: stockItemModal.unit || "وحدة",
-        pack_label: stockItemModal.pack_label || stockItemModal.unit,
-        pack_size: Math.max(1, Math.round(Number(stockItemModal.pack_size || 1))),
-        unit_cost_mi: inputToMi(stockItemModal.unit_cost_mi_text),
-        low_threshold: Math.max(0, Math.round(Number(stockItemModal.low_threshold || 0))),
-        updated_at: new Date().toISOString(),
-      };
-      busy.value = true;
-      try {
-        const { error } = stockItemModal.id
-          ? await supabase.from("stock_items").update(payload).eq("id", stockItemModal.id).eq("cafe_id", cafe.value.id)
-          : await supabase.from("stock_items").insert({
-              ...payload,
-              cafe_id: cafe.value.id,
-              current_qty: Math.max(0, Math.round(Number(stockItemModal.current_qty || 0))),
-              active: true,
-            });
-        if (error) throw error;
-        stockItemModal.open = false;
-        notify("تم حفظ البضاعة في المخزن.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const toggleStockItemActive = async (st) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("stock_items")
-          .update({ active: !st.active, updated_at: new Date().toISOString() })
-          .eq("id", st.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        st.active = !st.active;
-        notify(st.active ? "تم تفعيل المادة." : "تم إيقاف المادة.");
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
+    // ==================== 3. منطق الجرد وفواتير الشراء ====================
     const adjustModal = reactive({ item: null, move_type: "inventory_count", qty_delta: 0, note: "" });
     const openAdjustStockModal = (st, moveType = "inventory_count", defaultDelta = 0) => {
       adjustModal.item = st;
@@ -2057,7 +1859,6 @@ createApp({
       }
     };
 
-    // --- الفاتورة ---
     const invoiceModal = reactive({
       open: false,
       client_tx_id: "",
@@ -2068,15 +1869,6 @@ createApp({
       note: "",
       auto_approve: true,
       items: [],
-    });
-
-    const invoiceQuickAdd = reactive({
-      open: false,
-      manual: false,
-      name: "",
-      unit: "قارورة",
-      pack_label: "ستيكة",
-      pack_size: 6,
     });
 
     const recentSuppliers = computed(() => {
@@ -2124,66 +1916,6 @@ createApp({
       resetInvoiceTxId();
     };
 
-    const createStockItemAndPick = async (spec) => {
-      const cleanName = String(spec.name || "").trim();
-      if (!cleanName) return;
-
-      const found = stockItems.value.find((s) => String(s.name || "").trim().toLowerCase() === cleanName.toLowerCase());
-      if (found) {
-        if (!found.active) {
-          await supabase.from("stock_items").update({ active: true, updated_at: new Date().toISOString() }).eq("id", found.id).eq("cafe_id", cafe.value.id);
-          found.active = true;
-        }
-        quickPickInvoiceItem(found);
-        return;
-      }
-
-      busy.value = true;
-      try {
-        const { data, error } = await supabase
-          .from("stock_items")
-          .insert({
-            cafe_id: cafe.value.id,
-            name: cleanName,
-            unit: String(spec.unit || "وحدة").trim() || "وحدة",
-            pack_label: String(spec.pack_label || spec.unit || "عبوة").trim() || "عبوة",
-            pack_size: Math.max(1, Math.round(Number(spec.pack_size || 1))),
-            unit_cost_mi: 0,
-            low_threshold: Math.max(0, Math.round(Number(spec.low_threshold ?? 5))),
-            current_qty: 0,
-            active: true,
-            updated_at: new Date().toISOString(),
-          })
-          .select()
-          .single();
-        if (error) throw error;
-        stockItems.value.push(data);
-        quickPickInvoiceItem(data);
-        notify(`تمت إضافة «${data.name}» للمخزن وللفاتورة.`);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const quickCreateStockAndPick = async (preset) => {
-      await createStockItemAndPick(preset);
-    };
-
-    const submitManualStockAndPick = async () => {
-      if (!invoiceQuickAdd.name.trim()) return;
-      await createStockItemAndPick({
-        name: invoiceQuickAdd.name,
-        unit: invoiceQuickAdd.unit,
-        pack_label: invoiceQuickAdd.pack_label,
-        pack_size: invoiceQuickAdd.pack_size,
-        low_threshold: 5,
-      });
-      invoiceQuickAdd.name = "";
-      invoiceQuickAdd.manual = false;
-    };
-
     const openInvoiceModal = () => {
       invoiceModal.open = true;
       invoiceModal.client_tx_id = generateTxId("inv");
@@ -2194,12 +1926,6 @@ createApp({
       invoiceModal.note = "";
       invoiceModal.auto_approve = true;
       invoiceModal.items = [];
-      invoiceQuickAdd.open = activeStockItems.value.length === 0;
-      invoiceQuickAdd.manual = false;
-      invoiceQuickAdd.name = "";
-      invoiceQuickAdd.unit = "قارورة";
-      invoiceQuickAdd.pack_label = "ستيكة";
-      invoiceQuickAdd.pack_size = 6;
       pushHistoryGuard();
     };
 
@@ -2324,7 +2050,7 @@ createApp({
       }
     };
 
-    // ==================== 5. المصاريف الثابتة والملاحظات ====================
+    // ==================== 4. المصاريف القارّة والملاحظات ====================
     const fixedModal = reactive({
       open: false,
       title: "",
@@ -2359,7 +2085,7 @@ createApp({
         });
         if (error) throw error;
         fixedModal.open = false;
-        notify("تم حفظ المصروف الثابت.");
+        notify("تم حفظ المصروف القارّ.");
         await refreshMonthData();
       } catch (e) {
         notify(translateError(e), "err");
@@ -2451,18 +2177,17 @@ createApp({
       if (uiDialog.open) { closeUiDialog(false); return true; }
       if (shareCard.value) { shareCard.value = null; return true; }
       if (tab.value === "cassa" && ownerCassaRef.value?.closeTopModal?.()) return true;
+      if (tab.value === "settings" && settingsSubTab.value === "catalog" && cafeSetupRef.value?.closeTopModal?.()) return true;
       if (adjustModal.item) { adjustModal.item = null; return true; }
       if (detailInvoice.inv) { detailInvoice.inv = null; return true; }
       if (approveShiftModal.shift) { approveShiftModal.shift = null; return true; }
       if (workerEditModal.worker) { workerEditModal.worker = null; return true; }
       if (pinModal.worker) { pinModal.worker = null; return true; }
       if (resetModal.worker) { resetModal.worker = null; return true; }
-      if (stockItemModal.open) { stockItemModal.open = false; return true; }
       if (archiveDetail.month) { archiveDetail.month = null; return true; }
       if (stockDetail.item) { stockDetail.item = null; return true; }
       if (shiftModal.open) { shiftModal.open = false; return true; }
       if (settleModal.worker) { settleModal.worker = null; return true; }
-      if (productModal.open) { productModal.open = false; return true; }
       if (invoiceModal.open) { invoiceModal.open = false; return true; }
       if (fixedModal.open) { fixedModal.open = false; return true; }
       return false;
@@ -2479,16 +2204,30 @@ createApp({
       while (navStack.length) {
         const prev = navStack.pop();
         let targetTab = prev.tab || "home";
-        if (targetTab === "stock" && !hasFeature("stock")) targetTab = "home";
-        if (targetTab === "workers" && isOwnerOnly.value) targetTab = "shifts";
-        if (targetTab === "shift_detail" && !detailShift.shift) targetTab = "shifts";
-        const targetSub = targetTab === "stock" ? (prev.stockSubTab || "items") : stockSubTab.value;
+        let targetSub = prev.sub || "";
 
-        if (targetTab === tab.value && (targetTab !== "stock" || targetSub === stockSubTab.value)) {
+        if (targetTab === "stock" && !hasFeature("stock")) {
+          targetTab = "home";
+          targetSub = "";
+        }
+        if (targetTab === "shift_detail" && !detailShift.shift) {
+          targetTab = "accounting";
+          targetSub = "shifts";
+        }
+        if (targetTab === "accounting" && targetSub === "settlements" && isOwnerOnly.value) {
+          targetSub = "shifts";
+        }
+        if (targetTab === "settings" && targetSub === "workers" && isOwnerOnly.value) {
+          targetSub = "catalog";
+        }
+
+        if (targetTab === tab.value && targetSub === currentSubForTab(targetTab)) {
           continue;
         }
         tab.value = targetTab;
-        if (targetTab === "stock") stockSubTab.value = targetSub;
+        if (targetTab === "accounting") accountingSubTab.value = targetSub || "shifts";
+        if (targetTab === "stock") stockSubTab.value = targetSub || "items";
+        if (targetTab === "settings") settingsSubTab.value = targetSub || "catalog";
         return;
       }
 
@@ -2517,14 +2256,15 @@ createApp({
     });
 
     return {
-      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS, QUICK_PRICES_MI, QUICK_UNITS, STOCK_CATALOG,
+      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS,
       booting, busy, refreshing, currentUserId, isSuperAdmin, availableCafes, cafe,
       formatCafeTitle, cafeDisplayTitle, formatWorkDateAr,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
-      tab, stockSubTab, stockFilter, menuSearch, feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef,
+      tab, accountingSubTab, stockSubTab, settingsSubTab, stockFilter,
+      feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef, cafeSetupRef,
       navigateTab, goBackInApp, pushHistoryGuard,
       uiDialog, uiDialogInputRef, closeUiDialog,
-      products, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
+      products, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
       activeBottomNav, headerInfo,
       monthShifts, groupedMonthShifts, dayShiftTypesLabel,
       attentionShifts, pendingShifts, monthInvoices, pendingInvoices,
@@ -2532,19 +2272,19 @@ createApp({
       subDaysLeft, canWrite, isOwnerOnly, ownerWorksInShift, cassaDraft, onCassaDraftChange, onCassaSaved,
       pendingCount, monthStats,
       loginForm, toast, notify,
+      archiveView, dailyChartMetric, dailySelectedDate, dailyFocusDay, dailyChart,
       archiveYear, archiveLoading, archiveMetric, archiveSelectedMonth, archiveYearTotals,
       archiveActiveMonths, archiveFocusMonth, archiveChart, archiveDetail,
-      openArchive, changeArchiveYear, openArchiveMonthDetail,
+      openYearlyArchiveView, changeArchiveYear, openArchiveMonthDetail,
       stockDetail, stockDetailSummary,
-      allProductCategories, currentCategoryPresets, existingProductNames,
-      selectProductCategory, enableCustomCategory, selectProductPreset, enableCustomProductName, setQuickPrice, bumpProductPrice,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      productModal, stockItemModal, existingStockNames, toggleStockPreset, selectAllAvailablePresets, clearSelectedPresets, saveSelectedStockPresets, adjustModal,
-      invoiceModal, invoiceQuickAdd, recentSuppliers, availableStockCatalogPresets, invoiceFormTotalMi, detailInvoice, fixedModal,
+      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, fixedModal,
       WORK_PATTERNS, FEATURE_LABELS,
-      hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime, shiftNetMi, shiftTypeLabel, shiftStatusBadge,
-      paymentSourceLabel, invoiceStatusBadge, moveTypeLabel, stockItemById, stockItemNameById, memberNameById, actorNameByUserId, workerSummary, generateRandomPin,
+      hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime,
+      shiftNetMi, shiftTypeLabel, shiftStatusBadge,
+      paymentSourceLabel, invoiceStatusBadge, moveTypeLabel, stockItemById, memberNameById, actorNameByUserId,
+      workerSummary, generateRandomPin,
       login, logout, selectCafe, refreshAll, refreshMonthData, copyShareCard,
       openStockDetail,
       changeShiftProductQty, addQuickShiftExpense, bumpExpenseAmount,
@@ -2552,11 +2292,9 @@ createApp({
       openDayDetail, openShiftDetail, selectDetailDayShift, openApproveShiftModal, confirmApproveShift, reopenShiftAction, deleteShiftAction,
       openSettleModal, resetSettleTxId, onSettleSelectionChange, submitSettleWorker,
       openEditWorkerModal, submitEditWorker, openPinModal, submitWorkerPin, openResetModal, submitResetWorker,
-      openProductModal, saveProduct, toggleProductActive,
-      openStockItemModal, saveStockItem, toggleStockItemActive, openAdjustStockModal, bumpAdjustDelta, submitAdjustStock,
+      openAdjustStockModal, bumpAdjustDelta, submitAdjustStock,
       openInvoiceModal, resetInvoiceTxId, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
-      quickPickInvoiceItem, quickCreateStockAndPick, submitManualStockAndPick,
-      submitInvoiceForm, openInvoiceDetail, approveInvoiceAction, rejectInvoiceAction, reverseInvoiceAction,
+      quickPickInvoiceItem, submitInvoiceForm, openInvoiceDetail, approveInvoiceAction, rejectInvoiceAction, reverseInvoiceAction,
       openFixedModal, saveFixedExpense, markFixedPaid, markFixedUnpaid, deleteFixedExpense, sendFeedback,
     };
   },
