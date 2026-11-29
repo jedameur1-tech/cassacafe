@@ -52,12 +52,49 @@ function isBulkMeasureUnit(unit) {
   return isGramUnit(u) || ["قهوة", "دوز", "dose", "كغ", "kg", "لتر", "ل", "l"].includes(u);
 }
 
+// تمييز الكوب الورقي (Gobelet) في السلع والمخزن
+export function isGobeletItem(item) {
+  const n = String(item?.name || "").toLowerCase().trim();
+  if (!n) return false;
+  return (
+    n.includes("قوبلي") ||
+    n.includes("كوبلي") ||
+    n.includes("gobelet") ||
+    n.includes("goubelle") ||
+    n.includes("كوب ورقي") ||
+    n.includes("كأس ورقي")
+  );
+}
+
+// تمييز مادة بنّ القهوة في المخزن
+export function isCoffeeBeanStockItem(st) {
+  if (!st || isGobeletItem(st)) return false;
+  const n = String(st.name || "").toLowerCase().trim();
+  return n.includes("بن") || n.includes("قهوة") || n.includes("coffee") || n.includes("café") || n.includes("cafe");
+}
+
+// تمييز سلع القهوة (سواء كانت مربوطة بمادة البنّ أو تحمل اسم نوع قهوة معروف)
+export function isLikelyCoffeeProduct(p, beanStockId = "") {
+  if (!p || isGobeletItem(p)) return false;
+  if (beanStockId && p.stock_item_id === beanStockId) return true;
+  const n = String(p.name || "").toLowerCase().trim();
+  if (!n || n.includes("شاي") || n.includes("بارد")) return false;
+  const keywords = [
+    "قهوة", "إكسبراس", "اكسبراس", "express", "espresso",
+    "كابوسان", "capucin", "capuccino", "cappuccino",
+    "ديريكت", "direct", "نسكافي", "nescafe",
+    "قهوة حليب", "قهوة عربي", "قهوة تركي", "قهوة بوفريوة",
+    "كافي", "café", "cafe", "coffee", "allongé", "allonge", "noisette",
+  ];
+  return keywords.some((k) => n.includes(k));
+}
+
 // تطبيع إعدادات طريقة عمل المقهى
 export function normalizeCafeWorkSettings(cafe) {
   const s = (cafe && cafe.settings && typeof cafe.settings === "object") ? cafe.settings : {};
   const salesEntryMode = ["shift_count", "direct", "both"].includes(s.sales_entry_mode)
     ? s.sales_entry_mode
-    : "both";
+    : "shift_count";
   const handoverScope = ["shift_allocation", "total_stock"].includes(s.handover_scope)
     ? s.handover_scope
     : "shift_allocation";
@@ -80,7 +117,7 @@ export function normalizeCafeWorkSettings(cafe) {
 // تحليل إعدادات البنّ والقهوة وربطها بسلع المقهى النشطة
 export function getCoffeeConfig(cafe, products = [], stockItems = []) {
   const ws = normalizeCafeWorkSettings(cafe);
-  const enabled = ws.coffeeMode !== "count";
+  const enabled = ws.coffeeMode === "weight_unified" || ws.coffeeMode === "weight_split";
   const activeProds = (products || []).filter((p) => p && p.active);
   const activeStocks = (stockItems || []).filter((st) => st && st.active);
 
@@ -88,14 +125,11 @@ export function getCoffeeConfig(cafe, products = [], stockItems = []) {
     ? activeStocks.find((st) => st.id === ws.coffeeStockItemId) || null
     : null;
   if (!stockItem && enabled) {
-    stockItem = activeStocks.find((st) => {
-      const n = String(st.name || "");
-      return n.includes("بن") || n.includes("قهوة");
-    }) || null;
+    stockItem = activeStocks.find((st) => isCoffeeBeanStockItem(st)) || null;
   }
 
   let coffeeProducts = stockItem
-    ? activeProds.filter((p) => p.stock_item_id === stockItem.id)
+    ? activeProds.filter((p) => p.stock_item_id === stockItem.id && !isGobeletItem(p))
     : [];
 
   let baseProduct = ws.coffeeBaseProductId
@@ -105,8 +139,8 @@ export function getCoffeeConfig(cafe, products = [], stockItems = []) {
   if (!baseProduct && coffeeProducts.length) {
     baseProduct =
       coffeeProducts.find((p) => {
-        const n = String(p.name || "").toLowerCase();
-        return n.includes("إكسبراس") || n.includes("اكسبراس") || n.includes("express") || n === "قهوة";
+        const n = String(p.name || "").toLowerCase().trim();
+        return n === "قهوة" || n.includes("إكسبراس") || n.includes("اكسبراس") || n.includes("express");
       }) || coffeeProducts[0];
   }
 
@@ -132,7 +166,7 @@ export function getCoffeeConfig(cafe, products = [], stockItems = []) {
   };
 }
 
-// حساب استهلاك البنّ بالغرام (استلام + تزويد - متبقّي) وتحويله لعدد قهاوي
+// حساب استهلاك البنّ بالغرام (المستلم + التزويد − الباقي) وتحويله لعدد قهاوي
 export function computeCoffeeWeightSummary({
   hasOpening = false,
   hasClosing = false,
@@ -274,7 +308,7 @@ export function calcWeightedAvgCostMi(prevQty, prevCostMi, addedQty, addedCostMi
   return Math.round(((pQty * pCost) + addC) / (pQty + addQ));
 }
 
-// تصنيف السلع لجرد الوردية: معدود 1:1 / مباشر (مع استبعاد سلع القهوة المحسوبة بالوزن)
+// تصنيف السلع لجرد الوردية: معدود 1:1 / مباشر (مع استبعاد كل سلع القهوة المحسوبة بالوزن)
 export function classifyShiftCountProducts(products = [], stockItems = [], cafe = null) {
   const stockById = new Map((stockItems || []).map((st) => [st.id, st]));
   const linkCountByStockId = new Map();
@@ -286,11 +320,9 @@ export function classifyShiftCountProducts(products = [], stockItems = [], cafe 
   const coffeeManagedIds = new Set();
   if (cafe) {
     const cfg = getCoffeeConfig(cafe, products, stockItems);
-    if (cfg.active && cfg.baseProduct) {
-      coffeeManagedIds.add(cfg.baseProduct.id);
-      if (cfg.mode === "weight_split") {
-        for (const op of cfg.splitOtherProducts) coffeeManagedIds.add(op.id);
-      }
+    if (cfg.active) {
+      if (cfg.baseProduct) coffeeManagedIds.add(cfg.baseProduct.id);
+      for (const cp of cfg.coffeeProducts) coffeeManagedIds.add(cp.id);
     }
   }
 
