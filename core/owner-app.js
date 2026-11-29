@@ -28,10 +28,11 @@ import {
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
 import { normalizeCafeWorkSettings } from "./finance.js?v=1.3.2";
-import { OwnerCassa } from "./owner-cassa.js?v=1.3.2";
+import { ShiftBoard } from "./shift-board.js?v=1.3.2";
+import { CoffeeSettingsCard } from "./coffee-settings.js?v=1.3.2";
 
 createApp({
-  components: { OwnerCassa },
+  components: { ShiftBoard, CoffeeSettingsCard },
   setup() {
     const ARABIC_DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
     const ARABIC_MONTHS = [
@@ -152,25 +153,6 @@ createApp({
     const unsettledInvoices = ref([]);
     const fixedExpenses = ref([]);
     const recentSettlements = ref([]);
-
-    const workSettingsForm = reactive({
-      sales_entry_mode: "both",
-      handover_scope: "shift_allocation",
-      coffee_mode: "count",
-      coffee_yield_per_kg: 80,
-      coffee_stock_item_id: "",
-      coffee_base_product_id: "",
-    });
-
-    const syncWorkSettingsForm = (cafeObj) => {
-      const ws = normalizeCafeWorkSettings(cafeObj);
-      workSettingsForm.sales_entry_mode = ws.salesEntryMode;
-      workSettingsForm.handover_scope = ws.handoverScope;
-      workSettingsForm.coffee_mode = ws.coffeeMode;
-      workSettingsForm.coffee_yield_per_kg = ws.coffeeYieldPerKg;
-      workSettingsForm.coffee_stock_item_id = ws.coffeeStockItemId;
-      workSettingsForm.coffee_base_product_id = ws.coffeeBaseProductId;
-    };
 
     const loginForm = reactive({ email: "", password: "" });
     const toast = reactive({ text: "", type: "" });
@@ -348,10 +330,14 @@ createApp({
             salesMi += q * Number(p.price_mi || 0);
           }
         }
+        const hs = d?.handoverState || {};
         const hasExp = Array.isArray(d?.expenses) && d.expenses.length > 0;
         const hasOpen =
-          Object.values(d?.handoverState?.opening || {}).some((v) => String(v || "").trim() !== "") ||
-          String(d?.handoverState?.coffeeOpening || "").trim() !== "";
+          Object.values(hs.opening || {}).some((v) => String(v || "").trim() !== "") ||
+          Object.values(hs.closing || {}).some((v) => String(v || "").trim() !== "") ||
+          String(hs.coffeeOpening || "").trim() !== "" ||
+          String(hs.coffeeClosing || "").trim() !== "" ||
+          (Array.isArray(hs.coffeeRefills) && hs.coffeeRefills.length > 0);
         onCassaDraftChange({ hasData: itemsCount > 0 || hasExp || hasOpen, itemsCount, salesMi });
       } catch {
         onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
@@ -366,10 +352,6 @@ createApp({
 
     const activeWorkers = computed(() =>
       members.value.filter((m) => m.role === "worker" && m.active)
-    );
-
-    const activeProducts = computed(() =>
-      products.value.filter((p) => p.active)
     );
 
     const activeStockItems = computed(() =>
@@ -770,7 +752,6 @@ createApp({
 
       tab.value = targetTab;
       if (targetTab === "stock") stockSubTab.value = targetSub;
-      if (targetTab === "settings") syncWorkSettingsForm(cafe.value);
       pushHistoryGuard();
     };
 
@@ -1162,7 +1143,6 @@ createApp({
       const target = availableCafes.value.find((c) => c.id === cafeId);
       if (!target) return;
       cafe.value = target;
-      syncWorkSettingsForm(target);
       tab.value = "home";
       navStack.length = 0;
       pushHistoryGuard(true);
@@ -1198,7 +1178,6 @@ createApp({
         if (pRes.error) throw pRes.error;
 
         cafe.value = cRes.data;
-        syncWorkSettingsForm(cRes.data);
         members.value = mRes.data || [];
         products.value = pRes.data || [];
         stockItems.value = stRes.error ? [] : (stRes.data || []);
@@ -1249,31 +1228,6 @@ createApp({
         notify(translateError(e), "err");
       } finally {
         if (manageBusy) busy.value = false;
-      }
-    };
-
-    const saveWorkSettings = async () => {
-      if (!cafe.value || !canWrite.value) return;
-      const yieldVal = Math.max(20, Math.min(500, Math.round(Number(workSettingsForm.coffee_yield_per_kg || 80))));
-      workSettingsForm.coffee_yield_per_kg = yieldVal;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("update_cafe_work_settings", {
-          p_cafe_id: cafe.value.id,
-          p_sales_entry_mode: workSettingsForm.sales_entry_mode,
-          p_handover_scope: workSettingsForm.handover_scope,
-          p_coffee_mode: workSettingsForm.coffee_mode,
-          p_coffee_yield_per_kg: yieldVal,
-          p_coffee_stock_item_id: workSettingsForm.coffee_stock_item_id || null,
-          p_coffee_base_product_id: workSettingsForm.coffee_base_product_id || null,
-        });
-        if (error) throw error;
-        notify("تم حفظ إعدادات طريقة العمل بنجاح.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
       }
     };
 
@@ -2568,10 +2522,9 @@ createApp({
       formatCafeTitle, cafeDisplayTitle, formatWorkDateAr,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
       tab, stockSubTab, stockFilter, menuSearch, feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef,
-      workSettingsForm, saveWorkSettings,
       navigateTab, goBackInApp, pushHistoryGuard,
       uiDialog, uiDialogInputRef, closeUiDialog,
-      products, activeProducts, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
+      products, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
       activeBottomNav, headerInfo,
       monthShifts, groupedMonthShifts, dayShiftTypesLabel,
       attentionShifts, pendingShifts, monthInvoices, pendingInvoices,
