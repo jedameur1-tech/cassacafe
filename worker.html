@@ -21,6 +21,11 @@
       }
     }
 
+    .cc-segment.cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .num-ltr {
       direction: ltr !important;
       unicode-bidi: isolate !important;
@@ -218,21 +223,63 @@
       font-weight: 700;
     }
 
-    .cc-today-bar {
+    .cc-date-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      flex-wrap: wrap;
+      background: var(--primary-soft);
+      border: 1px solid #99f6e4;
+      border-radius: 11px;
+      padding: 8px 11px;
     }
-    .cc-today-pill {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 6px 10px;
-      font-size: 0.84rem;
+    .cc-date-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .cc-date-ico {
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+    .cc-date-day {
+      font-size: 0.9rem;
       font-weight: 800;
       color: var(--primary-dark);
+      line-height: 1.3;
+    }
+    .cc-date-iso {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .cc-wage-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 4px 9px;
+      text-align: center;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .cc-wage-pill span.lbl {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .cc-wage-pill strong {
+      font-size: 0.8rem;
+      color: var(--primary-dark);
+      font-weight: 800;
+    }
+    .cc-wage-pill.double {
+      background: #fef3c7;
+      border-color: #f59e0b;
+    }
+    .cc-wage-pill.double strong {
+      color: #92400e;
     }
   </style>
 </head>
@@ -434,36 +481,46 @@
             </div>
           </div>
 
-          <!-- التاريخ الحالي (ثابت) + اختيار الحصة بالضغط -->
+          <!-- التاريخ الثابت في الأعلى + سطر الحصص الكامل في الأسفل -->
           <div class="card" style="padding:10px 12px;">
-            <div class="cc-today-bar">
-              <div class="cc-today-pill">
-                📅 <span class="num-ltr">{{ workDate }}</span>
-              </div>
-              <div style="flex:1; min-width:175px;">
-                <div v-if="allowedShiftTypes.length > 1" class="cc-segment" style="margin-bottom:0;">
-                  <button
-                    type="button"
-                    v-for="opt in allowedShiftTypes"
-                    :key="opt.val"
-                    class="cc-seg-btn cc-tap"
-                    :class="{ active: shiftType === opt.val }"
-                    :disabled="Boolean(reopenShiftId)"
-                    style="padding:7px 4px; font-size:0.78rem;"
-                    @click="selectShiftType(opt.val)"
-                  >
-                    {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn);">•</span>
-                  </button>
-                </div>
-                <div v-else class="badge badge-info" style="width:100%; text-align:center; padding:8px; font-size:0.84rem;">
-                  {{ allowedShiftTypes[0]?.label || "يوم كامل" }}
+            <div class="cc-date-header">
+              <div class="cc-date-main">
+                <span class="cc-date-ico">📅</span>
+                <div style="min-width:0;">
+                  <div class="cc-date-day">{{ formatWorkDateAr(workDate) }}</div>
+                  <div class="cc-date-iso">
+                    <span class="num-ltr">{{ workDate }}</span>
+                    <span v-if="reopenShiftId" style="color:var(--warn); margin-right:5px;">• تعديل</span>
+                  </div>
                 </div>
               </div>
+              <div class="cc-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
+                <span class="lbl">{{ isFullDoubleWagePattern && shiftType === 'full' ? "أجر يوم كامل (×2)" : "الأجر" }}</span>
+                <strong><span class="num-ltr">{{ formatMi(workerWageMi) }}</span> مي</strong>
+              </div>
             </div>
-            <div v-if="isFullDoubleWagePattern && shiftType === 'full' && !isSlotBlocked(shiftType)" style="margin-top:6px; font-size:0.76rem; color:var(--primary-dark); font-weight:700;">
-              ℹ️ يوم كامل: يُحتسب الأجر التلقائي بضعف أجر الحصّة (<span class="num-ltr">{{ formatMi(workerWageMi) }}</span> مي)، ويمكن للمالك تعديله عند الاعتماد.
+
+            <div style="margin-top:9px;">
+              <div v-if="allowedShiftTypes.length > 1" class="cc-segment cols-3" style="margin-bottom:0;">
+                <button
+                  type="button"
+                  v-for="opt in allowedShiftTypes"
+                  :key="opt.val"
+                  class="cc-seg-btn cc-tap"
+                  :class="{ active: shiftType === opt.val }"
+                  :disabled="Boolean(reopenShiftId)"
+                  style="padding:8px 4px; font-size:0.84rem;"
+                  @click="selectShiftType(opt.val)"
+                >
+                  {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
+                </button>
+              </div>
+              <div v-else class="badge badge-info" style="width:100%; text-align:center; padding:8px; font-size:0.84rem;">
+                {{ allowedShiftTypes[0]?.label || "يوم كامل" }}
+              </div>
             </div>
-            <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+
+            <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
               <template v-if="takenSlots.includes('full')">
                 ⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.
               </template>
@@ -1147,7 +1204,7 @@
         <div class="row" style="margin-bottom:10px;">
           <div>
             <h3 style="margin:0;">مراجعة يومية <span class="num-ltr">{{ workDate }}</span></h3>
-            <div class="muted" style="font-size:0.82rem;">{{ shiftTypeLabel(shiftType) }}</div>
+            <div class="muted" style="font-size:0.82rem;">{{ formatWorkDateAr(workDate) }} • {{ shiftTypeLabel(shiftType) }}</div>
           </div>
           <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
         </div>
@@ -1240,6 +1297,20 @@
     createApp({
       setup() {
         const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
+        const TUNISIA_DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+        const TUNISIA_MONTHS_AR = [
+          "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+          "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+        ];
+
+        const formatWorkDateAr = (iso) => {
+          const parts = String(iso || "").trim().split("-").map(Number);
+          if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return iso || "—";
+          const [y, m, d] = parts;
+          const dt = new Date(Date.UTC(y, m - 1, d));
+          if (Number.isNaN(dt.getTime())) return iso;
+          return `${TUNISIA_DAYS_AR[dt.getUTCDay()]} ${d} ${TUNISIA_MONTHS_AR[m - 1] || m} ${y}`;
+        };
 
         const booting = ref(true);
         const busy = ref(false);
@@ -1462,7 +1533,6 @@
         }[kind] || { icon: "🔔", cls: "info" });
 
         const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
-        // الفواتير للعامل اختيارية ومحصورة بتفعيل المشرف العام (وموقوفة افتراضياً)
         const canUseWorkerInvoices = computed(() =>
           hasFeature("stock") && Boolean(cafe.value?.settings?.worker_invoices_enabled)
         );
@@ -1865,16 +1935,13 @@
             pushHistoryGuard(true);
           }
 
-          // 1. إغلاق أي نافذة مفتوحة أولاً
           if (closeTopModal()) return;
 
-          // 2. في الشاشة الرئيسية (اليومية) لا يخرج ولا يفعل شيئاً
           if (activeTab.value === "daily") {
             navStack.length = 0;
             return;
           }
 
-          // 3. الرجوع للورقة السابقة داخل التطبيق
           while (navStack.length) {
             const prev = navStack.pop();
             const targetTab = (prev.tab === "invoices" && !canUseWorkerInvoices.value) ? "daily" : prev.tab;
@@ -2631,7 +2698,7 @@
         });
 
         return {
-          CONSUMABLE_QUICK_TAGS, QUICK_EXP_BUMPS,
+          CONSUMABLE_QUICK_TAGS, QUICK_EXP_BUMPS, formatWorkDateAr,
           booting, busy, refreshing, isOnline, member, cafe, cafeDisplayTitle, headerInfo,
           loginForm, setupName,
           activeTab, salesEntryMode, workDate, shiftType, allowedShiftTypes, takenSlots, isSlotBlocked,
