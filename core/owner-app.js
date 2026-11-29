@@ -1,2401 +1,1275 @@
-// =====================================================================
-// CassaCafe v1.3.2 — Owner Dashboard Application Module
-// =====================================================================
-
 import {
-  createApp,
   ref,
   reactive,
   computed,
+  watch,
   nextTick,
   onMounted,
-  onUnmounted,
 } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
 import {
   supabase,
-  callManageAccounts,
-  getServerTime,
+  callRpc,
+  getServerNowMs,
   formatMi,
   inputToMi,
   formatSpacedIntInput,
-  daysRemaining,
-  formatDate,
   translateError,
-  logAppError,
-  isStrongPin,
-  generateRandomPin,
-  WORK_PATTERNS,
-  FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
-import { OwnerCassa } from "./owner-cassa.js?v=1.3.2";
+import {
+  CONSUMABLE_QUICK_TAGS,
+  classifyShiftCountProducts,
+} from "./finance.js?v=1.3.2";
 
-createApp({
-  components: { OwnerCassa },
-  setup() {
-    const ARABIC_MONTHS = [
-      "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
-      "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-    ];
-    const SHORT_ARABIC_MONTHS = [
-      "جان", "فيف", "مار", "أفر", "ماي", "جوا",
-      "جوي", "أوت", "سبت", "أكت", "نوف", "ديس",
-    ];
+const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
+const TUNISIA_DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const TUNISIA_MONTHS_AR = [
+  "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+  "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
 
-    const QUICK_EXPENSE_LABELS = ["ثلج", "ماء", "حليب", "تنظيف", "غاز", "خبز", "نقل"];
-    const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
-    const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
-    const QUICK_PRICES_MI = [1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
-    const QUICK_UNITS = ["كأس", "قارورة", "رأس", "قطعة", "حصة", "وحدة"];
-
-    const PRODUCT_CATALOG = [
-      {
-        category: "قهوة ومشروبات ساخنة",
-        defaultUnit: "كأس",
-        items: [
-          { name: "إكسبراس" }, { name: "كابوسان" }, { name: "ديريكت" },
-          { name: "قهوة حليب" }, { name: "قهوة عربي" }, { name: "قهوة تركي" },
-          { name: "نسكافي" }, { name: "قهوة بوفريوة" }, { name: "شاي أخضر" },
-          { name: "شاي أحمر" }, { name: "شاي بالنعناع" }, { name: "شاي باللوز" },
-          { name: "شاي بالبندق" }, { name: "تيزانة" }, { name: "شوكولا ساخنة" },
-        ],
-      },
-      {
-        category: "ماء ومشروبات باردة",
-        defaultUnit: "قارورة",
-        items: [
-          { name: "ماء 0.5 لتر", unit: "قارورة" }, { name: "ماء 1 لتر", unit: "قارورة" },
-          { name: "ماء 1.5 لتر", unit: "قارورة" }, { name: "ماء غازي", unit: "قارورة" },
-          { name: "كوكا كولا", unit: "قارورة" }, { name: "بوقة", unit: "قارورة" },
-          { name: "فانتا", unit: "قارورة" }, { name: "سبرايت", unit: "قارورة" },
-          { name: "شويبس", unit: "قارورة" }, { name: "أورانجينا", unit: "قارورة" },
-          { name: "عصير معلب", unit: "علبة" }, { name: "عصير طازج", unit: "كأس" },
-          { name: "ليموناضة", unit: "كأس" }, { name: "مشروب طاقة", unit: "علبة" },
-          { name: "قهوة باردة", unit: "كأس" },
-        ],
-      },
-      {
-        category: "شيشة",
-        defaultUnit: "رأس",
-        items: [
-          { name: "شيشة تفاح" }, { name: "شيشة نعناع" }, { name: "شيشة لوف" },
-          { name: "شيشة عنب" }, { name: "شيشة علكة" }, { name: "شيشة فواكه" },
-          { name: "تغيير رأس" },
-        ],
-      },
-      {
-        category: "حلويات ومأكولات",
-        defaultUnit: "قطعة",
-        items: [
-          { name: "كرواسون" }, { name: "بان أو شوكولا" }, { name: "كعك" },
-          { name: "مادلان" }, { name: "كريب" }, { name: "وافل" },
-          { name: "توست" }, { name: "فطور صباح", unit: "وحدة" }, { name: "فاكهة جافة", unit: "طبق" },
-        ],
-      },
-      {
-        category: "ألعاب وخدمات",
-        defaultUnit: "حصة",
-        items: [
-          { name: "بلياردو" }, { name: "بلايستيشن" }, { name: "بيبي فوت" }, { name: "كارطة / رامي" },
-        ],
-      },
-    ];
-
-    const STOCK_CATALOG = [
-      { name: "ماء 0.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "ماء 1 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "ماء 1.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "ماء غازي", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "بن قهوة", unit: "غ", pack_label: "كغ", pack_size: 1000, low_threshold: 1000 },
-      { name: "حليب", unit: "لتر", pack_label: "صندوق", pack_size: 6, low_threshold: 6 },
-      { name: "كوكا كولا", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "بوقة", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "فانتا / غازوز", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
-      { name: "عصير معلب", unit: "علبة", pack_label: "صندوق", pack_size: 12, low_threshold: 6 },
-      { name: "مشروب طاقة", unit: "علبة", pack_label: "صندوق", pack_size: 24, low_threshold: 6 },
-      { name: "سكر", unit: "كغ", pack_label: "كيس", pack_size: 5, low_threshold: 5 },
-      { name: "شاي", unit: "كغ", pack_label: "كيس", pack_size: 1, low_threshold: 1 },
-      { name: "معسل شيشة", unit: "علبة", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-      { name: "فحم شيشة", unit: "كغ", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-      { name: "كؤوس ورقية", unit: "كأس", pack_label: "رولو", pack_size: 50, low_threshold: 50 },
-    ];
-
-    const booting = ref(true);
+export const OwnerCassa = {
+  name: "OwnerCassa",
+  props: {
+    cafe: { type: Object, required: true },
+    products: { type: Array, default: () => [] },
+    stockItems: { type: Array, default: () => [] },
+    monthShifts: { type: Array, default: () => [] },
+    activeWorkers: { type: Array, default: () => [] },
+    serverDate: { type: String, required: true },
+    canWrite: { type: Boolean, default: true },
+  },
+  emits: ["saved", "notify", "open-menu", "draft-change", "modal-open"],
+  setup(props, { emit, expose }) {
     const busy = ref(false);
-    const refreshing = ref(false);
-    const currentUserId = ref(null);
-    const isSuperAdmin = ref(false);
-    const availableCafes = ref([]);
-    const cafe = ref(null);
+    const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
+    const shiftType = ref("full");
+    const salesEntryMode = ref("direct");
+    const selectedWorkerId = ref("");
+    const shiftNote = ref("");
+    const clientTxId = ref("");
 
-    const serverToday = ref("");
-    const serverDateStr = ref(new Date().toISOString().slice(0, 10));
-    const serverEpochMs = ref(Date.now());
-    const currentServerMonth = ref(new Date().toISOString().slice(0, 7));
+    const qtyByProduct = reactive({});
+    const expenses = ref([]);
+    const unclassifiedExpText = ref("");
+    const todayInvoiceItems = ref([]);
 
-    const tab = ref("home");
-    const stockSubTab = ref("items");
-    const stockFilter = ref("all");
-    const menuSearch = ref("");
-    const feedbackNote = ref("");
-    const shareCard = ref(null);
-    const ownerCassaRef = ref(null);
-
-    const members = ref([]);
-    const products = ref([]);
-    const stockItems = ref([]);
-    const monthShifts = ref([]);
-    const unsettledShifts = ref([]);
-    const monthInvoices = ref([]);
-    const unsettledInvoices = ref([]);
-    const fixedExpenses = ref([]);
-    const recentSettlements = ref([]);
-
-    const expandedDays = reactive({});
-    const loginForm = reactive({ email: "", password: "" });
-    const toast = reactive({ text: "", type: "" });
-    let toastTimer = null;
-
-    const notify = (text, type = "ok") => {
-      toast.text = text;
-      toast.type = type;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { toast.text = ""; }, 4000);
-    };
-
-    const generateTxId = (prefix) => {
-      const rnd = (typeof crypto !== "undefined" && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      return `${prefix}_${rnd}`;
-    };
-
-    // ==================== النافذة المخصّصة (بدل confirm / prompt) ====================
-    const uiDialogInputRef = ref(null);
-    const uiDialog = reactive({
-      open: false,
-      mode: "confirm",
-      title: "",
-      message: "",
-      value: "",
-      placeholder: "",
-      confirmText: "تأكيد",
-      confirmClass: "btn-primary",
-      resolve: null,
+    const handoverState = reactive({
+      lockedOpening: false,
+      startedAt: "",
+      opening: {},
+      closing: {},
     });
 
-    const closeUiDialog = (confirmed) => {
-      const done = uiDialog.resolve;
-      const result = uiDialog.mode === "prompt"
-        ? (confirmed ? uiDialog.value.trim() : null)
-        : Boolean(confirmed);
-      uiDialog.open = false;
-      uiDialog.resolve = null;
-      if (done) done(result);
+    const saleInputRef = ref(null);
+    const saleModal = reactive({ product: null, qtyText: "" });
+    const dailyExpModal = reactive({
+      open: false,
+      selectedTag: CONSUMABLE_QUICK_TAGS[0],
+      amountText: "",
+    });
+    const closeModalOpen = ref(false);
+    const resetConfirmOpen = ref(false);
+
+    const formatWorkDateAr = (iso) => {
+      const parts = String(iso || "").trim().split("-").map(Number);
+      if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return iso || "—";
+      const [y, m, d] = parts;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (Number.isNaN(dt.getTime())) return iso;
+      return `${TUNISIA_DAYS_AR[dt.getUTCDay()]} ${d} ${TUNISIA_MONTHS_AR[m - 1] || m} ${y}`;
     };
 
-    // ==================== إدارة زر الرجوع في الهاتف (History API) ====================
-    const navStack = [];
-
-    const pushHistoryGuard = (rearmed = false) => {
-      if (!currentUserId.value || !cafe.value) return;
-      history.pushState(
-        rearmed ? { ccApp: true, guard: true, rearmed: true } : { ccApp: true, guard: true },
-        ""
-      );
+    const generateTxId = () => {
+      const rnd =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+      return "csh_" + rnd;
     };
 
-    const ensureBackGuard = () => {
-      if (!currentUserId.value || !cafe.value) return;
-      const st = history.state;
-      if (!st || !st.ccApp || st.sentinel || st.rearmed) {
-        history.pushState({ ccApp: true, guard: true }, "");
-      }
-    };
-
-    const openConfirmDialog = ({ title, message = "", confirmText = "تأكيد", confirmClass = "btn-primary" }) =>
-      new Promise((resolve) => {
-        if (uiDialog.resolve) closeUiDialog(false);
-        uiDialog.open = true;
-        uiDialog.mode = "confirm";
-        uiDialog.title = title;
-        uiDialog.message = message;
-        uiDialog.value = "";
-        uiDialog.placeholder = "";
-        uiDialog.confirmText = confirmText;
-        uiDialog.confirmClass = confirmClass;
-        uiDialog.resolve = resolve;
-        pushHistoryGuard();
-      });
-
-    const openPromptDialog = ({ title, message = "", placeholder = "اختياري...", confirmText = "تأكيد", confirmClass = "btn-warn" }) =>
-      new Promise((resolve) => {
-        if (uiDialog.resolve) closeUiDialog(false);
-        uiDialog.open = true;
-        uiDialog.mode = "prompt";
-        uiDialog.title = title;
-        uiDialog.message = message;
-        uiDialog.value = "";
-        uiDialog.placeholder = placeholder;
-        uiDialog.confirmText = confirmText;
-        uiDialog.confirmClass = confirmClass;
-        uiDialog.resolve = resolve;
-        pushHistoryGuard();
-        nextTick(() => uiDialogInputRef.value?.focus());
-      });
-
-    const formatCafeTitle = (name) => {
-      const clean = String(name || "").trim();
-      if (!clean) return "مقهى";
-      if (clean.startsWith("مقهى") || clean.startsWith("قهوة")) return clean;
-      return `مقهى ${clean}`;
-    };
-
-    const cafeDisplayTitle = computed(() => formatCafeTitle(cafe.value?.name));
-
-    const formatMonthArabic = (ym) => {
-      const [y, m] = String(ym || "").split("-").map(Number);
-      if (!y || !m || m < 1 || m > 12) return ym || "";
-      return `${ARABIC_MONTHS[m - 1]} ${y}`;
-    };
-
-    const currentMonthLabel = computed(() => formatMonthArabic(currentServerMonth.value));
-
-    const formatDateTime = (iso) => {
-      if (!iso) return "—";
+    const currentTimeHHMM = () => {
       try {
-        const d = new Date(iso);
-        if (Number.isNaN(d.getTime())) return formatDate(iso);
-        const parts = new Intl.DateTimeFormat("en-GB", {
+        return new Intl.DateTimeFormat("en-GB", {
           timeZone: "Africa/Tunis",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
           hour: "2-digit",
           minute: "2-digit",
           hour12: false,
-        }).formatToParts(d);
-        const get = (t) => parts.find((p) => p.type === t)?.value || "";
-        return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+        }).format(new Date(getServerNowMs()));
       } catch {
-        return formatDate(iso);
+        return new Date().toTimeString().slice(0, 5);
       }
     };
 
-    const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
-    const subDaysLeft = computed(() => daysRemaining(cafe.value?.subscription_until, serverEpochMs.value));
-    const canWrite = computed(() => {
-      if (!cafe.value) return false;
-      if (isSuperAdmin.value) return true;
-      return Boolean(cafe.value.active && subDaysLeft.value > 0);
-    });
-
-    const isOwnerOnly = computed(() => cafe.value?.work_pattern === "owner_only");
-    const ownerWorksInShift = computed(() =>
-      ["owner_only", "owner_with_worker", "worker_owner"].includes(cafe.value?.work_pattern)
+    const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
+    const isMultiShiftPattern = computed(() =>
+      ["worker_owner", "two_workers"].includes(props.cafe?.work_pattern)
+    );
+    const isOwnerWithWorker = computed(
+      () => props.cafe?.work_pattern === "owner_with_worker" && props.activeWorkers.length > 0
     );
 
-    const cassaDraft = reactive({ hasData: false, itemsCount: 0, salesMi: 0 });
-    const onCassaDraftChange = (info) => {
-      cassaDraft.hasData = Boolean(info?.hasData);
-      cassaDraft.itemsCount = Number(info?.itemsCount || 0);
-      cassaDraft.salesMi = Number(info?.salesMi || 0);
-    };
-    const syncCassaDraftPreview = () => {
-      if (!cafe.value?.id) {
-        return onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
+    const allowedShiftTypes = computed(() => {
+      if (isMultiShiftPattern.value) {
+        return [
+          { val: "morning", label: "صباحي" },
+          { val: "evening", label: "مسائي" },
+          { val: "full", label: "يوم كامل" },
+        ];
       }
-      try {
-        const raw = localStorage.getItem("cc_owner_cassa_" + cafe.value.id);
-        if (!raw) return onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-        const d = JSON.parse(raw);
-        const qtyMap = d?.qtyByProduct || {};
-        let salesMi = 0;
-        let itemsCount = 0;
-        for (const p of products.value) {
-          const q = Number(qtyMap[p.id] || 0);
-          if (q > 0) {
-            itemsCount++;
-            salesMi += q * Number(p.price_mi || 0);
-          }
-        }
-        const hasExp = Array.isArray(d?.expenses) && d.expenses.length > 0;
-        const hasOpen = Object.values(d?.handoverState?.opening || {}).some(
-          (v) => String(v || "").trim() !== ""
-        );
-        onCassaDraftChange({ hasData: itemsCount > 0 || hasExp || hasOpen, itemsCount, salesMi });
-      } catch {
-        onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-      }
-    };
-    const onCassaSaved = async () => {
-      onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-      navStack.length = 0;
-      tab.value = "home";
-      await refreshAll(false);
-    };
+      return [{ val: "full", label: "يوم كامل" }];
+    });
 
-    const activeWorkers = computed(() =>
-      members.value.filter((m) => m.role === "worker" && m.active)
+    const takenSlots = computed(() =>
+      props.monthShifts
+        .filter((s) => s.work_date === workDate.value)
+        .map((s) => s.shift_type)
     );
 
-    const activeStockItems = computed(() =>
-      stockItems.value.filter((st) => st.active)
+    const isSlotBlocked = (val) => {
+      if (!takenSlots.value.length) return false;
+      if (takenSlots.value.includes("full")) return true;
+      if (val === "full") return takenSlots.value.length > 0;
+      return takenSlots.value.includes(val);
+    };
+
+    const activeProducts = computed(() => props.products.filter((p) => p.active));
+
+    const shiftCountSplit = computed(() =>
+      classifyShiftCountProducts(props.products, props.stockItems)
     );
 
-    const stockSummary = computed(() => {
-      const actives = activeStockItems.value;
-      const lowCount = actives.filter((st) => st.low_threshold > 0 && st.current_qty <= st.low_threshold).length;
-      const totalValueMi = actives.reduce(
-        (sum, st) => sum + Math.max(0, Number(st.current_qty || 0)) * Number(st.unit_cost_mi || 0),
-        0
-      );
-      return { count: actives.length, lowCount, totalValueMi };
-    });
-
-    const filteredStockItems = computed(() => {
-      if (stockFilter.value === "low") {
-        return stockItems.value.filter((st) => st.active && st.low_threshold > 0 && st.current_qty <= st.low_threshold);
-      }
-      return stockItems.value;
-    });
-
-    const filteredProducts = computed(() => {
-      const q = menuSearch.value.toLowerCase();
-      if (!q) return products.value;
-      return products.value.filter((p) =>
-        [p.name, p.category].some((v) => String(v || "").toLowerCase().includes(q))
-      );
-    });
-
-    const activeBottomNav = computed(() => {
-      if (tab.value === "home" || (tab.value === "cassa" && ownerWorksInShift.value)) return "home";
-      if (tab.value === "shifts" || tab.value === "workers") return "shifts";
-      if (tab.value === "stock") return "stock";
-      return "cafe";
-    });
-
-    const headerInfo = computed(() => {
-      const map = {
-        home: {
-          title: cafeDisplayTitle.value,
-          sub: `${serverToday.value || "توقيت تونس"}${isSuperAdmin.value ? " • وضع المشرف" : ""}`,
-        },
-        cassa: {
-          title: ownerWorksInShift.value ? "الكاسة" : "كاسة الطوارئ",
-          sub: `${cafeDisplayTitle.value} • ${ownerWorksInShift.value ? "وردية المالك" : "تغطية غياب عامل"}`,
-        },
-        shifts: {
-          title: "اليوميات",
-          sub: isOwnerOnly.value ? `سجل المبيعات والمصاريف — ${currentMonthLabel.value}` : `جملية باليوم وتفصيل الفترات — ${currentMonthLabel.value}`,
-        },
-        workers: { title: "العمال والتسوية", sub: "أرصدة وتسويات العمال" },
-        stock: {
-          title: stockSubTab.value === "items" ? "المخزن" : "فواتير المخزن",
-          sub: stockSubTab.value === "items" ? "اضغط على أي مادة لمفصل تحركاتها" : `مشتريات شهر ${currentMonthLabel.value}`,
-        },
-        cafe: { title: "أقسام المقهى", sub: cafeDisplayTitle.value },
-        archive: { title: "الأرشيف والرسم البياني", sub: `متابعة الأشهر والسنوات — ${cafeDisplayTitle.value}` },
-        menu: { title: "السلع والأسعار", sub: `${products.value.length} سلعة` },
-        finance: { title: "المصاريف وتفصيل الشهر", sub: currentMonthLabel.value },
-        settings: { title: "الإعدادات ومعلومات المقهى", sub: cafeDisplayTitle.value },
-      };
-      return map[tab.value] || map.home;
-    });
-
-    const shiftNetMi = (s) =>
-      Number(s.sales_total_mi || 0) - Number(s.expenses_total_mi || 0) - Number(s.wage_mi || 0);
-
-    const shiftTypeLabel = (t) => ({ morning: "صباحي", evening: "مسائي", full: "يوم كامل" }[t] || t);
-    const shiftStatusBadge = (st) => ({
-      pending: { label: "للمراجعة", cls: "badge-warn" },
-      reopened: { label: "مفتوحة للتعديل", cls: "badge-danger" },
-      approved: { label: "معتمدة", cls: "badge-ok" },
-    }[st] || { label: st, cls: "badge-info" });
-
-    const SHIFT_ORDER = { morning: 1, evening: 2, full: 3 };
-    const groupedMonthShifts = computed(() => {
-      const map = new Map();
-      for (const s of monthShifts.value) {
-        const key = s.work_date || "—";
-        if (!map.has(key)) {
-          map.set(key, {
-            work_date: key,
-            shifts: [],
-            salesMi: 0,
-            expensesMi: 0,
-            wagesMi: 0,
-            netMi: 0,
-            pendingCount: 0,
-            reopenedCount: 0,
-            allSettled: true,
-          });
-        }
-        const g = map.get(key);
-        g.shifts.push(s);
-        g.salesMi += Number(s.sales_total_mi || 0);
-        g.expensesMi += Number(s.expenses_total_mi || 0);
-        g.wagesMi += Number(s.wage_mi || 0);
-        g.netMi += shiftNetMi(s);
-        if (s.status === "pending") g.pendingCount += 1;
-        if (s.status === "reopened") g.reopenedCount += 1;
-        if (!s.settled) g.allSettled = false;
-      }
-      const list = Array.from(map.values());
-      for (const g of list) {
-        g.shifts.sort((a, b) => (SHIFT_ORDER[a.shift_type] || 9) - (SHIFT_ORDER[b.shift_type] || 9));
-      }
-      return list.sort((a, b) => String(b.work_date).localeCompare(String(a.work_date)));
-    });
-
-    const toggleDayExpand = (workDate) => {
-      expandedDays[workDate] = !expandedDays[workDate];
-    };
-
-    const dayShiftTypesLabel = (shifts) =>
-      shifts.map((s) => shiftTypeLabel(s.shift_type)).join(" + ");
-
-    const paymentSourceLabel = (src) => {
-      if (isOwnerOnly.value && src === "owner_cash") return "نقداً (كاش)";
-      return ({
-        worker_cash: "كاسة العامل",
-        owner_cash: "مال المالك",
-        supplier_credit: "كريدي مزوّد",
-      }[src] || src);
-    };
-
-    const invoiceStatusBadge = (st) => ({
-      pending: { label: "للمراجعة", cls: "badge-warn" },
-      approved: { label: "معتمدة", cls: "badge-ok" },
-      rejected: { label: "مرفوضة", cls: "badge-danger" },
-      reversed: { label: "معكوسة", cls: "badge-danger" },
-    }[st] || { label: st, cls: "badge-info" });
-
-    const moveTypeLabel = (t, refType) => {
-      if (t === "reversal") {
-        if (refType === "daily_shift" || refType === "shift") return "عكس يومية";
-        if (refType === "stock_invoice" || refType === "invoice") return "عكس فاتورة";
-        return "عكس حركة";
-      }
-      const labels = {
-        sale: "بيع (يومية)",
-        shift_sale: "بيع (يومية)",
-        shift: "بيع (يومية)",
-        shift_reopen: "إرجاع يومية",
-        reopen: "إرجاع يومية",
-        invoice: "شراء (فاتورة)",
-        purchase: "شراء (فاتورة)",
-        invoice_in: "شراء (فاتورة)",
-        stock_invoice: "شراء (فاتورة)",
-        invoice_reverse: "عكس فاتورة",
-        reverse: "عكس فاتورة",
-        inventory_count: "جرد مخزن",
-        waste: "تالف / ضياع",
-        manual: "تعديل يدوي",
-        initial: "رصيد افتتاحي",
-      };
-      if (labels[t]) return labels[t];
-      if (refType === "daily_shift" || refType === "shift") return "حركة يومية";
-      if (refType === "stock_invoice" || refType === "invoice") return "فاتورة مخزن";
-      return t || "حركة مخزن";
-    };
-
-    const stockItemById = (id) => stockItems.value.find((s) => s.id === id) || null;
-    const stockItemNameById = (id) => stockItemById(id)?.name || "—";
-    const memberNameById = (id) => members.value.find((m) => m.id === id)?.display_name || "عامل";
-    const actorNameByUserId = (uid) => {
-      if (!uid) return "";
-      const m = members.value.find((x) => x.user_id === uid);
-      if (m) return m.role === "owner" ? (m.display_name || "المالك") : m.display_name;
-      if (uid === currentUserId.value) return isSuperAdmin.value ? "المشرف" : "المالك";
-      return "";
-    };
-
-    const pendingShifts = computed(() =>
-      unsettledShifts.value.filter((s) => s.status === "pending")
+    const countableIdSet = computed(
+      () => new Set(shiftCountSplit.value.countable.map((x) => x.product.id))
     );
-    const attentionShifts = computed(() =>
-      unsettledShifts.value.filter((s) => s.status === "pending" || s.status === "reopened")
-    );
-    const pendingInvoices = computed(() =>
-      unsettledInvoices.value.filter((i) => i.status === "pending")
-    );
-    const pendingCount = computed(() => pendingShifts.value.length + pendingInvoices.value.length);
+    const isCountableProduct = (prodId) => countableIdSet.value.has(prodId);
 
-    const dueFixedAlerts = computed(() => {
-      const todayMs = Date.parse(`${serverDateStr.value}T00:00:00Z`);
-      return fixedExpenses.value.filter((fe) => {
-        if (fe.paid_at || !fe.reminder_enabled || !fe.due_date) return false;
-        const dueMs = Date.parse(`${fe.due_date}T00:00:00Z`);
-        if (!Number.isFinite(dueMs)) return false;
-        const diffDays = Math.ceil((dueMs - todayMs) / 86400000);
-        return diffDays <= 3;
-      });
+    const addedInShiftByStockId = computed(() => {
+      const map = {};
+      for (const it of todayInvoiceItems.value) {
+        if (!it.stock_item_id) continue;
+        map[it.stock_item_id] = (map[it.stock_item_id] || 0) + Number(it.converted_qty || 0);
+      }
+      return map;
     });
 
-    const monthStats = computed(() => {
-      const approvedShifts = monthShifts.value.filter((s) => s.status === "approved");
-      const salesMi = approvedShifts.reduce((a, s) => a + Number(s.sales_total_mi || 0), 0);
-      const expensesMi = approvedShifts.reduce((a, s) => a + Number(s.expenses_total_mi || 0), 0);
-      const wagesMi = approvedShifts.reduce((a, s) => a + Number(s.wage_mi || 0), 0);
-
-      const approvedInvs = hasFeature("stock")
-        ? monthInvoices.value.filter((i) => i.status === "approved")
-        : [];
-      const invoicesMi = approvedInvs.reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
-      const supplierCreditMi = approvedInvs
-        .filter((i) => i.payment_source === "supplier_credit")
-        .reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
-
-      const fixedPaidMi = fixedExpenses.value
-        .filter((fe) => Boolean(fe.paid_at))
-        .reduce((a, fe) => a + Number(fe.amount_mi || 0), 0);
-      const fixedUnpaidMi = fixedExpenses.value
-        .filter((fe) => !fe.paid_at)
-        .reduce((a, fe) => a + Number(fe.amount_mi || 0), 0);
-
-      const totalExpensesMi = expensesMi + wagesMi + invoicesMi + fixedPaidMi;
-
-      return {
-        salesMi,
-        expensesMi,
-        wagesMi,
-        invoicesMi,
-        supplierCreditMi,
-        fixedPaidMi,
-        fixedUnpaidMi,
-        totalExpensesMi,
-        netMi: salesMi - totalExpensesMi,
-      };
-    });
-
-    const workerSummary = (w) => {
-      const startMs = Date.parse(w.session_started_at || w.created_at || 0);
-      const wShifts = unsettledShifts.value.filter(
-        (s) => s.worker_member_id === w.id && s.status === "approved" && !s.settled && Date.parse(s.created_at) >= startMs
-      );
-      const wInvs = unsettledInvoices.value.filter(
-        (i) => i.worker_member_id === w.id && i.payment_source === "worker_cash" && i.status === "approved" && !i.settled && Date.parse(i.created_at) >= startMs
-      );
-      const lastSett = recentSettlements.value.find(
-        (st) => st.worker_member_id === w.id && Date.parse(st.created_at) >= startMs
-      );
-      const shiftsNetMi = wShifts.reduce((a, s) => a + shiftNetMi(s), 0);
-      const invsPaidMi = wInvs.reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
-      const prevCarryMi = Number(lastSett?.carry_over_mi || 0);
-      return {
-        shifts: wShifts,
-        invoices: wInvs,
-        shiftsCount: wShifts.length,
-        invsCount: wInvs.length,
-        shiftsNetMi,
-        invsPaidMi,
-        prevCarryMi,
-        grossDueMi: shiftsNetMi - invsPaidMi + prevCarryMi,
-      };
-    };
-
-    // ==================== الأرشيف والرسم البياني ====================
-    const archiveYear = ref(new Date().getFullYear());
-    const archiveLoading = ref(false);
-    const archiveMetric = ref("net");
-    const archiveMonths = ref([]);
-    const archiveSelectedMonth = ref("");
-
-    const loadArchiveYear = async (year) => {
-      if (!cafe.value) return;
-      archiveLoading.value = true;
-      try {
-        const cid = cafe.value.id;
-        const startMk = `${year}-01`;
-        const endMk = `${year}-12`;
-
-        const [shRes, invRes, feRes] = await Promise.all([
-          supabase
-            .from("daily_shifts")
-            .select("month_key, sales_total_mi, expenses_total_mi, wage_mi")
-            .eq("cafe_id", cid)
-            .eq("status", "approved")
-            .gte("month_key", startMk)
-            .lte("month_key", endMk),
-          hasFeature("stock")
-            ? supabase
-                .from("stock_invoices")
-                .select("month_key, total_amount_mi")
-                .eq("cafe_id", cid)
-                .eq("status", "approved")
-                .gte("month_key", startMk)
-                .lte("month_key", endMk)
-            : Promise.resolve({ data: [], error: null }),
-          supabase
-            .from("fixed_expenses")
-            .select("month_key, amount_mi, paid_at")
-            .eq("cafe_id", cid)
-            .gte("month_key", startMk)
-            .lte("month_key", endMk),
-        ]);
-
-        if (shRes.error) throw shRes.error;
-
-        const buckets = [];
-        for (let m = 1; m <= 12; m++) {
-          const mk = `${year}-${String(m).padStart(2, "0")}`;
-          buckets.push({
-            monthNum: m,
-            monthKey: mk,
-            label: `${ARABIC_MONTHS[m - 1]} ${year}`,
-            shortName: SHORT_ARABIC_MONTHS[m - 1],
-            salesMi: 0,
-            dailyExpensesMi: 0,
-            wagesMi: 0,
-            invoicesMi: 0,
-            fixedPaidMi: 0,
-            fixedUnpaidMi: 0,
-            expensesMi: 0,
-            netMi: 0,
-            hasData: false,
-          });
-        }
-
-        const byKey = new Map(buckets.map((b) => [b.monthKey, b]));
-
-        for (const s of shRes.data || []) {
-          const b = byKey.get(s.month_key);
-          if (!b) continue;
-          b.salesMi += Number(s.sales_total_mi || 0);
-          b.dailyExpensesMi += Number(s.expenses_total_mi || 0);
-          b.wagesMi += Number(s.wage_mi || 0);
-          b.hasData = true;
-        }
-
-        for (const inv of invRes.data || []) {
-          const b = byKey.get(inv.month_key);
-          if (!b) continue;
-          b.invoicesMi += Number(inv.total_amount_mi || 0);
-          b.hasData = true;
-        }
-
-        for (const fe of feRes.data || []) {
-          const b = byKey.get(fe.month_key);
-          if (!b) continue;
-          if (fe.paid_at) b.fixedPaidMi += Number(fe.amount_mi || 0);
-          else b.fixedUnpaidMi += Number(fe.amount_mi || 0);
-          b.hasData = true;
-        }
-
-        for (const b of buckets) {
-          b.expensesMi = b.dailyExpensesMi + b.wagesMi + b.invoicesMi + b.fixedPaidMi;
-          b.netMi = b.salesMi - b.expensesMi;
-        }
-
-        archiveMonths.value = buckets;
-
-        const active = buckets.filter((b) => b.hasData);
-        if (active.length) {
-          archiveSelectedMonth.value = active[active.length - 1].monthKey;
-        } else {
-          archiveSelectedMonth.value = buckets[0].monthKey;
-        }
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        archiveLoading.value = false;
-      }
-    };
-
-    const navigateTab = (nextTab, nextSub = null) => {
-      let targetTab = nextTab || "home";
-      if (targetTab === "stock" && !hasFeature("stock")) targetTab = "home";
-      if (targetTab === "workers" && isOwnerOnly.value) targetTab = "shifts";
-      const targetSub = targetTab === "stock" ? (nextSub || stockSubTab.value) : stockSubTab.value;
-
-      const sameView =
-        tab.value === targetTab &&
-        (targetTab !== "stock" || stockSubTab.value === targetSub);
-      if (sameView) return;
-
-      if (targetTab === "home") {
-        navStack.length = 0;
-      } else {
-        const top = navStack[navStack.length - 1];
-        if (top && top.tab === targetTab && (targetTab !== "stock" || top.stockSubTab === targetSub)) {
-          navStack.pop();
-        } else {
-          navStack.push({ tab: tab.value, stockSubTab: stockSubTab.value });
-          if (navStack.length > 30) navStack.shift();
-        }
-      }
-
-      tab.value = targetTab;
-      if (targetTab === "stock") stockSubTab.value = targetSub;
-      pushHistoryGuard();
-    };
-
-    const openArchive = async () => {
-      navigateTab("archive");
-      const y = Number(currentServerMonth.value.slice(0, 4)) || new Date().getFullYear();
-      archiveYear.value = y;
-      await loadArchiveYear(y);
-    };
-
-    const changeArchiveYear = async (delta) => {
-      archiveYear.value += delta;
-      await loadArchiveYear(archiveYear.value);
-    };
-
-    const archiveYearTotals = computed(() => {
-      let salesMi = 0;
-      let expensesMi = 0;
-      for (const b of archiveMonths.value) {
-        salesMi += b.salesMi;
-        expensesMi += b.expensesMi;
-      }
-      return { salesMi, expensesMi, netMi: salesMi - expensesMi };
-    });
-
-    const archiveActiveMonths = computed(() =>
-      [...archiveMonths.value].filter((b) => b.hasData).reverse()
-    );
-
-    const archiveFocusMonth = computed(() =>
-      archiveMonths.value.find((b) => b.monthKey === archiveSelectedMonth.value) || archiveMonths.value[0] || null
-    );
-
-    const archiveChart = computed(() => {
-      const topPad = 12;
-      const chartH = 122;
-      const slotW = 348 / 12;
-      const barW = 16;
-
-      const vals = archiveMonths.value.map((b) =>
-        archiveMetric.value === "sales" ? b.salesMi
-          : archiveMetric.value === "expenses" ? b.expensesMi
-          : b.netMi
-      );
-
-      const maxPos = Math.max(0, ...vals);
-      const minNeg = Math.min(0, ...vals);
-      const allZero = maxPos === 0 && minNeg === 0;
-      const span = allZero ? 1 : (maxPos - minNeg);
-      const zeroY = allZero ? (topPad + chartH) : (topPad + (maxPos / span) * chartH);
-
-      const bars = archiveMonths.value.map((b, i) => {
-        const val = vals[i] || 0;
-        const slotX = 6 + i * slotW;
-        const cx = slotX + slotW / 2;
-        const x = cx - barW / 2;
-        let h = 0;
-        let y = zeroY;
-        if (val > 0) {
-          h = Math.max(4, (val / span) * chartH);
-          y = zeroY - h;
-        } else if (val < 0) {
-          h = Math.max(4, (Math.abs(val) / span) * chartH);
-          y = zeroY;
-        } else {
-          h = 2;
-          y = zeroY - 2;
-        }
-
-        let color = "#0f766e";
-        if (archiveMetric.value === "expenses") color = "#d97706";
-        else if (archiveMetric.value === "net" && val < 0) color = "#dc2626";
-        else if (!b.hasData) color = "#cbd5e1";
-
+    const handoverRows = computed(() =>
+      shiftCountSplit.value.countable.map(({ product, stockItem }) => {
+        const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
+        const rawClose = String(handoverState.closing[product.id] ?? "").trim();
+        const hasBoth = rawOpen !== "" && rawClose !== "";
+        const openVal = rawOpen !== "" ? inputToMi(rawOpen) : 0;
+        const closeVal = rawClose !== "" ? inputToMi(rawClose) : 0;
+        const added = Number(addedInShiftByStockId.value[stockItem.id] || 0);
+        const consumed = hasBoth ? openVal + added - closeVal : 0;
+        const isInvalid = hasBoth && consumed < 0;
+        const totalMi = !isInvalid && consumed > 0 ? consumed * Number(product.price_mi || 0) : 0;
         return {
-          monthKey: b.monthKey,
-          shortName: b.shortName,
-          hasData: b.hasData,
-          slotX,
-          slotW,
-          cx,
-          x,
-          y,
-          w: barW,
-          h,
-          color,
+          product,
+          stockItem,
+          hasBoth,
+          openVal,
+          closeVal,
+          added,
+          consumed,
+          isInvalid,
+          totalMi,
         };
-      });
-
-      return { zeroY, bars };
-    });
-
-    const archiveDetail = reactive({
-      month: null,
-      subTab: "summary",
-      loading: false,
-      shifts: [],
-      invoices: [],
-      fixed: [],
-    });
-
-    const openArchiveMonthDetail = async (monthObj) => {
-      archiveDetail.month = monthObj;
-      archiveDetail.subTab = "summary";
-      archiveDetail.loading = true;
-      archiveDetail.shifts = [];
-      archiveDetail.invoices = [];
-      archiveDetail.fixed = [];
-      pushHistoryGuard();
-      try {
-        const cid = cafe.value.id;
-        const mk = monthObj.monthKey;
-        const [msRes, miRes, feRes] = await Promise.all([
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }),
-          hasFeature("stock")
-            ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false })
-            : Promise.resolve({ data: [], error: null }),
-          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
-        ]);
-        archiveDetail.shifts = msRes.error ? [] : (msRes.data || []);
-        archiveDetail.invoices = miRes.error ? [] : (miRes.data || []);
-        archiveDetail.fixed = feRes.error ? [] : (feRes.data || []);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        archiveDetail.loading = false;
-      }
-    };
-
-    // --- مشاركة واتساب ---
-    const whatsappShareUrl = computed(() => {
-      if (!shareCard.value) return "#";
-      return `https://wa.me/?text=${encodeURIComponent(shareCard.value.text)}`;
-    });
-    const openShareCard = (title, lines) => {
-      shareCard.value = {
-        title,
-        text: lines.filter((l) => l !== null && l !== undefined && l !== false).join("\n"),
-      };
-      pushHistoryGuard();
-    };
-    const copyShareCard = async () => {
-      if (!shareCard.value) return;
-      try {
-        await navigator.clipboard.writeText(shareCard.value.text);
-        notify("تم نسخ الرسالة.");
-      } catch {
-        notify("انسخ النص يدوياً من المربّع.", "err");
-      }
-    };
-
-    // --- مفصل تحركات مادة المخزن ---
-    const stockDetail = reactive({ item: null, loading: false, moves: [] });
-
-    const stockDetailSummary = computed(() => {
-      let inQty = 0;
-      let saleQty = 0;
-      let wasteQty = 0;
-      let otherOutQty = 0;
-      for (const mv of stockDetail.moves) {
-        const d = Number(mv.qty_delta || 0);
-        if (d > 0) {
-          inQty += d;
-        } else if (d < 0) {
-          const absD = Math.abs(d);
-          const mt = String(mv.move_type || "");
-          const rt = String(mv.ref_type || "");
-          if (mt === "waste") {
-            wasteQty += absD;
-          } else if (mt.includes("sale") || mt === "shift" || rt === "daily_shift" || rt === "shift") {
-            saleQty += absD;
-          } else {
-            otherOutQty += absD;
-          }
-        }
-      }
-      return { inQty, saleQty, wasteQty, otherOutQty };
-    });
-
-    const loadStockMovements = async (stockItemId) => {
-      if (!cafe.value || !stockItemId) return;
-      stockDetail.loading = true;
-      try {
-        const { data, error } = await supabase
-          .from("stock_movements")
-          .select("id, move_type, qty_delta, qty_after, ref_type, ref_id, note, created_by, created_at")
-          .eq("cafe_id", cafe.value.id)
-          .eq("stock_item_id", stockItemId)
-          .order("created_at", { ascending: false })
-          .limit(50);
-        if (error) throw error;
-        stockDetail.moves = data || [];
-      } catch (e) {
-        notify(translateError(e), "err");
-        stockDetail.moves = [];
-      } finally {
-        stockDetail.loading = false;
-      }
-    };
-
-    const openStockDetail = async (st) => {
-      stockDetail.item = st;
-      stockDetail.moves = [];
-      pushHistoryGuard();
-      await loadStockMovements(st.id);
-    };
-
-    // ==================== الجلسة والبيانات ====================
-    const clearState = () => {
-      currentUserId.value = null;
-      isSuperAdmin.value = false;
-      availableCafes.value = [];
-      cafe.value = null;
-      members.value = [];
-      products.value = [];
-      stockItems.value = [];
-      monthShifts.value = [];
-      unsettledShifts.value = [];
-      monthInvoices.value = [];
-      unsettledInvoices.value = [];
-      fixedExpenses.value = [];
-      recentSettlements.value = [];
-      stockDetail.item = null;
-      stockDetail.moves = [];
-      archiveDetail.month = null;
-      shareCard.value = null;
-      navStack.length = 0;
-      loginForm.password = "";
-      onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-    };
-
-    const checkSession = async (silent = false) => {
-      if (!silent) booting.value = true;
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) {
-          clearState();
-          return;
-        }
-        const { data: rows, error } = await supabase
-          .from("cafe_members")
-          .select("*")
-          .eq("user_id", session.user.id)
-          .eq("active", true);
-        if (error) throw error;
-
-        const adminOrOwner = (rows || []).filter((r) => r.role === "super_admin" || r.role === "owner");
-        if (!adminOrOwner.length) {
-          await supabase.auth.signOut();
-          clearState();
-          notify("هذا الحساب خاص بالعامل ولا يملك صلاحية لوحة المالك.", "err");
-          return;
-        }
-
-        currentUserId.value = session.user.id;
-        isSuperAdmin.value = adminOrOwner.some((r) => r.role === "super_admin");
-        loginForm.password = "";
-
-        const t = await getServerTime().catch(() => null);
-        if (t?.today) {
-          serverDateStr.value = t.today;
-          serverToday.value = `${t.today} • ${t.time_hhmm}`;
-          currentServerMonth.value = t.today.slice(0, 7);
-          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
-        }
-
-        if (isSuperAdmin.value) {
-          const { data: allCafes, error: cErr } = await supabase
-            .from("cafes")
-            .select("*")
-            .order("created_at", { ascending: false });
-          if (cErr) throw cErr;
-          availableCafes.value = allCafes || [];
-        } else {
-          const ids = adminOrOwner.map((r) => r.cafe_id).filter(Boolean);
-          const { data: myCafes, error: cErr } = await supabase
-            .from("cafes")
-            .select("*")
-            .in("id", ids)
-            .order("created_at", { ascending: false });
-          if (cErr) throw cErr;
-          availableCafes.value = myCafes || [];
-        }
-
-        const params = new URLSearchParams(window.location.search);
-        const urlCafeId = params.get("cafe_id");
-        const matched = urlCafeId
-          ? availableCafes.value.find((c) => c.id === urlCafeId)
-          : (availableCafes.value.length === 1 ? availableCafes.value[0] : null);
-
-        if (matched) {
-          await selectCafe(matched.id);
-        }
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        if (!silent) booting.value = false;
-      }
-    };
-
-    const selectCafe = async (cafeId) => {
-      const target = availableCafes.value.find((c) => c.id === cafeId);
-      if (!target) return;
-      cafe.value = target;
-      tab.value = "home";
-      navStack.length = 0;
-      pushHistoryGuard(true);
-      await refreshAll(false);
-    };
-
-    const refreshAll = async (showFeedback = false) => {
-      if (!cafe.value) return;
-      const shouldNotify = showFeedback === true;
-      busy.value = true;
-      refreshing.value = true;
-      try {
-        const cid = cafe.value.id;
-        const [t, cRes, mRes, pRes, stRes, usRes, uiRes, setRes] = await Promise.all([
-          getServerTime().catch(() => null),
-          supabase.from("cafes").select("*").eq("id", cid).single(),
-          supabase.from("cafe_members").select("*").eq("cafe_id", cid).order("slot", { ascending: true }),
-          supabase.from("products").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
-          supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "reopened", "approved"]).order("work_date", { ascending: false }),
-          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "approved"]).order("work_date", { ascending: false }),
-          supabase.from("worker_settlements").select("*").eq("cafe_id", cid).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200),
-        ]);
-
-        if (t?.today) {
-          serverDateStr.value = t.today;
-          serverToday.value = `${t.today} • ${t.time_hhmm}`;
-          currentServerMonth.value = t.today.slice(0, 7);
-          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
-        }
-        if (cRes.error) throw cRes.error;
-        if (mRes.error) throw mRes.error;
-        if (pRes.error) throw pRes.error;
-
-        cafe.value = cRes.data;
-        members.value = mRes.data || [];
-        products.value = pRes.data || [];
-        stockItems.value = stRes.error ? [] : (stRes.data || []);
-        syncCassaDraftPreview();
-        unsettledShifts.value = usRes.error ? [] : (usRes.data || []);
-        unsettledInvoices.value = uiRes.error ? [] : (uiRes.data || []);
-        recentSettlements.value = setRes.error ? [] : (setRes.data || []);
-
-        if (stockDetail.item) {
-          const updated = stockItems.value.find((x) => x.id === stockDetail.item.id);
-          stockDetail.item = updated || null;
-          if (updated) await loadStockMovements(updated.id);
-        }
-
-        await refreshMonthData(false);
-        if (tab.value === "archive") {
-          await loadArchiveYear(archiveYear.value);
-        }
-        if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
-      } catch (e) {
-        notify(translateError(e), "err");
-        logAppError({ cafeId: cafe.value?.id, role: isSuperAdmin.value ? "super_admin" : "owner", screen: "refreshAll", message: e?.message || e });
-      } finally {
-        busy.value = false;
-        refreshing.value = false;
-      }
-    };
-
-    const refreshMonthData = async (manageBusy = true) => {
-      if (!cafe.value) return;
-      if (manageBusy) busy.value = true;
-      try {
-        const cid = cafe.value.id;
-        const mk = currentServerMonth.value;
-        const [msRes, miRes, feRes] = await Promise.all([
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("created_at", { ascending: false }),
-          hasFeature("stock")
-            ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("invoice_number", { ascending: false })
-            : Promise.resolve({ data: [], error: null }),
-          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
-        ]);
-        if (msRes.error) throw msRes.error;
-        monthShifts.value = msRes.data || [];
-        monthInvoices.value = miRes.error ? [] : (miRes.data || []);
-        fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        if (manageBusy) busy.value = false;
-      }
-    };
-
-    const login = async () => {
-      busy.value = true;
-      try {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: loginForm.email,
-          password: loginForm.password,
-        });
-        if (error) throw error;
-        await checkSession(true);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const logout = async () => {
-      try { await supabase.auth.signOut(); } finally { clearState(); }
-    };
-
-    // ==================== 1. منطق اليوميات ====================
-    const shiftModal = reactive({
-      open: false,
-      client_tx_id: "",
-      reopenShiftId: null,
-      work_date: "",
-      shift_type: "full",
-      worker_member_id: "",
-      note: "",
-      auto_approve: true,
-      qtyByProduct: {},
-      expenses: [],
-      extraProductIds: [],
-    });
-
-    const resetShiftTxId = () => { shiftModal.client_tx_id = generateTxId("sh"); };
-
-    const shiftModalProducts = computed(() =>
-      products.value.filter((p) => p.active || shiftModal.extraProductIds.includes(p.id))
+      })
     );
 
-    const shiftFormTotals = computed(() => {
-      let salesMi = 0;
-      for (const p of shiftModalProducts.value) {
-        const q = Number(shiftModal.qtyByProduct[p.id] || 0);
-        if (q > 0) salesMi += q * Number(p.price_mi || 0);
+    const hasInvalidHandover = computed(
+      () => salesEntryMode.value === "shift_count" && handoverRows.value.some((r) => r.isInvalid)
+    );
+
+    const effectiveQtyByProduct = computed(() => {
+      const out = {};
+      for (const p of activeProducts.value) {
+        const q = Number(qtyByProduct[p.id] || 0);
+        if (q > 0) out[p.id] = q;
       }
-      let expensesMi = 0;
-      for (const ex of shiftModal.expenses) {
-        expensesMi += inputToMi(ex.amount_mi_text);
+      if (salesEntryMode.value === "shift_count" && hasStock.value && shiftCountSplit.value.countable.length) {
+        for (const row of handoverRows.value) {
+          delete out[row.product.id];
+          if (row.hasBoth && row.consumed > 0) out[row.product.id] = row.consumed;
+        }
       }
-      return { salesMi, expensesMi };
+      return out;
     });
 
-    const changeShiftProductQty = (productId, delta) => {
-      const cur = Math.round(Number(shiftModal.qtyByProduct[productId] || 0));
-      shiftModal.qtyByProduct[productId] = Math.max(0, Math.min(100000, cur + delta));
-      resetShiftTxId();
+    const recordedSalesList = computed(() => {
+      const map = effectiveQtyByProduct.value;
+      const list = [];
+      for (const p of props.products) {
+        const qty = Number(map[p.id] || 0);
+        if (qty > 0) {
+          list.push({ product: p, qty, amountMi: qty * Number(p.price_mi || 0) });
+        }
+      }
+      return list;
+    });
+
+    const selectedWorkerWageMi = computed(() => {
+      if (!isOwnerWithWorker.value || !selectedWorkerId.value) return 0;
+      const w = props.activeWorkers.find((x) => x.id === selectedWorkerId.value);
+      return Number(w?.default_wage_mi || 0);
+    });
+
+    const salesTotalMi = computed(() =>
+      recordedSalesList.value.reduce((a, ln) => a + ln.amountMi, 0)
+    );
+    const expensesTotalMi = computed(() =>
+      expenses.value.reduce((a, ex) => a + Number(ex.amount_mi || 0), 0)
+    );
+    const shiftNetMi = computed(
+      () => salesTotalMi.value - expensesTotalMi.value - selectedWorkerWageMi.value
+    );
+    const hasDraftData = computed(
+      () =>
+        recordedSalesList.value.length > 0 ||
+        expenses.value.length > 0 ||
+        Object.values(handoverState.opening).some((v) => String(v || "").trim() !== "")
+    );
+
+    const emitDraftSummary = () => {
+      emit("draft-change", {
+        hasData: hasDraftData.value,
+        itemsCount: recordedSalesList.value.length,
+        salesMi: salesTotalMi.value,
+      });
     };
 
-    const addQuickShiftExpense = (label) => {
-      shiftModal.expenses.push({ label, amount_mi_text: "", time: "" });
-      resetShiftTxId();
+    const draftKey = () => (props.cafe?.id ? "cc_owner_cassa_" + props.cafe.id : "");
+
+    const saveDraft = () => {
+      const k = draftKey();
+      if (!k) return;
+      try {
+        localStorage.setItem(
+          k,
+          JSON.stringify({
+            workDate: workDate.value,
+            shiftType: shiftType.value,
+            salesEntryMode: salesEntryMode.value,
+            selectedWorkerId: selectedWorkerId.value,
+            clientTxId: clientTxId.value,
+            shiftNote: shiftNote.value,
+            qtyByProduct: { ...qtyByProduct },
+            expenses: expenses.value,
+            handoverState: {
+              lockedOpening: handoverState.lockedOpening,
+              startedAt: handoverState.startedAt,
+              opening: { ...handoverState.opening },
+              closing: { ...handoverState.closing },
+            },
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      emitDraftSummary();
     };
 
-    const bumpExpenseAmount = (ex, addMi) => {
-      const nextMi = Math.max(0, inputToMi(ex.amount_mi_text) + addMi);
-      ex.amount_mi_text = nextMi > 0 ? formatMi(nextMi) : "";
-      resetShiftTxId();
+    const pickDefaultShiftType = () => {
+      if (!isMultiShiftPattern.value) {
+        shiftType.value = "full";
+        return;
+      }
+      const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
+      shiftType.value = free ? free.val : "evening";
     };
 
-    const openShiftModal = async (reopenShift = null) => {
-      shiftModal.client_tx_id = generateTxId("sh");
-      shiftModal.qtyByProduct = {};
-      shiftModal.expenses = [];
-      shiftModal.extraProductIds = [];
-      shiftModal.auto_approve = true;
+    const clearDraft = () => {
+      Object.keys(qtyByProduct).forEach((k) => delete qtyByProduct[k]);
+      expenses.value = [];
+      unclassifiedExpText.value = "";
+      shiftNote.value = "";
+      selectedWorkerId.value = "";
+      handoverState.lockedOpening = false;
+      handoverState.startedAt = "";
+      handoverState.opening = {};
+      handoverState.closing = {};
+      workDate.value = props.serverDate || workDate.value;
+      clientTxId.value = generateTxId();
+      pickDefaultShiftType();
+      saveDraft();
+    };
 
-      if (reopenShift) {
-        shiftModal.reopenShiftId = reopenShift.id;
-        shiftModal.work_date = reopenShift.work_date;
-        shiftModal.shift_type = isOwnerOnly.value ? "full" : reopenShift.shift_type;
-        shiftModal.worker_member_id = (isOwnerOnly.value || reopenShift.is_owner_shift) ? "" : (reopenShift.worker_member_id || "");
-        shiftModal.note = reopenShift.note || "";
-        busy.value = true;
+    const loadDraft = () => {
+      Object.keys(qtyByProduct).forEach((k) => delete qtyByProduct[k]);
+      expenses.value = [];
+      unclassifiedExpText.value = "";
+      shiftNote.value = "";
+      selectedWorkerId.value = "";
+      handoverState.lockedOpening = false;
+      handoverState.startedAt = "";
+      handoverState.opening = {};
+      handoverState.closing = {};
+      workDate.value = props.serverDate || new Date().toISOString().slice(0, 10);
+      salesEntryMode.value =
+        props.cafe?.settings?.sales_entry_mode === "shift_count" && hasStock.value
+          ? "shift_count"
+          : "direct";
+      clientTxId.value = generateTxId();
+      pickDefaultShiftType();
+
+      const k = draftKey();
+      if (k) {
         try {
-          const [sRes, eRes] = await Promise.all([
-            supabase.from("shift_sales").select("*").eq("shift_id", reopenShift.id),
-            supabase.from("shift_expenses").select("*").eq("shift_id", reopenShift.id),
-          ]);
-          for (const ln of sRes.data || []) {
-            if (ln.product_id) {
-              shiftModal.qtyByProduct[ln.product_id] = Number(ln.qty || 0);
-              shiftModal.extraProductIds.push(ln.product_id);
+          const raw = localStorage.getItem(k);
+          if (raw) {
+            const d = JSON.parse(raw);
+            if (d && typeof d === "object") {
+              if (d.workDate) workDate.value = d.workDate;
+              if (d.shiftType && allowedShiftTypes.value.some((o) => o.val === d.shiftType)) {
+                shiftType.value = d.shiftType;
+              }
+              if (d.salesEntryMode === "shift_count" || d.salesEntryMode === "direct") {
+                salesEntryMode.value = d.salesEntryMode;
+              }
+              if (typeof d.selectedWorkerId === "string") selectedWorkerId.value = d.selectedWorkerId;
+              if (d.clientTxId) clientTxId.value = d.clientTxId;
+              if (typeof d.shiftNote === "string") shiftNote.value = d.shiftNote;
+              if (d.qtyByProduct && typeof d.qtyByProduct === "object") {
+                Object.assign(qtyByProduct, d.qtyByProduct);
+              }
+              if (Array.isArray(d.expenses)) expenses.value = d.expenses;
+              if (d.handoverState && typeof d.handoverState === "object") {
+                handoverState.lockedOpening = Boolean(d.handoverState.lockedOpening);
+                handoverState.startedAt = d.handoverState.startedAt || "";
+                handoverState.opening = { ...(d.handoverState.opening || {}) };
+                handoverState.closing = { ...(d.handoverState.closing || {}) };
+              }
             }
           }
-          shiftModal.expenses = (eRes.data || []).map((ex) => ({
-            label: ex.label || "",
-            amount_mi_text: formatMi(ex.amount_mi),
-            time: ex.expense_time || "",
-          }));
-          shiftModal.open = true;
-          pushHistoryGuard();
-        } catch (e) {
-          notify(translateError(e), "err");
-        } finally {
-          busy.value = false;
+        } catch {
+          // ignore corrupted draft
         }
+      }
+      emitDraftSummary();
+    };
+
+    const resetTxId = () => {
+      clientTxId.value = generateTxId();
+      saveDraft();
+    };
+
+    const loadTodayInvoiceItems = async () => {
+      if (!props.cafe?.id || !hasStock.value || !workDate.value) {
+        todayInvoiceItems.value = [];
+        return;
+      }
+      try {
+        const { data: invs } = await supabase
+          .from("stock_invoices")
+          .select("id, status")
+          .eq("cafe_id", props.cafe.id)
+          .eq("work_date", workDate.value);
+        const ids = (invs || [])
+          .filter((i) => i.status !== "rejected" && i.status !== "reversed")
+          .map((i) => i.id);
+        if (!ids.length) {
+          todayInvoiceItems.value = [];
+          return;
+        }
+        const { data: items } = await supabase
+          .from("stock_invoice_items")
+          .select("stock_item_id, converted_qty")
+          .in("invoice_id", ids);
+        todayInvoiceItems.value = items || [];
+      } catch {
+        todayInvoiceItems.value = [];
+      }
+    };
+
+    const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+
+    const productCategoryClass = (cat) => {
+      const c = String(cat || "").toLowerCase();
+      if (c.includes("ساخن") || c.includes("قهوة") || c === "hot") return "cat-hot";
+      if (c.includes("بارد") || c.includes("ماء") || c === "cold") return "cat-cold";
+      if (c.includes("مأكول") || c.includes("حلوي") || c === "food") return "cat-food";
+      if (c.includes("ترفي") || c.includes("ألعاب") || c.includes("شيش") || c === "fun") return "cat-fun";
+      return "cat-cold";
+    };
+
+    const productStockFooter = (p) => {
+      if (!hasStock.value || !p.stock_item_id || Number(p.stock_deduct_qty || 0) <= 0) {
+        return { text: "تحضير مباشر", cls: "" };
+      }
+      const st = props.stockItems.find((x) => x.id === p.stock_item_id);
+      if (!st) return { text: "تحضير مباشر", cls: "" };
+      let totalDeducted = 0;
+      const effMap = effectiveQtyByProduct.value;
+      for (const prod of props.products) {
+        if (prod.stock_item_id === st.id && Number(prod.stock_deduct_qty || 0) > 0) {
+          totalDeducted += Number(effMap[prod.id] || 0) * Number(prod.stock_deduct_qty || 1);
+        }
+      }
+      const avail = Math.max(0, Number(st.current_qty || 0) - totalDeducted);
+      const deduct = Number(p.stock_deduct_qty || 1);
+      if (avail < deduct) return { text: `نفد (${formatMi(avail)} ${st.unit})`, cls: "danger" };
+      if (st.low_threshold > 0 && avail <= st.low_threshold) {
+        return { text: `منخفض: ${formatMi(avail)} ${st.unit}`, cls: "warn" };
+      }
+      if (deduct > 1) {
+        const cupsLeft = Math.floor(avail / deduct);
+        return { text: `${formatMi(avail)} ${st.unit} (≈${cupsLeft})`, cls: "" };
+      }
+      return { text: `المخزون: ${formatMi(avail)} ${st.unit}`, cls: "" };
+    };
+
+    const selectShiftType = (val) => {
+      shiftType.value = val;
+      resetTxId();
+    };
+
+    const selectAssistantWorker = (id) => {
+      selectedWorkerId.value = id;
+      resetTxId();
+    };
+
+    const onWorkDateChange = () => {
+      resetTxId();
+      loadTodayInvoiceItems();
+    };
+
+    const setSalesEntryMode = (mode) => {
+      salesEntryMode.value = mode;
+      saveDraft();
+    };
+
+    const onHandoverInput = (side, prodId, rawVal) => {
+      handoverState[side][prodId] = formatSpacedIntInput(rawVal);
+      if (side === "opening" && !handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      }
+      resetTxId();
+    };
+
+    const bumpHandoverVal = (side, prodId, delta) => {
+      if (side === "opening" && handoverState.lockedOpening) return;
+      const cur = inputToMi(handoverState[side][prodId] ?? "");
+      onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
+    };
+
+    const fillOpeningFromSystemStock = () => {
+      for (const { product, stockItem } of shiftCountSplit.value.countable) {
+        handoverState.opening[product.id] = formatMi(Math.max(0, Number(stockItem.current_qty || 0)));
+      }
+      handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      resetTxId();
+      emit("notify", { text: "تمت التعبئة برصيد النظام — راجع الأعداد ثم ثبّت الاستلام.", type: "ok" });
+    };
+
+    const toggleOpeningLock = () => {
+      if (!handoverState.lockedOpening) {
+        const hasAny = shiftCountSplit.value.countable.some(
+          ({ product }) => String(handoverState.opening[product.id] ?? "").trim() !== ""
+        );
+        if (!hasAny) {
+          return emit("notify", { text: "أدخل رصيد الاستلام لسلعة واحدة على الأقل أولاً.", type: "err" });
+        }
+        if (!handoverState.startedAt) handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+        handoverState.lockedOpening = true;
+        emit("notify", { text: "تم تثبيت رصيد الاستلام.", type: "ok" });
       } else {
-        shiftModal.reopenShiftId = null;
-        shiftModal.work_date = serverDateStr.value;
-        shiftModal.shift_type = isOwnerOnly.value
-          ? "full"
-          : (cafe.value?.work_pattern === "worker_owner" || cafe.value?.work_pattern === "two_workers" ? "evening" : "full");
-        shiftModal.worker_member_id = "";
-        shiftModal.note = "";
-        shiftModal.open = true;
-        pushHistoryGuard();
+        handoverState.lockedOpening = false;
       }
+      saveDraft();
     };
 
-    const addShiftExpenseRow = () => {
-      shiftModal.expenses.push({ label: "", amount_mi_text: "", time: "" });
-      resetShiftTxId();
-    };
-    const removeShiftExpenseRow = (idx) => {
-      shiftModal.expenses.splice(idx, 1);
-      resetShiftTxId();
-    };
-
-    const submitShiftForm = async () => {
-      const sales = [];
-      for (const p of shiftModalProducts.value) {
-        const qty = Math.round(Number(shiftModal.qtyByProduct[p.id] || 0));
-        if (qty > 0) sales.push({ product_id: p.id, qty });
-      }
-      const expenses = [];
-      for (const ex of shiftModal.expenses) {
-        const amt = inputToMi(ex.amount_mi_text);
-        if (amt > 0) expenses.push({ label: ex.label || "مصروف يومي", amount_mi: amt, time: ex.time || "" });
-      }
-      if (!sales.length && !expenses.length) {
-        return notify(translateError("EMPTY_SHIFT"), "err");
-      }
-
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("submit_shift", {
-          p_client_tx_id: shiftModal.client_tx_id,
-          p_work_date: shiftModal.work_date,
-          p_shift_type: isOwnerOnly.value ? "full" : shiftModal.shift_type,
-          p_sales: sales,
-          p_expenses: expenses,
-          p_note: shiftModal.note,
-          p_session_version: null,
-          p_reopen_shift_id: shiftModal.reopenShiftId,
-          p_cafe_id: cafe.value.id,
-          p_worker_member_id: isOwnerOnly.value ? null : (shiftModal.worker_member_id || null),
-          p_auto_approve: isOwnerOnly.value ? true : shiftModal.auto_approve,
-        });
-        if (error) throw error;
-        shiftModal.open = false;
-        notify(isOwnerOnly.value || shiftModal.auto_approve ? "تم حفظ اليومية." : "تم تسجيل اليومية.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
+    const openSaleModal = async (p) => {
+      saleModal.product = p;
+      saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
+      emit("modal-open");
+      await nextTick();
+      saleInputRef.value?.focus();
     };
 
-    const detailShift = reactive({ shift: null, loading: false, sales: [], expenses: [] });
-    const openShiftDetail = async (s) => {
-      detailShift.shift = s;
-      detailShift.loading = true;
-      detailShift.sales = [];
-      detailShift.expenses = [];
-      pushHistoryGuard();
-      try {
-        const [sRes, eRes] = await Promise.all([
-          supabase.from("shift_sales").select("*").eq("shift_id", s.id),
-          supabase.from("shift_expenses").select("*").eq("shift_id", s.id),
-        ]);
-        detailShift.sales = sRes.data || [];
-        detailShift.expenses = eRes.data || [];
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        detailShift.loading = false;
-      }
+    const bumpSaleQty = (delta) => {
+      const next = Math.max(0, inputToMi(saleModal.qtyText) + delta);
+      saleModal.qtyText = next > 0 ? formatMi(next) : "";
     };
 
-    const approveShiftModal = reactive({ shift: null, wage_mi_text: "0" });
-    const openApproveShiftModal = (s) => {
-      approveShiftModal.shift = s;
-      approveShiftModal.wage_mi_text = formatMi(s.wage_mi);
-      pushHistoryGuard();
-    };
-    const confirmApproveShift = async () => {
-      if (!approveShiftModal.shift) return;
-      busy.value = true;
-      try {
-        const wageMi = approveShiftModal.shift.is_owner_shift ? 0 : inputToMi(approveShiftModal.wage_mi_text);
-        const { error } = await supabase.rpc("approve_shift", {
-          p_shift_id: approveShiftModal.shift.id,
-          p_wage_mi: wageMi,
-        });
-        if (error) throw error;
-        approveShiftModal.shift = null;
-        notify("تم اعتماد اليومية بنجاح.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
+    const confirmSaleModal = () => {
+      if (!saleModal.product) return;
+      const q = inputToMi(saleModal.qtyText);
+      if (q <= 0) return emit("notify", { text: "أدخل كمية أكبر من صفر.", type: "err" });
+      qtyByProduct[saleModal.product.id] = q;
+      saleModal.product = null;
+      resetTxId();
     };
 
-    const reopenShiftAction = async (s) => {
-      const reason = isOwnerOnly.value
-        ? "تعديل من المالك"
-        : await openPromptDialog({
-            title: "إعادة فتح اليومية",
-            message: `سبب إعادة فتح يومية ${s.work_date} (اختياري):`,
-            placeholder: "اكتب السبب ليصل للعامل...",
-            confirmText: "إعادة فتح",
-            confirmClass: "btn-warn",
-          });
-      if (reason === null) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("reopen_shift", { p_shift_id: s.id, p_reason: reason });
-        if (error) throw error;
-        notify("تم فتح اليومية للتعديل.");
-        await refreshAll(false);
-        if (isOwnerOnly.value) {
-          const refreshed = monthShifts.value.find((x) => x.id === s.id) || unsettledShifts.value.find((x) => x.id === s.id);
-          if (refreshed) await openShiftModal(refreshed);
-        }
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
+    const clearProductSale = (prodId) => {
+      delete qtyByProduct[prodId];
+      resetTxId();
     };
 
-    const deleteShiftAction = async (s) => {
-      let reason = "";
-      if (isOwnerOnly.value || s.is_owner_shift) {
-        const ok = await openConfirmDialog({
-          title: "حذف اليومية",
-          message: `تأكيد حذف يومية ${s.work_date} نهائياً؟`,
-          confirmText: "حذف نهائي",
-          confirmClass: "btn-danger",
-        });
-        if (!ok) return;
-        reason = "حذف من لوحة المالك";
-      } else {
-        const inputReason = await openPromptDialog({
-          title: "إلغاء وحذف اليومية",
-          message: `تأكيد حذف يومية ${s.work_date} (${s.worker_name_snapshot}) نهائياً؟ سيصل إشعار للعامل داخل التطبيق.`,
-          placeholder: "سبب الإلغاء (اختياري)...",
-          confirmText: "حذف نهائي",
-          confirmClass: "btn-danger",
-        });
-        if (inputReason === null) return;
-        reason = inputReason;
-      }
-
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("delete_shift", { p_shift_id: s.id, p_reason: reason });
-        if (error) throw error;
-        notify("تم حذف اليومية.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
+    const openDailyExpenseModal = () => {
+      dailyExpModal.open = true;
+      dailyExpModal.selectedTag = CONSUMABLE_QUICK_TAGS[0];
+      dailyExpModal.amountText = "";
+      emit("modal-open");
     };
 
-    // ==================== 2. منطق العمال والتسوية ====================
-    const settleModal = reactive({
-      worker: null,
-      client_tx_id: "",
-      shifts: [],
-      invoices: [],
-      selectedShiftIds: [],
-      selectedInvoiceIds: [],
-      prevCarryMi: 0,
-      paid_mi_text: "0",
-      note: "",
-    });
-
-    const resetSettleTxId = () => { settleModal.client_tx_id = generateTxId("st"); };
-
-    const settleComputed = computed(() => {
-      const shiftsNetMi = settleModal.shifts
-        .filter((s) => settleModal.selectedShiftIds.includes(s.id))
-        .reduce((a, s) => a + shiftNetMi(s), 0);
-      const invsPaidMi = settleModal.invoices
-        .filter((i) => settleModal.selectedInvoiceIds.includes(i.id))
-        .reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
-      const grossDueMi = shiftsNetMi - invsPaidMi + Number(settleModal.prevCarryMi || 0);
-      const absPaidMi = inputToMi(settleModal.paid_mi_text);
-      const signedPaidMi = grossDueMi < 0 ? -absPaidMi : absPaidMi;
-      const nextCarryMi = grossDueMi - signedPaidMi;
-      return { grossDueMi, signedPaidMi, nextCarryMi };
-    });
-
-    const onSettleSelectionChange = () => {
-      resetSettleTxId();
-      settleModal.paid_mi_text = formatMi(Math.abs(settleComputed.value.grossDueMi));
+    const bumpDailyExpAmount = (deltaMi) => {
+      const next = Math.max(0, inputToMi(dailyExpModal.amountText) + deltaMi);
+      dailyExpModal.amountText = next > 0 ? formatMi(next) : "";
     };
 
-    const openSettleModal = async (w) => {
-      busy.value = true;
-      try {
-        const { data: latestRow } = await supabase
-          .from("worker_settlements")
-          .select("carry_over_mi")
-          .eq("cafe_id", cafe.value.id)
-          .eq("worker_member_id", w.id)
-          .gte("created_at", w.session_started_at || w.created_at)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        const sum = workerSummary(w);
-        settleModal.worker = w;
-        settleModal.client_tx_id = generateTxId("st");
-        settleModal.shifts = sum.shifts;
-        settleModal.invoices = sum.invoices;
-        settleModal.selectedShiftIds = sum.shifts.map((s) => s.id);
-        settleModal.selectedInvoiceIds = sum.invoices.map((i) => i.id);
-        settleModal.prevCarryMi = Number(latestRow?.carry_over_mi ?? sum.prevCarryMi ?? 0);
-        settleModal.note = "";
-        settleModal.paid_mi_text = formatMi(Math.abs(settleComputed.value.grossDueMi));
-        pushHistoryGuard();
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const submitSettleWorker = async () => {
-      if (!settleModal.worker) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("settle_worker", {
-          p_worker_member_id: settleModal.worker.id,
-          p_month_key: currentServerMonth.value,
-          p_shift_ids: settleModal.selectedShiftIds,
-          p_invoice_ids: settleModal.selectedInvoiceIds,
-          p_paid_amount_mi: settleComputed.value.signedPaidMi,
-          p_note: settleModal.note,
-          p_client_tx_id: settleModal.client_tx_id,
-        });
-        if (error) throw error;
-        settleModal.worker = null;
-        notify("تمّت التسوية بنجاح.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const workerEditModal = reactive({ worker: null, display_name: "", wage_mi_text: "0" });
-    const openEditWorkerModal = (w) => {
-      workerEditModal.worker = w;
-      workerEditModal.display_name = w.display_name || "";
-      workerEditModal.wage_mi_text = formatMi(w.default_wage_mi);
-      pushHistoryGuard();
-    };
-    const submitEditWorker = async () => {
-      if (!workerEditModal.worker) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("update_worker_wage_name", {
-          p_member_id: workerEditModal.worker.id,
-          p_display_name: workerEditModal.display_name,
-          p_default_wage_mi: inputToMi(workerEditModal.wage_mi_text),
-        });
-        if (error) throw error;
-        workerEditModal.worker = null;
-        notify("تم تحديث بيانات العامل.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const pinModal = reactive({ worker: null, pin: "" });
-    const openPinModal = (w) => {
-      pinModal.worker = w;
-      pinModal.pin = generateRandomPin();
-      pushHistoryGuard();
-    };
-    const submitWorkerPin = async () => {
-      if (!pinModal.worker) return;
-      if (!isStrongPin(pinModal.pin)) return notify(translateError("INVALID_PIN"), "err");
-      busy.value = true;
-      try {
-        const w = pinModal.worker;
-        const pin = pinModal.pin;
-        await callManageAccounts({
-          action: "set_worker_pin",
-          cafe_id: cafe.value.id,
-          slot: w.slot,
-          pin,
-        });
-        pinModal.worker = null;
-        notify("تم تحديث رمز PIN.");
-        openShareCard(`رمز PIN الجديد (${w.display_name})`, [
-          `بيانات دخول العامل — ${cafeDisplayTitle.value}`,
-          `رمز المقهى: ${cafe.value.code}`,
-          `المقعد: ${w.slot}`,
-          `رمز PIN الجديد: ${pin}`,
-        ]);
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const resetModal = reactive({
-      worker: null,
-      new_name: "",
-      new_wage_mi_text: "0",
-      new_pin: "",
-      force: false,
-      canForce: false,
-      warning: "",
-    });
-    const openResetModal = (w) => {
-      resetModal.worker = w;
-      resetModal.new_name = "";
-      resetModal.new_wage_mi_text = formatMi(w.default_wage_mi);
-      resetModal.new_pin = w.user_id ? generateRandomPin() : "";
-      resetModal.force = false;
-      resetModal.canForce = false;
-      resetModal.warning = "";
-      pushHistoryGuard();
-    };
-    const submitResetWorker = async () => {
-      if (!resetModal.worker) return;
-      if (resetModal.worker.user_id && !isStrongPin(resetModal.new_pin)) {
-        return notify(translateError("INVALID_PIN"), "err");
-      }
-      busy.value = true;
-      try {
-        const w = resetModal.worker;
-        const pin = resetModal.new_pin;
-        await callManageAccounts({
-          action: "reset_worker_slot",
-          cafe_id: cafe.value.id,
-          slot: w.slot,
-          new_name: resetModal.new_name,
-          new_wage_mi: inputToMi(resetModal.new_wage_mi_text),
-          new_pin: pin || undefined,
-          force: resetModal.force,
-        });
-        resetModal.worker = null;
-        notify("تم تصفير المقعد لعامل جديد.");
-        if (w.user_id && pin) {
-          openShareCard(`بيانات العامل الجديد (${w.slot})`, [
-            `مرحباً بك في CassaCafe — ${cafeDisplayTitle.value}`,
-            `رمز المقهى: ${cafe.value.code}`,
-            `المقعد: ${w.slot}`,
-            `رمز PIN: ${pin}`,
-          ]);
-        }
-        await refreshAll(false);
-      } catch (e) {
-        if (e?.message === "WORKER_HAS_UNSETTLED_ITEMS") {
-          resetModal.canForce = false;
-          resetModal.force = false;
-          resetModal.warning = `يوجد ${e.details?.pending_shifts || 0} يومية و ${e.details?.pending_invoices || 0} فاتورة غير مُسوّاة. سوّها أولاً قبل التصفير.`;
-        } else if (e?.message === "WORKER_HAS_CARRY_OVER") {
-          resetModal.canForce = true;
-          resetModal.warning = `يوجد رصيد مرحّل بقيمة ${formatMi(e.details?.carry_over_mi || 0)} مي بذمّة العامل السابق.`;
-        }
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // ==================== 3. منطق السلع والأسعار ====================
-    const productModal = reactive({
-      open: false,
-      id: null,
-      name: "",
-      category: "",
-      price_mi_text: "",
-      sale_unit: "كأس",
-      stock_item_id: "",
-      stock_deduct_qty: 1,
-      customCategoryMode: false,
-      customNameMode: false,
-    });
-
-    const allProductCategories = computed(() => {
-      const base = PRODUCT_CATALOG.map((c) => c.category);
-      const custom = [];
-      for (const p of products.value) {
-        const c = String(p.category || "").trim();
-        if (c && c !== "عام" && !base.includes(c) && !custom.includes(c)) {
-          custom.push(c);
-        }
-      }
-      return [...base, ...custom];
-    });
-
-    const currentCategoryPresets = computed(() => {
-      const found = PRODUCT_CATALOG.find((c) => c.category === productModal.category);
-      return found ? found.items : [];
-    });
-
-    const existingProductNames = computed(() =>
-      new Set(products.value.map((p) => String(p.name || "").trim().toLowerCase()))
-    );
-
-    const selectProductCategory = (cat) => {
-      productModal.category = cat;
-      productModal.customCategoryMode = false;
-      const found = PRODUCT_CATALOG.find((c) => c.category === cat);
-      if (!productModal.id) {
-        if (found) {
-          productModal.sale_unit = found.defaultUnit;
-          productModal.customNameMode = false;
-          productModal.name = "";
-        } else {
-          productModal.customNameMode = true;
-        }
-      }
-    };
-
-    const enableCustomCategory = () => {
-      productModal.customCategoryMode = true;
-      productModal.category = "";
-      if (!productModal.id) productModal.customNameMode = true;
-    };
-
-    const selectProductPreset = (preset) => {
-      productModal.name = preset.name;
-      productModal.customNameMode = false;
-      const found = PRODUCT_CATALOG.find((c) => c.category === productModal.category);
-      productModal.sale_unit = preset.unit || found?.defaultUnit || "كأس";
-    };
-
-    const enableCustomProductName = () => {
-      productModal.customNameMode = true;
-      productModal.name = "";
-    };
-
-    const setQuickPrice = (priceMi) => {
-      productModal.price_mi_text = formatMi(priceMi);
-    };
-
-    const bumpProductPrice = (deltaMi) => {
-      const next = Math.max(0, inputToMi(productModal.price_mi_text) + deltaMi);
-      productModal.price_mi_text = next > 0 ? formatMi(next) : "";
-    };
-
-    const openProductModal = (p) => {
-      productModal.open = true;
-      productModal.id = p?.id || null;
-      if (p) {
-        productModal.name = p.name || "";
-        productModal.category = p.category || PRODUCT_CATALOG[0].category;
-        productModal.price_mi_text = formatMi(p.price_mi);
-        productModal.sale_unit = p.sale_unit || "كأس";
-        productModal.stock_item_id = p.stock_item_id || "";
-        productModal.stock_deduct_qty = Number(p.stock_deduct_qty || 1);
-        productModal.customCategoryMode = !allProductCategories.value.includes(productModal.category);
-        productModal.customNameMode = true;
-      } else {
-        productModal.name = "";
-        productModal.category = PRODUCT_CATALOG[0].category;
-        productModal.price_mi_text = "";
-        productModal.sale_unit = PRODUCT_CATALOG[0].defaultUnit;
-        productModal.stock_item_id = "";
-        productModal.stock_deduct_qty = 1;
-        productModal.customCategoryMode = false;
-        productModal.customNameMode = false;
-      }
-      pushHistoryGuard();
-    };
-
-    const saveProduct = async (keepOpen = false) => {
-      if (!productModal.name.trim()) return notify("اختر سلعة أو اكتب اسمها.", "err");
-      const priceMi = inputToMi(productModal.price_mi_text);
-      if (priceMi <= 0) return notify("أدخل سعراً أكبر من صفر.", "err");
-      const linkedStock = hasFeature("stock") && productModal.stock_item_id ? productModal.stock_item_id : null;
-      const catName = productModal.category.trim() || "عام";
-      const payload = {
-        name: productModal.name.trim(),
-        category: catName,
-        price_mi: priceMi,
-        sale_unit: productModal.sale_unit.trim() || "وحدة",
-        stock_item_id: linkedStock,
-        stock_deduct_qty: linkedStock ? Math.max(1, Math.round(Number(productModal.stock_deduct_qty || 1))) : 0,
-        updated_at: new Date().toISOString(),
-      };
-      busy.value = true;
-      try {
-        const { error } = productModal.id
-          ? await supabase.from("products").update(payload).eq("id", productModal.id).eq("cafe_id", cafe.value.id)
-          : await supabase.from("products").insert({ ...payload, cafe_id: cafe.value.id, active: true });
-        if (error) throw error;
-
-        await refreshAll(false);
-
-        if (keepOpen === true && !productModal.id) {
-          notify(`تمت إضافة «${payload.name}» — اختر السلعة التالية.`);
-          productModal.name = "";
-          productModal.price_mi_text = "";
-          productModal.stock_item_id = "";
-          productModal.stock_deduct_qty = 1;
-          productModal.customCategoryMode = false;
-          productModal.category = catName;
-          productModal.customNameMode = !PRODUCT_CATALOG.some((c) => c.category === catName);
-        } else {
-          productModal.open = false;
-          notify("تم حفظ السلعة.");
-        }
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const toggleProductActive = async (p) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("products")
-          .update({ active: !p.active, updated_at: new Date().toISOString() })
-          .eq("id", p.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        p.active = !p.active;
-        notify(p.active ? "تم تفعيل السلعة." : "تم إيقاف السلعة.");
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // ==================== 4. منطق المخزن والفواتير ====================
-    const stockItemModal = reactive({
-      open: false,
-      id: null,
-      name: "",
-      unit: "قارورة",
-      pack_label: "ستيكة",
-      pack_size: 12,
-      unit_cost_mi_text: "0",
-      low_threshold: 5,
-      current_qty: 0,
-    });
-    const applyStockPresetToModal = (preset) => {
-      stockItemModal.name = preset.name;
-      stockItemModal.unit = preset.unit;
-      stockItemModal.pack_label = preset.pack_label;
-      stockItemModal.pack_size = preset.pack_size;
-      stockItemModal.low_threshold = preset.low_threshold;
-    };
-    const openStockItemModal = (st) => {
-      stockItemModal.open = true;
-      stockItemModal.id = st?.id || null;
-      stockItemModal.name = st?.name || "";
-      stockItemModal.unit = st?.unit || "قارورة";
-      stockItemModal.pack_label = st?.pack_label || "ستيكة";
-      stockItemModal.pack_size = Number(st?.pack_size || 12);
-      stockItemModal.unit_cost_mi_text = st ? formatMi(st.unit_cost_mi) : "";
-      stockItemModal.low_threshold = Number(st?.low_threshold || 5);
-      stockItemModal.current_qty = Number(st?.current_qty || 0);
-      pushHistoryGuard();
-    };
-    const saveStockItem = async () => {
-      const payload = {
-        name: stockItemModal.name,
-        unit: stockItemModal.unit || "وحدة",
-        pack_label: stockItemModal.pack_label || stockItemModal.unit,
-        pack_size: Math.max(1, Math.round(Number(stockItemModal.pack_size || 1))),
-        unit_cost_mi: inputToMi(stockItemModal.unit_cost_mi_text),
-        low_threshold: Math.max(0, Math.round(Number(stockItemModal.low_threshold || 0))),
-        updated_at: new Date().toISOString(),
-      };
-      busy.value = true;
-      try {
-        const { error } = stockItemModal.id
-          ? await supabase.from("stock_items").update(payload).eq("id", stockItemModal.id).eq("cafe_id", cafe.value.id)
-          : await supabase.from("stock_items").insert({
-              ...payload,
-              cafe_id: cafe.value.id,
-              current_qty: Math.max(0, Math.round(Number(stockItemModal.current_qty || 0))),
-              active: true,
-            });
-        if (error) throw error;
-        stockItemModal.open = false;
-        notify("تم حفظ مادة المخزن.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-    const toggleStockItemActive = async (st) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("stock_items")
-          .update({ active: !st.active, updated_at: new Date().toISOString() })
-          .eq("id", st.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        st.active = !st.active;
-        notify(st.active ? "تم تفعيل المادة." : "تم إيقاف المادة.");
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const adjustModal = reactive({ item: null, move_type: "inventory_count", qty_delta: 0, note: "" });
-    const openAdjustStockModal = (st, moveType = "inventory_count", defaultDelta = 0) => {
-      adjustModal.item = st;
-      adjustModal.move_type = moveType;
-      adjustModal.qty_delta = defaultDelta;
-      adjustModal.note = "";
-      pushHistoryGuard();
-    };
-    const bumpAdjustDelta = (delta) => {
-      adjustModal.qty_delta = Math.round(Number(adjustModal.qty_delta || 0)) + delta;
-    };
-    const submitAdjustStock = async () => {
-      if (!adjustModal.item || !adjustModal.qty_delta) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("adjust_stock", {
-          p_stock_item_id: adjustModal.item.id,
-          p_move_type: adjustModal.move_type,
-          p_qty_delta: Math.round(Number(adjustModal.qty_delta)),
-          p_note: adjustModal.note,
-        });
-        if (error) throw error;
-        adjustModal.item = null;
-        notify("تم تعديل المخزون.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // --- الفاتورة ---
-    const invoiceModal = reactive({
-      open: false,
-      client_tx_id: "",
-      work_date: "",
-      supplier_name: "",
-      payment_source: "owner_cash",
-      worker_member_id: "",
-      note: "",
-      auto_approve: true,
-      items: [],
-    });
-
-    const invoiceQuickAdd = reactive({
-      open: false,
-      manual: false,
-      name: "",
-      unit: "قارورة",
-      pack_label: "ستيكة",
-      pack_size: 6,
-    });
-
-    const recentSuppliers = computed(() => {
-      const seen = [];
-      for (const inv of [...monthInvoices.value, ...unsettledInvoices.value]) {
-        const name = String(inv.supplier_name || "").trim();
-        if (name && !seen.includes(name)) seen.push(name);
-        if (seen.length >= 6) break;
-      }
-      return seen;
-    });
-
-    const availableStockCatalogPresets = computed(() => {
-      const existing = new Set(stockItems.value.map((s) => String(s.name || "").trim().toLowerCase()));
-      return STOCK_CATALOG.filter((p) => !existing.has(p.name.trim().toLowerCase()));
-    });
-
-    const resetInvoiceTxId = () => { invoiceModal.client_tx_id = generateTxId("inv"); };
-    const invoiceFormTotalMi = computed(() =>
-      invoiceModal.items.reduce((a, ln) => a + inputToMi(ln.line_cost_mi_text), 0)
-    );
-
-    const removeInvoiceLine = (idx) => {
-      invoiceModal.items.splice(idx, 1);
-      resetInvoiceTxId();
-    };
-
-    const recalcInvoiceLineCost = (ln) => {
-      const st = stockItemById(ln.stock_item_id);
-      if (!st || !st.unit_cost_mi) return;
-      const units = ln.by_unit ? Number(ln.pack_qty || 0) : Number(ln.pack_qty || 0) * Number(st.pack_size || 1);
-      ln.line_cost_mi_text = formatMi(units * Number(st.unit_cost_mi));
-    };
-
-    const onInvoiceQtyChange = (ln) => { recalcInvoiceLineCost(ln); resetInvoiceTxId(); };
-    const bumpInvoiceQty = (ln, delta) => {
-      ln.pack_qty = Math.max(1, Math.round(Number(ln.pack_qty || 1)) + delta);
-      onInvoiceQtyChange(ln);
-    };
-
-    const quickPickInvoiceItem = (st) => {
-      const existing = invoiceModal.items.find((ln) => ln.stock_item_id === st.id);
+    const pushTaggedExpenseIfTyped = () => {
+      const amt = inputToMi(dailyExpModal.amountText);
+      if (amt <= 0) return false;
+      const lbl = dailyExpModal.selectedTag;
+      const existing = expenses.value.find((e) => e.label === lbl);
       if (existing) {
-        bumpInvoiceQty(existing, 1);
-        return;
+        existing.amount_mi = amt;
+        existing.time = currentTimeHHMM();
+      } else {
+        expenses.value.push({ label: lbl, amount_mi: amt, time: currentTimeHHMM() });
       }
-      const ln = { stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "" };
-      invoiceModal.items.push(ln);
-      recalcInvoiceLineCost(ln);
-      resetInvoiceTxId();
+      dailyExpModal.amountText = "";
+      resetTxId();
+      return true;
     };
 
-    const createStockItemAndPick = async (spec) => {
-      const cleanName = String(spec.name || "").trim();
-      if (!cleanName) return;
+    const selectDailyExpenseTag = (tag) => {
+      pushTaggedExpenseIfTyped();
+      dailyExpModal.selectedTag = tag;
+    };
 
-      const found = stockItems.value.find((s) => String(s.name || "").trim().toLowerCase() === cleanName.toLowerCase());
-      if (found) {
-        if (!found.active) {
-          await supabase.from("stock_items").update({ active: true, updated_at: new Date().toISOString() }).eq("id", found.id).eq("cafe_id", cafe.value.id);
-          found.active = true;
-        }
-        quickPickInvoiceItem(found);
-        return;
+    const addDailyTaggedExpense = () => {
+      if (!pushTaggedExpenseIfTyped()) {
+        return emit("notify", { text: "أدخل المبلغ بالمليم أولاً.", type: "err" });
       }
+      emit("notify", { text: "تمت إضافة " + dailyExpModal.selectedTag + ".", type: "ok" });
+    };
 
-      busy.value = true;
-      try {
-        const { data, error } = await supabase
-          .from("stock_items")
-          .insert({
-            cafe_id: cafe.value.id,
-            name: cleanName,
-            unit: String(spec.unit || "وحدة").trim() || "وحدة",
-            pack_label: String(spec.pack_label || spec.unit || "عبوة").trim() || "عبوة",
-            pack_size: Math.max(1, Math.round(Number(spec.pack_size || 1))),
-            unit_cost_mi: 0,
-            low_threshold: Math.max(0, Math.round(Number(spec.low_threshold ?? 5))),
-            current_qty: 0,
-            active: true,
-            updated_at: new Date().toISOString(),
-          })
-          .select()
-          .single();
-        if (error) throw error;
-        stockItems.value.push(data);
-        quickPickInvoiceItem(data);
-        notify(`تمت إضافة «${data.name}» للمخزن وللفاتورة.`);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
+    const finishDailyExpenseModal = () => {
+      pushTaggedExpenseIfTyped();
+      dailyExpModal.open = false;
+    };
+
+    const closeDailyExpenseModal = () => {
+      dailyExpModal.open = false;
+      dailyExpModal.amountText = "";
+    };
+
+    const addUnclassifiedExpense = () => {
+      const amt = inputToMi(unclassifiedExpText.value);
+      if (amt <= 0) return emit("notify", { text: "أدخل المبلغ بالمليم أولاً.", type: "err" });
+      expenses.value.push({ label: "مصروف غير مصنف", amount_mi: amt, time: currentTimeHHMM() });
+      unclassifiedExpText.value = "";
+      resetTxId();
+    };
+
+    const removeExpense = (idx) => {
+      expenses.value.splice(idx, 1);
+      resetTxId();
+    };
+
+    const confirmResetCassa = () => {
+      resetConfirmOpen.value = true;
+      emit("modal-open");
+    };
+
+    const executeResetCassa = () => {
+      resetConfirmOpen.value = false;
+      clearDraft();
+      emit("notify", { text: "تم تصفير الكاسة.", type: "ok" });
+    };
+
+    const openCloseModal = () => {
+      if (!props.canWrite) return emit("notify", { text: "وضع القراءة فقط مفعل حالياً.", type: "err" });
+      if (isSlotBlocked(shiftType.value)) {
+        return emit("notify", { text: "هذه الحصة محجوزة مسبقاً في هذا التاريخ.", type: "err" });
       }
+      if (inputToMi(unclassifiedExpText.value) > 0) {
+        return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
+      }
+      if (hasInvalidHandover.value) {
+        return emit("notify", { text: "يوجد صنف رصيد تسليمه أكبر من الاستلام — راجع الجرد.", type: "err" });
+      }
+      if (!recordedSalesList.value.length && !expenses.value.length) {
+        return emit("notify", { text: translateError("EMPTY_SHIFT"), type: "err" });
+      }
+      closeModalOpen.value = true;
+      emit("modal-open");
     };
 
-    const quickCreateStockAndPick = async (preset) => {
-      await createStockItemAndPick(preset);
-    };
-
-    const submitManualStockAndPick = async () => {
-      if (!invoiceQuickAdd.name.trim()) return;
-      await createStockItemAndPick({
-        name: invoiceQuickAdd.name,
-        unit: invoiceQuickAdd.unit,
-        pack_label: invoiceQuickAdd.pack_label,
-        pack_size: invoiceQuickAdd.pack_size,
-        low_threshold: 5,
-      });
-      invoiceQuickAdd.name = "";
-      invoiceQuickAdd.manual = false;
-    };
-
-    const openInvoiceModal = () => {
-      invoiceModal.open = true;
-      invoiceModal.client_tx_id = generateTxId("inv");
-      invoiceModal.work_date = serverDateStr.value;
-      invoiceModal.supplier_name = "";
-      invoiceModal.payment_source = "owner_cash";
-      invoiceModal.worker_member_id = activeWorkers.value[0]?.id || "";
-      invoiceModal.note = "";
-      invoiceModal.auto_approve = true;
-      invoiceModal.items = [];
-      invoiceQuickAdd.open = activeStockItems.value.length === 0;
-      invoiceQuickAdd.manual = false;
-      invoiceQuickAdd.name = "";
-      invoiceQuickAdd.unit = "قارورة";
-      invoiceQuickAdd.pack_label = "ستيكة";
-      invoiceQuickAdd.pack_size = 6;
-      pushHistoryGuard();
-    };
-
-    const submitInvoiceForm = async () => {
-      const items = invoiceModal.items
-        .filter((ln) => ln.stock_item_id && Number(ln.pack_qty) > 0)
-        .map((ln) => ({
-          stock_item_id: ln.stock_item_id,
-          pack_qty: Math.round(Number(ln.pack_qty)),
-          by_unit: Boolean(ln.by_unit),
-          line_cost_mi: inputToMi(ln.line_cost_mi_text),
+    const executeCloseCassa = async () => {
+      if (!navigator.onLine) {
+        return emit("notify", { text: "لا يوجد اتصال بالإنترنت — مسوّدة الكاسة محفوظة محلياً.", type: "err" });
+      }
+      const salesPayload = recordedSalesList.value.map((ln) => ({
+        product_id: ln.product.id,
+        qty: Math.round(ln.qty),
+      }));
+      const expensesPayload = expenses.value
+        .filter((ex) => Number(ex.amount_mi) > 0)
+        .map((ex) => ({
+          label: ex.label || "مصروف يومي",
+          amount_mi: Math.round(Number(ex.amount_mi)),
+          time: ex.time || "",
         }));
-      if (!items.length) return notify(translateError("EMPTY_INVOICE"), "err");
 
-      const src = isOwnerOnly.value && invoiceModal.payment_source === "worker_cash"
-        ? "owner_cash"
-        : invoiceModal.payment_source;
+      let handoverPayload = null;
+      if (salesEntryMode.value === "shift_count" && hasStock.value && shiftCountSplit.value.countable.length) {
+        const items = handoverRows.value
+          .filter((r) => r.hasBoth)
+          .map((r) => ({
+            product_id: r.product.id,
+            stock_item_id: r.stockItem.id,
+            name: r.product.name,
+            unit: r.stockItem.unit,
+            opening_qty: r.openVal,
+            added_qty: r.added,
+            closing_qty: r.closeVal,
+            consumed_qty: r.consumed,
+            price_mi: Number(r.product.price_mi || 0),
+            total_mi: r.totalMi,
+          }));
+        if (items.length) {
+          handoverPayload = {
+            mode: "shift_count",
+            started_at: handoverState.startedAt || new Date(getServerNowMs()).toISOString(),
+            ended_at: new Date(getServerNowMs()).toISOString(),
+            items,
+          };
+        }
+      }
+
+      if (!clientTxId.value) clientTxId.value = generateTxId();
+      saveDraft();
 
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("submit_stock_invoice", {
-          p_client_tx_id: invoiceModal.client_tx_id,
-          p_work_date: invoiceModal.work_date,
-          p_supplier_name: invoiceModal.supplier_name,
-          p_payment_source: src,
-          p_items: items,
-          p_note: invoiceModal.note,
+        await callRpc("submit_shift_with_handover", {
+          p_client_tx_id: clientTxId.value,
+          p_work_date: workDate.value,
+          p_shift_type: isMultiShiftPattern.value ? shiftType.value : "full",
+          p_sales: salesPayload,
+          p_expenses: expensesPayload,
+          p_note: shiftNote.value,
           p_session_version: null,
-          p_cafe_id: cafe.value.id,
-          p_worker_member_id: (!isOwnerOnly.value && src === "worker_cash") ? (invoiceModal.worker_member_id || null) : null,
-          p_auto_approve: isOwnerOnly.value ? true : invoiceModal.auto_approve,
+          p_reopen_shift_id: null,
+          p_cafe_id: props.cafe.id,
+          p_worker_member_id: isOwnerWithWorker.value ? (selectedWorkerId.value || null) : null,
+          p_auto_approve: true,
+          p_handover: handoverPayload,
         });
-        if (error) throw error;
-        invoiceModal.open = false;
-        notify(isOwnerOnly.value || invoiceModal.auto_approve ? "تم حفظ الفاتورة وإضافتها للمخزون." : "تم حفظ الفاتورة.");
-        await refreshAll(false);
+
+        closeModalOpen.value = false;
+        clearDraft();
+        emit("notify", { text: "تم إغلاق الكاسة وحفظ اليومية واعتمادها بنجاح.", type: "ok" });
+        emit("saved");
       } catch (e) {
-        notify(translateError(e), "err");
+        emit("notify", { text: translateError(e), type: "err" });
       } finally {
         busy.value = false;
       }
     };
 
-    const detailInvoice = reactive({ inv: null, loading: false, items: [] });
-    const openInvoiceDetail = async (inv) => {
-      detailInvoice.inv = inv;
-      detailInvoice.loading = true;
-      detailInvoice.items = [];
-      pushHistoryGuard();
-      try {
-        const { data } = await supabase.from("stock_invoice_items").select("*").eq("invoice_id", inv.id);
-        detailInvoice.items = data || [];
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        detailInvoice.loading = false;
-      }
-    };
-
-    const approveInvoiceAction = async (inv) => {
-      const ok = await openConfirmDialog({
-        title: "اعتماد الفاتورة",
-        message: `اعتماد فاتورة #${inv.invoice_number} وإضافة موادها للمخزون؟`,
-        confirmText: "اعتماد",
-        confirmClass: "btn-primary",
-      });
-      if (!ok) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("approve_stock_invoice", { p_invoice_id: inv.id });
-        if (error) throw error;
-        notify("تم اعتماد الفاتورة.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const rejectInvoiceAction = async (inv) => {
-      const reason = await openPromptDialog({
-        title: "رفض الفاتورة",
-        message: `سبب رفض فاتورة #${inv.invoice_number} (اختياري):`,
-        placeholder: "اكتب سبب الرفض...",
-        confirmText: "رفض الفاتورة",
-        confirmClass: "btn-danger",
-      });
-      if (reason === null) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("reject_stock_invoice", { p_invoice_id: inv.id, p_reason: reason });
-        if (error) throw error;
-        notify("تم رفض الفاتورة.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const reverseInvoiceAction = async (inv) => {
-      const reason = await openPromptDialog({
-        title: "عكس الفاتورة",
-        message: `سبب عكس فاتورة #${inv.invoice_number} وخصم كمياتها من المخزون:`,
-        placeholder: "سبب العكس (اختياري)...",
-        confirmText: "عكس الفاتورة",
-        confirmClass: "btn-warn",
-      });
-      if (reason === null) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("reverse_stock_invoice", { p_invoice_id: inv.id, p_reason: reason });
-        if (error) throw error;
-        notify("تم عكس الفاتورة.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // ==================== 5. المصاريف الثابتة والملاحظات ====================
-    const fixedModal = reactive({
-      open: false,
-      title: "",
-      amount_mi_text: "",
-      due_date: "",
-      reminder_enabled: true,
-      is_paid: false,
-    });
-    const openFixedModal = () => {
-      fixedModal.open = true;
-      fixedModal.title = "";
-      fixedModal.amount_mi_text = "";
-      fixedModal.due_date = `${currentServerMonth.value}-01`;
-      fixedModal.reminder_enabled = true;
-      fixedModal.is_paid = false;
-      pushHistoryGuard();
-    };
-    const saveFixedExpense = async () => {
-      const amountMi = inputToMi(fixedModal.amount_mi_text);
-      if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
-      busy.value = true;
-      try {
-        const { error } = await supabase.from("fixed_expenses").insert({
-          cafe_id: cafe.value.id,
-          month_key: currentServerMonth.value,
-          title: fixedModal.title,
-          amount_mi: amountMi,
-          due_date: fixedModal.due_date || null,
-          reminder_enabled: fixedModal.reminder_enabled,
-          paid_at: fixedModal.is_paid ? new Date().toISOString() : null,
-          created_by: currentUserId.value,
-        });
-        if (error) throw error;
-        fixedModal.open = false;
-        notify("تم حفظ المصروف الثابت.");
-        await refreshMonthData();
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-    const markFixedPaid = async (fe) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("fixed_expenses")
-          .update({ paid_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-          .eq("id", fe.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        notify("تم تسجيل الدفع.");
-        await refreshMonthData(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-    const markFixedUnpaid = async (fe) => {
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("fixed_expenses")
-          .update({ paid_at: null, updated_at: new Date().toISOString() })
-          .eq("id", fe.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        notify("تم إلغاء حالة الدفع.");
-        await refreshMonthData(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-    const deleteFixedExpense = async (fe) => {
-      const ok = await openConfirmDialog({
-        title: "حذف المصروف",
-        message: `حذف مصروف «${fe.title}»؟`,
-        confirmText: "حذف",
-        confirmClass: "btn-danger",
-      });
-      if (!ok) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("fixed_expenses")
-          .delete()
-          .eq("id", fe.id)
-          .eq("cafe_id", cafe.value.id);
-        if (error) throw error;
-        notify("تم حذف المصروف.");
-        await refreshMonthData(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const sendFeedback = async () => {
-      if (feedbackNote.value.length < 3) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.from("trial_feedback").insert({
-          cafe_id: cafe.value.id,
-          user_id: currentUserId.value,
-          screen: `owner:${tab.value}`,
-          note: feedbackNote.value,
-        });
-        if (error) throw error;
-        feedbackNote.value = "";
-        notify("تم إرسال الملاحظة للمشرف العام.");
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    // ==================== إغلاق النوافذ والرجوع الداخلي ====================
     const closeTopModal = () => {
-      if (uiDialog.open) { closeUiDialog(false); return true; }
-      if (shareCard.value) { shareCard.value = null; return true; }
-      if (tab.value === "cassa" && ownerCassaRef.value?.closeTopModal?.()) return true;
-      if (adjustModal.item) { adjustModal.item = null; return true; }
-      if (detailShift.shift) { detailShift.shift = null; return true; }
-      if (detailInvoice.inv) { detailInvoice.inv = null; return true; }
-      if (approveShiftModal.shift) { approveShiftModal.shift = null; return true; }
-      if (workerEditModal.worker) { workerEditModal.worker = null; return true; }
-      if (pinModal.worker) { pinModal.worker = null; return true; }
-      if (resetModal.worker) { resetModal.worker = null; return true; }
-      if (stockItemModal.open) { stockItemModal.open = false; return true; }
-      if (archiveDetail.month) { archiveDetail.month = null; return true; }
-      if (stockDetail.item) { stockDetail.item = null; return true; }
-      if (shiftModal.open) { shiftModal.open = false; return true; }
-      if (settleModal.worker) { settleModal.worker = null; return true; }
-      if (productModal.open) { productModal.open = false; return true; }
-      if (invoiceModal.open) { invoiceModal.open = false; return true; }
-      if (fixedModal.open) { fixedModal.open = false; return true; }
+      if (resetConfirmOpen.value) { resetConfirmOpen.value = false; return true; }
+      if (closeModalOpen.value) {
+        if (!busy.value) closeModalOpen.value = false;
+        return true;
+      }
+      if (dailyExpModal.open) { closeDailyExpenseModal(); return true; }
+      if (saleModal.product) { saleModal.product = null; return true; }
       return false;
     };
 
-    const goBackInApp = () => {
-      if (closeTopModal()) return;
+    expose({ closeTopModal });
 
-      if (tab.value === "home") {
-        navStack.length = 0;
-        return;
-      }
-
-      while (navStack.length) {
-        const prev = navStack.pop();
-        let targetTab = prev.tab || "home";
-        if (targetTab === "stock" && !hasFeature("stock")) targetTab = "home";
-        if (targetTab === "workers" && isOwnerOnly.value) targetTab = "shifts";
-        const targetSub = targetTab === "stock" ? (prev.stockSubTab || "items") : stockSubTab.value;
-
-        if (targetTab === tab.value && (targetTab !== "stock" || targetSub === stockSubTab.value)) {
-          continue;
-        }
-        tab.value = targetTab;
-        if (targetTab === "stock") stockSubTab.value = targetSub;
-        return;
-      }
-
-      tab.value = "home";
-    };
-
-    const onPopState = (e) => {
-      if (!currentUserId.value || !cafe.value) return;
-      const st = e.state;
-      if (!st || !st.guard) {
-        pushHistoryGuard(true);
-      }
-      goBackInApp();
-    };
-
-    onMounted(() => {
-      history.replaceState({ ccApp: true, sentinel: true }, "");
-      window.addEventListener("popstate", onPopState);
-      document.addEventListener("click", ensureBackGuard, { passive: true });
-      checkSession(false);
+    watch(() => props.cafe?.id, () => {
+      loadDraft();
+      loadTodayInvoiceItems();
     });
 
-    onUnmounted(() => {
-      window.removeEventListener("popstate", onPopState);
-      document.removeEventListener("click", ensureBackGuard);
+    watch([salesTotalMi, hasDraftData], emitDraftSummary);
+
+    onMounted(() => {
+      loadDraft();
+      loadTodayInvoiceItems();
     });
 
     return {
-      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS, QUICK_PRICES_MI, QUICK_UNITS, STOCK_CATALOG,
-      booting, busy, refreshing, currentUserId, isSuperAdmin, availableCafes, cafe,
-      formatCafeTitle, cafeDisplayTitle,
-      serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
-      tab, stockSubTab, stockFilter, menuSearch, feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef,
-      navigateTab, goBackInApp, pushHistoryGuard,
-      uiDialog, uiDialogInputRef, closeUiDialog,
-      products, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
-      activeBottomNav, headerInfo,
-      monthShifts, groupedMonthShifts, expandedDays, toggleDayExpand, dayShiftTypesLabel,
-      attentionShifts, pendingShifts, monthInvoices, pendingInvoices,
-      fixedExpenses, dueFixedAlerts, recentSettlements,
-      subDaysLeft, canWrite, isOwnerOnly, ownerWorksInShift, cassaDraft, onCassaDraftChange, onCassaSaved,
-      pendingCount, monthStats,
-      loginForm, toast, notify,
-      archiveYear, archiveLoading, archiveMetric, archiveSelectedMonth, archiveYearTotals,
-      archiveActiveMonths, archiveFocusMonth, archiveChart, archiveDetail,
-      openArchive, changeArchiveYear, openArchiveMonthDetail,
-      stockDetail, stockDetailSummary,
-      allProductCategories, currentCategoryPresets, existingProductNames,
-      selectProductCategory, enableCustomCategory, selectProductPreset, enableCustomProductName, setQuickPrice, bumpProductPrice,
-      shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
-      settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      productModal, stockItemModal, applyStockPresetToModal, adjustModal,
-      invoiceModal, invoiceQuickAdd, recentSuppliers, availableStockCatalogPresets, invoiceFormTotalMi, detailInvoice, fixedModal,
-      WORK_PATTERNS, FEATURE_LABELS,
-      hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime, shiftNetMi, shiftTypeLabel, shiftStatusBadge,
-      paymentSourceLabel, invoiceStatusBadge, moveTypeLabel, stockItemById, stockItemNameById, memberNameById, actorNameByUserId, workerSummary, generateRandomPin,
-      login, logout, selectCafe, refreshAll, refreshMonthData, copyShareCard,
-      openStockDetail,
-      changeShiftProductQty, addQuickShiftExpense, bumpExpenseAmount,
-      openShiftModal, resetShiftTxId, addShiftExpenseRow, removeShiftExpenseRow, submitShiftForm,
-      openShiftDetail, openApproveShiftModal, confirmApproveShift, reopenShiftAction, deleteShiftAction,
-      openSettleModal, resetSettleTxId, onSettleSelectionChange, submitSettleWorker,
-      openEditWorkerModal, submitEditWorker, openPinModal, submitWorkerPin, openResetModal, submitResetWorker,
-      openProductModal, saveProduct, toggleProductActive,
-      openStockItemModal, saveStockItem, toggleStockItemActive, openAdjustStockModal, bumpAdjustDelta, submitAdjustStock,
-      openInvoiceModal, resetInvoiceTxId, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
-      quickPickInvoiceItem, quickCreateStockAndPick, submitManualStockAndPick,
-      submitInvoiceForm, openInvoiceDetail, approveInvoiceAction, rejectInvoiceAction, reverseInvoiceAction,
-      openFixedModal, saveFixedExpense, markFixedPaid, markFixedUnpaid, deleteFixedExpense, sendFeedback,
+      CONSUMABLE_QUICK_TAGS,
+      QUICK_EXP_BUMPS,
+      formatWorkDateAr,
+      busy,
+      workDate,
+      shiftType,
+      allowedShiftTypes,
+      takenSlots,
+      isSlotBlocked,
+      selectedWorkerId,
+      selectedWorkerWageMi,
+      salesEntryMode,
+      shiftNote,
+      hasStock,
+      isMultiShiftPattern,
+      isOwnerWithWorker,
+      activeProducts,
+      shiftCountSplit,
+      handoverState,
+      handoverRows,
+      isCountableProduct,
+      qtyByProduct,
+      expenses,
+      unclassifiedExpText,
+      recordedSalesList,
+      salesTotalMi,
+      expensesTotalMi,
+      shiftNetMi,
+      hasDraftData,
+      saleInputRef,
+      saleModal,
+      dailyExpModal,
+      closeModalOpen,
+      resetConfirmOpen,
+      formatMi,
+      inputToMi,
+      formatSpacedIntInput,
+      shiftTypeLabel,
+      productCategoryClass,
+      productStockFooter,
+      selectShiftType,
+      selectAssistantWorker,
+      onWorkDateChange,
+      setSalesEntryMode,
+      onHandoverInput,
+      bumpHandoverVal,
+      fillOpeningFromSystemStock,
+      toggleOpeningLock,
+      openSaleModal,
+      bumpSaleQty,
+      confirmSaleModal,
+      clearProductSale,
+      openDailyExpenseModal,
+      selectDailyExpenseTag,
+      bumpDailyExpAmount,
+      addDailyTaggedExpense,
+      finishDailyExpenseModal,
+      closeDailyExpenseModal,
+      addUnclassifiedExpense,
+      removeExpense,
+      confirmResetCassa,
+      executeResetCassa,
+      openCloseModal,
+      executeCloseCassa,
+      resetTxId,
     };
   },
-}).mount("#app");
+  template: `
+    <div>
+      <!-- ملخص الكاسة الحيّة -->
+      <div class="cc-cassa-hero">
+        <div class="cc-cassa-hero-top">
+          <div class="cc-cassa-lbl">صافي الكاسة الحالية</div>
+          <div class="cc-cassa-val">
+            <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> <small>مي</small>
+          </div>
+        </div>
+        <div class="cc-cassa-split">
+          <div>
+            <div class="cc-cassa-lbl">المبيعات ▲</div>
+            <strong><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong>
+          </div>
+          <div>
+            <div class="cc-cassa-lbl">{{ selectedWorkerWageMi > 0 ? 'المصاريف + الأجر ▼' : 'المصاريف ▼' }}</div>
+            <strong><bdi class="num-ltr">{{ formatMi(expensesTotalMi + selectedWorkerWageMi) }}</bdi> مي</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- التاريخ (قابل للتعديل للمالك) في الأعلى + سطر الحصص الكامل في الأسفل -->
+      <div class="card" style="padding:10px 12px;">
+        <div class="row" style="gap:8px; flex-wrap:nowrap;">
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
+              📅 {{ formatWorkDateAr(workDate) }}
+            </div>
+            <input
+              type="date"
+              v-model="workDate"
+              @change="onWorkDateChange"
+              class="ltr"
+              style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
+            />
+          </div>
+          <button
+            v-if="hasDraftData"
+            type="button"
+            class="btn btn-sm btn-danger-soft"
+            style="align-self:flex-end; height:38px;"
+            @click="confirmResetCassa"
+          >
+            تصفير
+          </button>
+        </div>
+
+        <div v-if="isMultiShiftPattern" style="margin-top:9px;">
+          <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+            <button
+              type="button"
+              v-for="opt in allowedShiftTypes"
+              :key="opt.val"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: shiftType === opt.val }"
+              style="padding:8px 4px; font-size:0.84rem;"
+              @click="selectShiftType(opt.val)"
+            >
+              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="isOwnerWithWorker" style="margin-top:8px;">
+          <div class="muted" style="font-size:0.76rem; margin-bottom:4px;">احتساب أجر العامل المساعد اليوم:</div>
+          <div class="cc-chips" style="margin:0;">
+            <button
+              type="button"
+              class="cc-chip cc-tap"
+              :class="{ active: selectedWorkerId === '' }"
+              @click="selectAssistantWorker('')"
+            >
+              بدون أجر
+            </button>
+            <button
+              type="button"
+              v-for="w in activeWorkers"
+              :key="w.id"
+              class="cc-chip cc-tap"
+              :class="{ active: selectedWorkerId === w.id }"
+              @click="selectAssistantWorker(w.id)"
+            >
+              {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
+            </button>
+          </div>
+        </div>
+
+        <div v-if="isSlotBlocked(shiftType)" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+          <template v-if="takenSlots.includes('full')">
+            ⚠️ تم تسجيل «يوم كامل» مسبقاً في هذا التاريخ.
+          </template>
+          <template v-else-if="shiftType === 'full'">
+            ⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً في هذا التاريخ.
+          </template>
+          <template v-else>
+            ⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصة في هذا التاريخ.
+          </template>
+        </div>
+      </div>
+
+      <!-- تبديل طريقة الإدخال عند وجود سلع مربوطة بالمخزن -->
+      <div v-if="hasStock && shiftCountSplit.countable.length" class="cc-segment">
+        <button
+          type="button"
+          class="cc-seg-btn cc-tap"
+          :class="{ active: salesEntryMode === 'shift_count' }"
+          @click="setSalesEntryMode('shift_count')"
+        >
+          📦 جرد الوردية
+        </button>
+        <button
+          type="button"
+          class="cc-seg-btn cc-tap"
+          :class="{ active: salesEntryMode === 'direct' }"
+          @click="setSalesEntryMode('direct')"
+        >
+          ☕ إدخال مباشر
+        </button>
+      </div>
+
+      <!-- أ) جرد الوردية (استلام <- تسليم) -->
+      <div v-if="salesEntryMode === 'shift_count' && hasStock && shiftCountSplit.countable.length" class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.94rem;">جرد الوردية (استلام ← تسليم)</strong>
+            <div class="muted" style="font-size:0.75rem;">سجّل رصيد البدء ثم النهاية ليُحسب المستهلك تلقائياً</div>
+          </div>
+          <span v-if="handoverState.lockedOpening" class="badge badge-ok">✓ تم الاستلام</span>
+        </div>
+
+        <div class="cc-quick-grid" style="margin-bottom:10px;">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            @click="fillOpeningFromSystemStock"
+            :disabled="handoverState.lockedOpening"
+          >
+            ⚡ تعبئة برصيد النظام
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="handoverState.lockedOpening ? 'btn-outline' : 'btn-primary'"
+            @click="toggleOpeningLock"
+          >
+            {{ handoverState.lockedOpening ? 'تعديل الاستلام' : '✓ تثبيت الاستلام' }}
+          </button>
+        </div>
+
+        <div
+          v-for="row in handoverRows"
+          :key="row.product.id"
+          class="cc-handover-row"
+          :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
+        >
+          <div class="row" style="margin-bottom:6px;">
+            <strong style="font-size:0.9rem;">{{ row.product.name }}</strong>
+            <span class="muted" style="font-size:0.78rem;">
+              <bdi class="num-ltr">{{ formatMi(row.product.price_mi) }}</bdi> مي / {{ row.stockItem.unit }}
+            </span>
+          </div>
+
+          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
+                الاستلام ({{ row.stockItem.unit }})
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, -1)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1;"
+                  :disabled="handoverState.lockedOpening"
+                  :value="handoverState.opening[row.product.id] ?? ''"
+                  @input="onHandoverInput('opening', row.product.id, $event.target.value)"
+                  :placeholder="String(row.stockItem.current_qty)"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, 1)">+</button>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
+                التسليم (النهاية)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1;"
+                  :value="handoverState.closing[row.product.id] ?? ''"
+                  @input="onHandoverInput('closing', row.product.id, $event.target.value)"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, 1)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:6px; font-size:0.78rem;">
+            <span v-if="row.added > 0" class="badge badge-info">+ وارد فواتير: <bdi class="num-ltr">{{ row.added }}</bdi></span>
+            <span v-else class="muted" style="font-size:0.74rem;">رصيد النظام: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
+            <strong v-if="row.isInvalid" style="color:var(--danger);">⚠️ التسليم أكبر من الاستلام</strong>
+            <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
+              المستهلك: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
+            </strong>
+            <span v-else class="muted">{{ row.hasBoth ? 'المستهلك: 0' : 'أدخل الاستلام والتسليم' }}</span>
+          </div>
+        </div>
+
+        <!-- أصناف التحضير المباشر -->
+        <div v-if="shiftCountSplit.direct.length" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+          <strong style="display:block; font-size:0.86rem; color:var(--muted); margin-bottom:8px;">أصناف التحضير المباشر</strong>
+          <div class="cc-prod-grid">
+            <button
+              v-for="item in shiftCountSplit.direct"
+              :key="item.product.id"
+              type="button"
+              class="cc-prod-card cc-tap"
+              :class="[productCategoryClass(item.product.category), qtyByProduct[item.product.id] > 0 ? 'registered' : '']"
+              @click="openSaleModal(item.product)"
+            >
+              <div class="cc-prod-title">{{ item.product.name }}</div>
+              <div v-if="qtyByProduct[item.product.id] > 0" class="cc-prod-sold">
+                ✓ <bdi class="num-ltr">{{ qtyByProduct[item.product.id] }}</bdi> {{ item.product.sale_unit }}
+              </div>
+              <div v-else class="cc-prod-price">
+                <bdi class="num-ltr">{{ formatMi(item.product.price_mi) }}</bdi> مي / {{ item.product.sale_unit }}
+              </div>
+              <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
+                {{ productStockFooter(item.product).text }}
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ب) الإدخال المباشر بالبطاقات -->
+      <div v-else class="card">
+        <strong style="display:block; font-size:0.92rem; margin-bottom:8px;">اضغط على السلعة لتسجيل البيع</strong>
+        <div v-if="!activeProducts.length" style="text-align:center; padding:14px 4px;">
+          <p class="muted" style="margin:0 0 12px;">لم تضف سلع المقهى بعد (القهوة، الماء، الشاي...).</p>
+          <button type="button" class="btn btn-primary" @click="$emit('open-menu')">
+            + إضافة سلع المقهى الآن
+          </button>
+        </div>
+        <div v-else class="cc-prod-grid">
+          <button
+            v-for="p in activeProducts"
+            :key="p.id"
+            type="button"
+            class="cc-prod-card cc-tap"
+            :class="[productCategoryClass(p.category), qtyByProduct[p.id] > 0 ? 'registered' : '']"
+            @click="openSaleModal(p)"
+          >
+            <div class="cc-prod-title">{{ p.name }}</div>
+            <div v-if="qtyByProduct[p.id] > 0" class="cc-prod-sold">
+              ✓ <bdi class="num-ltr">{{ qtyByProduct[p.id] }}</bdi> {{ p.sale_unit }}
+            </div>
+            <div v-else class="cc-prod-price">
+              <bdi class="num-ltr">{{ formatMi(p.price_mi) }}</bdi> مي / {{ p.sale_unit }}
+            </div>
+            <div class="cc-prod-foot" :class="productStockFooter(p).cls">
+              {{ productStockFooter(p).text }}
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- المصاريف اليومية -->
+      <div class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <strong>المصاريف اليومية ({{ expenses.length }})</strong>
+          <button type="button" class="btn btn-sm btn-primary" @click="openDailyExpenseModal">
+            + مواد يومية (بالضغط)
+          </button>
+        </div>
+
+        <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
+          <input
+            type="tel"
+            inputmode="numeric"
+            :value="unclassifiedExpText"
+            @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
+            class="ltr"
+            style="flex:1; text-align:center; font-weight:700;"
+            placeholder="مصروف آخر بالمليم..."
+          />
+          <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
+        </form>
+
+        <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
+          لا توجد مصاريف يومية مسجّلة.
+        </div>
+        <div v-for="(ex, idx) in expenses" :key="idx" class="cc-cassa-list-row">
+          <div style="min-width:0; flex:1;">
+            <strong style="font-size:0.88rem;">{{ ex.label }}</strong>
+            <span v-if="ex.time" class="muted num-ltr" style="margin-right:6px; font-size:0.75rem;">{{ ex.time }}</span>
+          </div>
+          <div class="row" style="flex-wrap:nowrap; gap:6px;">
+            <strong style="color:var(--danger); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ex.amount_mi) }}</bdi> مي</strong>
+            <button type="button" class="btn btn-sm btn-danger-soft" @click="removeExpense(idx)">×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- المبيعات المسجّلة -->
+      <div class="card" v-if="recordedSalesList.length">
+        <div class="row" style="margin-bottom:6px;">
+          <strong>مبيعات الكاسة ({{ recordedSalesList.length }})</strong>
+          <span class="badge badge-ok">محفوظة تلقائياً</span>
+        </div>
+        <div v-for="ln in recordedSalesList" :key="ln.product.id" class="cc-cassa-list-row">
+          <div style="min-width:0; flex:1;">
+            <strong style="font-size:0.88rem;">{{ ln.product.name }}</strong>
+            <span class="muted" style="margin-right:4px; font-size:0.8rem;">(<bdi class="num-ltr">{{ ln.qty }}</bdi> {{ ln.product.sale_unit }})</span>
+          </div>
+          <div class="row" style="flex-wrap:nowrap; gap:6px;">
+            <strong style="color:var(--ok); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ln.amountMi) }}</bdi> مي</strong>
+            <button
+              v-if="salesEntryMode === 'direct' || !isCountableProduct(ln.product.id)"
+              type="button"
+              class="btn btn-sm btn-danger-soft"
+              @click="clearProductSale(ln.product.id)"
+            >×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ملاحظة اختيارية -->
+      <div class="card" style="padding:10px;">
+        <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetTxId" placeholder="ملاحظة اختيارية لليومية..." />
+      </div>
+
+      <!-- زر إغلاق الكاسة -->
+      <button
+        type="button"
+        class="btn btn-primary btn-block"
+        style="min-height:48px; font-size:0.96rem;"
+        :disabled="busy || !canWrite"
+        @click="openCloseModal"
+      >
+        🔒 إغلاق الكاسة وحفظ يومية ({{ workDate }})
+      </button>
+
+      <!-- نافذة تسجيل كمية سلعة -->
+      <div v-if="saleModal.product" class="modal-backdrop" style="z-index:65;" @click.self="saleModal.product = null">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">{{ saleModal.product.name }}</h3>
+              <div class="muted" style="font-size:0.82rem;">
+                <bdi class="num-ltr">{{ formatMi(saleModal.product.price_mi) }}</bdi> مي / {{ saleModal.product.sale_unit }}
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" @click="saleModal.product = null">إغلاق</button>
+          </div>
+
+          <form @submit.prevent="confirmSaleModal">
+            <div class="field">
+              <label>الكمية المباعة ({{ saleModal.product.sale_unit }})</label>
+              <div class="cc-chips">
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(-1)">-1</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(1)">+1</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(5)">+5</button>
+                <button type="button" class="cc-chip cc-tap ltr" @click="bumpSaleQty(10)">+10</button>
+                <button type="button" class="cc-chip cc-tap" @click="saleModal.qtyText = ''">مسح</button>
+              </div>
+              <input
+                ref="saleInputRef"
+                type="tel"
+                inputmode="numeric"
+                :value="saleModal.qtyText"
+                @input="saleModal.qtyText = formatSpacedIntInput($event.target.value)"
+                class="ltr"
+                style="text-align:center; font-size:1.3rem; font-weight:800; padding:10px;"
+                placeholder="0"
+              />
+            </div>
+
+            <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:12px;">
+              <div class="row">
+                <span class="muted">المجموع:</span>
+                <strong style="color:var(--primary); font-size:1.05rem;">
+                  <bdi class="num-ltr">{{ formatMi(inputToMi(saleModal.qtyText) * Number(saleModal.product.price_mi || 0)) }}</bdi> مي
+                </strong>
+              </div>
+            </div>
+
+            <div class="row" style="gap:8px;">
+              <button type="submit" class="btn btn-primary" style="flex:2;">✓ حفظ الكمية</button>
+              <button
+                v-if="qtyByProduct[saleModal.product.id] > 0"
+                type="button"
+                class="btn btn-danger-soft"
+                style="flex:1;"
+                @click="clearProductSale(saleModal.product.id); saleModal.product = null"
+              >حذف</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- نافذة المواد اليومية -->
+      <div v-if="dailyExpModal.open" class="modal-backdrop" style="z-index:65;" @click.self="closeDailyExpenseModal">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:10px;">
+            <h3 style="margin:0;">المصاريف والمواد اليومية</h3>
+            <button type="button" class="btn btn-sm btn-outline" @click="closeDailyExpenseModal">إغلاق</button>
+          </div>
+
+          <div class="cc-chips" style="margin-bottom:10px; max-height:175px; overflow-y:auto;">
+            <button
+              v-for="tag in CONSUMABLE_QUICK_TAGS"
+              :key="tag"
+              type="button"
+              class="cc-chip cc-tap"
+              :class="{ active: dailyExpModal.selectedTag === tag }"
+              @click="selectDailyExpenseTag(tag)"
+            >
+              {{ tag }}
+            </button>
+          </div>
+
+          <form @submit.prevent="addDailyTaggedExpense">
+            <div class="field">
+              <label>المبلغ بالمليم ({{ dailyExpModal.selectedTag }})</label>
+              <div class="cc-chips">
+                <button
+                  type="button"
+                  v-for="amt in QUICK_EXP_BUMPS"
+                  :key="amt"
+                  class="cc-chip cc-tap num-ltr"
+                  @click="bumpDailyExpAmount(amt)"
+                >
+                  +{{ formatMi(amt) }}
+                </button>
+                <button type="button" class="cc-chip cc-tap" @click="dailyExpModal.amountText = ''">مسح</button>
+              </div>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="dailyExpModal.amountText"
+                @input="dailyExpModal.amountText = formatSpacedIntInput($event.target.value)"
+                class="ltr"
+                style="text-align:center; font-size:1.3rem; font-weight:800; padding:10px;"
+                placeholder="0"
+              />
+            </div>
+
+            <div class="cc-quick-grid" style="margin-bottom:0;">
+              <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark);">+ إضافة</button>
+              <button type="button" class="btn btn-primary" @click="finishDailyExpenseModal">✓ حفظ وإغلاق</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- نافذة تأكيد إغلاق الكاسة -->
+      <div v-if="closeModalOpen" class="modal-backdrop" style="z-index:65;" @click.self="!busy && (closeModalOpen = false)">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;">إغلاق كاسة <bdi class="num-ltr">{{ workDate }}</bdi></h3>
+              <div class="muted" style="font-size:0.82rem;">{{ formatWorkDateAr(workDate) }} • {{ shiftTypeLabel(shiftType) }}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
+          </div>
+
+          <div class="card" style="background:#f9fafb; line-height:1.95; font-size:0.9rem;">
+            <div class="row"><span>إجمالي المبيعات</span><strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong></div>
+            <div class="row"><span>المصاريف اليومية</span><strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(expensesTotalMi) }}</bdi> مي</strong></div>
+            <div v-if="selectedWorkerWageMi > 0" class="row"><span>أجر العامل المساعد</span><strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(selectedWorkerWageMi) }}</bdi> مي</strong></div>
+            <hr class="divider" />
+            <div class="row" style="font-size:1.05rem;">
+              <strong>الصافي المحفوظ</strong>
+              <strong :style="{ color: shiftNetMi >= 0 ? 'var(--primary)' : 'var(--danger)' }">
+                <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> مي
+              </strong>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="executeCloseCassa">
+            {{ busy ? 'جارٍ الحفظ والاعتماد...' : '✓ تأكيد إغلاق الكاسة' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- نافذة تأكيد تصفير الكاسة -->
+      <div v-if="resetConfirmOpen" class="modal-backdrop" style="z-index:70;" @click.self="resetConfirmOpen = false">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <h3 style="margin:0 0 8px;">تصفير الكاسة المفتوحة</h3>
+          <p class="muted" style="margin:0 0 14px;">هل تريد مسح جميع المبيعات والمصاريف غير المحفوظة في الكاسة الحالية؟</p>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1;" @click="resetConfirmOpen = false">إلغاء</button>
+            <button type="button" class="btn btn-danger" style="flex:1.4;" @click="executeResetCassa">تأكيد التصفير</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `,
+};
