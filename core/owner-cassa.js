@@ -21,6 +21,11 @@ import {
 } from "./finance.js?v=1.3.2";
 
 const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
+const TUNISIA_DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const TUNISIA_MONTHS_AR = [
+  "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+  "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
 
 export const OwnerCassa = {
   name: "OwnerCassa",
@@ -64,6 +69,15 @@ export const OwnerCassa = {
     });
     const closeModalOpen = ref(false);
     const resetConfirmOpen = ref(false);
+
+    const formatWorkDateAr = (iso) => {
+      const parts = String(iso || "").trim().split("-").map(Number);
+      if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return iso || "—";
+      const [y, m, d] = parts;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (Number.isNaN(dt.getTime())) return iso;
+      return `${TUNISIA_DAYS_AR[dt.getUTCDay()]} ${d} ${TUNISIA_MONTHS_AR[m - 1] || m} ${y}`;
+    };
 
     const generateTxId = () => {
       const rnd =
@@ -684,6 +698,7 @@ export const OwnerCassa = {
     return {
       CONSUMABLE_QUICK_TAGS,
       QUICK_EXP_BUMPS,
+      formatWorkDateAr,
       busy,
       workDate,
       shiftType,
@@ -770,37 +785,46 @@ export const OwnerCassa = {
         </div>
       </div>
 
-      <!-- التاريخ والحصة (والمساعد إن وُجد) -->
+      <!-- التاريخ (قابل للتعديل للمالك) في الأعلى + سطر الحصص الكامل في الأسفل -->
       <div class="card" style="padding:10px 12px;">
-        <div class="row" style="gap:8px;">
-          <input
-            type="date"
-            v-model="workDate"
-            @change="onWorkDateChange"
-            class="ltr"
-            style="width:auto; flex:1; padding:7px 8px; font-size:0.88rem;"
-          />
-          <div v-if="isMultiShiftPattern" class="cc-segment" style="margin:0; flex:1.35;">
+        <div class="row" style="gap:8px; flex-wrap:nowrap;">
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
+              📅 {{ formatWorkDateAr(workDate) }}
+            </div>
+            <input
+              type="date"
+              v-model="workDate"
+              @change="onWorkDateChange"
+              class="ltr"
+              style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
+            />
+          </div>
+          <button
+            v-if="hasDraftData"
+            type="button"
+            class="btn btn-sm btn-danger-soft"
+            style="align-self:flex-end; height:38px;"
+            @click="confirmResetCassa"
+          >
+            تصفير
+          </button>
+        </div>
+
+        <div v-if="isMultiShiftPattern" style="margin-top:9px;">
+          <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
             <button
               type="button"
               v-for="opt in allowedShiftTypes"
               :key="opt.val"
               class="cc-seg-btn cc-tap"
               :class="{ active: shiftType === opt.val }"
-              style="padding:7px 4px; font-size:0.78rem;"
+              style="padding:8px 4px; font-size:0.84rem;"
               @click="selectShiftType(opt.val)"
             >
-              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn);">•</span>
+              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
             </button>
           </div>
-          <button
-            v-if="hasDraftData"
-            type="button"
-            class="btn btn-sm btn-danger-soft"
-            @click="confirmResetCassa"
-          >
-            تصفير
-          </button>
         </div>
 
         <div v-if="isOwnerWithWorker" style="margin-top:8px;">
@@ -827,7 +851,7 @@ export const OwnerCassa = {
           </div>
         </div>
 
-        <div v-if="isSlotBlocked(shiftType)" style="margin-top:6px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+        <div v-if="isSlotBlocked(shiftType)" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
           <template v-if="takenSlots.includes('full')">
             ⚠️ تم تسجيل «يوم كامل» مسبقاً في هذا التاريخ.
           </template>
@@ -1210,7 +1234,7 @@ export const OwnerCassa = {
           <div class="row" style="margin-bottom:10px;">
             <div>
               <h3 style="margin:0;">إغلاق كاسة <bdi class="num-ltr">{{ workDate }}</bdi></h3>
-              <div class="muted" style="font-size:0.82rem;">{{ shiftTypeLabel(shiftType) }} • اعتماد وخصم مخزون مباشر</div>
+              <div class="muted" style="font-size:0.82rem;">{{ formatWorkDateAr(workDate) }} • {{ shiftTypeLabel(shiftType) }}</div>
             </div>
             <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
           </div>
