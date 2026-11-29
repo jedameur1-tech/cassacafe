@@ -27,6 +27,7 @@ import {
   WORK_PATTERNS,
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
+import { normalizeCafeWorkSettings } from "./finance.js?v=1.3.2";
 import { OwnerCassa } from "./owner-cassa.js?v=1.3.2";
 
 createApp({
@@ -45,7 +46,7 @@ createApp({
     const QUICK_EXPENSE_LABELS = ["ثلج", "ماء", "حليب", "تنظيف", "غاز", "خبز", "نقل"];
     const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
     const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
-    const QUICK_PRICES_MI = [1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
+    const QUICK_PRICES_MI = [200, 300, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
     const QUICK_UNITS = ["كأس", "قارورة", "رأس", "قطعة", "حصة", "وحدة"];
 
     const PRODUCT_CATALOG = [
@@ -53,11 +54,12 @@ createApp({
         category: "قهوة ومشروبات ساخنة",
         defaultUnit: "كأس",
         items: [
-          { name: "إكسبراس" }, { name: "كابوسان" }, { name: "ديريكت" },
+          { name: "قهوة" }, { name: "إكسبراس" }, { name: "كابوسان" }, { name: "ديريكت" },
           { name: "قهوة حليب" }, { name: "قهوة عربي" }, { name: "قهوة تركي" },
           { name: "نسكافي" }, { name: "قهوة بوفريوة" }, { name: "شاي أخضر" },
           { name: "شاي أحمر" }, { name: "شاي بالنعناع" }, { name: "شاي باللوز" },
           { name: "شاي بالبندق" }, { name: "تيزانة" }, { name: "شوكولا ساخنة" },
+          { name: "قوبلي (كأس ورقي)", unit: "كأس" },
         ],
       },
       {
@@ -102,11 +104,12 @@ createApp({
     ];
 
     const STOCK_CATALOG = [
+      { name: "بن قهوة", unit: "قهوة", pack_label: "كغ", pack_size: 80, low_threshold: 80 },
+      { name: "قوبلي (كأس ورقي)", unit: "كأس", pack_label: "رولو", pack_size: 50, low_threshold: 50 },
       { name: "ماء 0.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
       { name: "ماء 1 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
       { name: "ماء 1.5 لتر", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
       { name: "ماء غازي", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, low_threshold: 6 },
-      { name: "بن قهوة", unit: "غ", pack_label: "كغ", pack_size: 1000, low_threshold: 1000 },
       { name: "حليب", unit: "لتر", pack_label: "صندوق", pack_size: 6, low_threshold: 6 },
       { name: "كوكا كولا", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
       { name: "بوقة", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, low_threshold: 12 },
@@ -117,7 +120,6 @@ createApp({
       { name: "شاي", unit: "كغ", pack_label: "كيس", pack_size: 1, low_threshold: 1 },
       { name: "معسل شيشة", unit: "علبة", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
       { name: "فحم شيشة", unit: "كغ", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-      { name: "كؤوس ورقية", unit: "كأس", pack_label: "رولو", pack_size: 50, low_threshold: 50 },
     ];
 
     const booting = ref(true);
@@ -150,6 +152,25 @@ createApp({
     const unsettledInvoices = ref([]);
     const fixedExpenses = ref([]);
     const recentSettlements = ref([]);
+
+    const workSettingsForm = reactive({
+      sales_entry_mode: "both",
+      handover_scope: "shift_allocation",
+      coffee_mode: "count",
+      coffee_yield_per_kg: 80,
+      coffee_stock_item_id: "",
+      coffee_base_product_id: "",
+    });
+
+    const syncWorkSettingsForm = (cafeObj) => {
+      const ws = normalizeCafeWorkSettings(cafeObj);
+      workSettingsForm.sales_entry_mode = ws.salesEntryMode;
+      workSettingsForm.handover_scope = ws.handoverScope;
+      workSettingsForm.coffee_mode = ws.coffeeMode;
+      workSettingsForm.coffee_yield_per_kg = ws.coffeeYieldPerKg;
+      workSettingsForm.coffee_stock_item_id = ws.coffeeStockItemId;
+      workSettingsForm.coffee_base_product_id = ws.coffeeBaseProductId;
+    };
 
     const loginForm = reactive({ email: "", password: "" });
     const toast = reactive({ text: "", type: "" });
@@ -328,9 +349,9 @@ createApp({
           }
         }
         const hasExp = Array.isArray(d?.expenses) && d.expenses.length > 0;
-        const hasOpen = Object.values(d?.handoverState?.opening || {}).some(
-          (v) => String(v || "").trim() !== ""
-        );
+        const hasOpen =
+          Object.values(d?.handoverState?.opening || {}).some((v) => String(v || "").trim() !== "") ||
+          String(d?.handoverState?.coffeeOpening || "").trim() !== "";
         onCassaDraftChange({ hasData: itemsCount > 0 || hasExp || hasOpen, itemsCount, salesMi });
       } catch {
         onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
@@ -345,6 +366,10 @@ createApp({
 
     const activeWorkers = computed(() =>
       members.value.filter((m) => m.role === "worker" && m.active)
+    );
+
+    const activeProducts = computed(() =>
+      products.value.filter((p) => p.active)
     );
 
     const activeStockItems = computed(() =>
@@ -745,6 +770,7 @@ createApp({
 
       tab.value = targetTab;
       if (targetTab === "stock") stockSubTab.value = targetSub;
+      if (targetTab === "settings") syncWorkSettingsForm(cafe.value);
       pushHistoryGuard();
     };
 
@@ -1136,6 +1162,7 @@ createApp({
       const target = availableCafes.value.find((c) => c.id === cafeId);
       if (!target) return;
       cafe.value = target;
+      syncWorkSettingsForm(target);
       tab.value = "home";
       navStack.length = 0;
       pushHistoryGuard(true);
@@ -1171,6 +1198,7 @@ createApp({
         if (pRes.error) throw pRes.error;
 
         cafe.value = cRes.data;
+        syncWorkSettingsForm(cRes.data);
         members.value = mRes.data || [];
         products.value = pRes.data || [];
         stockItems.value = stRes.error ? [] : (stRes.data || []);
@@ -1221,6 +1249,31 @@ createApp({
         notify(translateError(e), "err");
       } finally {
         if (manageBusy) busy.value = false;
+      }
+    };
+
+    const saveWorkSettings = async () => {
+      if (!cafe.value || !canWrite.value) return;
+      const yieldVal = Math.max(20, Math.min(500, Math.round(Number(workSettingsForm.coffee_yield_per_kg || 80))));
+      workSettingsForm.coffee_yield_per_kg = yieldVal;
+      busy.value = true;
+      try {
+        const { error } = await supabase.rpc("update_cafe_work_settings", {
+          p_cafe_id: cafe.value.id,
+          p_sales_entry_mode: workSettingsForm.sales_entry_mode,
+          p_handover_scope: workSettingsForm.handover_scope,
+          p_coffee_mode: workSettingsForm.coffee_mode,
+          p_coffee_yield_per_kg: yieldVal,
+          p_coffee_stock_item_id: workSettingsForm.coffee_stock_item_id || null,
+          p_coffee_base_product_id: workSettingsForm.coffee_base_product_id || null,
+        });
+        if (error) throw error;
+        notify("تم حفظ إعدادات طريقة العمل بنجاح.");
+        await refreshAll(false);
+      } catch (e) {
+        notify(translateError(e), "err");
+      } finally {
+        busy.value = false;
       }
     };
 
@@ -1880,6 +1933,7 @@ createApp({
       id: null,
       mode: "multi",
       selectedPresets: [],
+      coffee_yield: 80,
       name: "",
       unit: "قارورة",
       pack_label: "ستيكة",
@@ -1908,6 +1962,7 @@ createApp({
       stockItemModal.open = true;
       stockItemModal.id = st?.id || null;
       stockItemModal.selectedPresets = [];
+      stockItemModal.coffee_yield = normalizeCafeWorkSettings(cafe.value).coffeeYieldPerKg || 80;
       stockItemModal.mode = st ? "single" : (availableStockCatalogPresets.value.length ? "multi" : "single");
       stockItemModal.name = st?.name || "";
       stockItemModal.unit = st?.unit || "قارورة";
@@ -1922,24 +1977,30 @@ createApp({
     const saveSelectedStockPresets = async () => {
       if (!stockItemModal.selectedPresets.length) return;
       const nowIso = new Date().toISOString();
+      const coffeeYield = Math.max(20, Math.min(500, Math.round(Number(stockItemModal.coffee_yield || 80))));
       const rows = STOCK_CATALOG
         .filter(
           (p) =>
             stockItemModal.selectedPresets.includes(p.name) &&
             !existingStockNames.value.has(p.name.trim().toLowerCase())
         )
-        .map((p) => ({
-          cafe_id: cafe.value.id,
-          name: p.name,
-          unit: p.unit,
-          pack_label: p.pack_label,
-          pack_size: Math.max(1, Math.round(Number(p.pack_size || 1))),
-          unit_cost_mi: 0,
-          low_threshold: Math.max(0, Math.round(Number(p.low_threshold || 0))),
-          current_qty: 0,
-          active: true,
-          updated_at: nowIso,
-        }));
+        .map((p) => {
+          const isCoffee = p.name === "بن قهوة";
+          const packSize = isCoffee ? coffeeYield : Math.max(1, Math.round(Number(p.pack_size || 1)));
+          const lowThreshold = isCoffee ? coffeeYield : Math.max(0, Math.round(Number(p.low_threshold || 0)));
+          return {
+            cafe_id: cafe.value.id,
+            name: p.name,
+            unit: p.unit,
+            pack_label: p.pack_label,
+            pack_size: packSize,
+            unit_cost_mi: 0,
+            low_threshold: lowThreshold,
+            current_qty: 0,
+            active: true,
+            updated_at: nowIso,
+          };
+        });
 
       if (!rows.length) {
         stockItemModal.open = false;
@@ -2507,9 +2568,10 @@ createApp({
       formatCafeTitle, cafeDisplayTitle, formatWorkDateAr,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
       tab, stockSubTab, stockFilter, menuSearch, feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef,
+      workSettingsForm, saveWorkSettings,
       navigateTab, goBackInApp, pushHistoryGuard,
       uiDialog, uiDialogInputRef, closeUiDialog,
-      products, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
+      products, activeProducts, filteredProducts, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
       activeBottomNav, headerInfo,
       monthShifts, groupedMonthShifts, dayShiftTypesLabel,
       attentionShifts, pendingShifts, monthInvoices, pendingInvoices,
