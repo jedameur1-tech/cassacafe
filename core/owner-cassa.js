@@ -1,3 +1,7 @@
+// =====================================================================
+// CassaCafe v1.3.2 — Owner Live Cassa Component
+// =====================================================================
+
 import {
   ref,
   reactive,
@@ -18,6 +22,9 @@ import {
 import {
   CONSUMABLE_QUICK_TAGS,
   classifyShiftCountProducts,
+  normalizeCafeWorkSettings,
+  getCoffeeConfig,
+  computeCoffeeWeightSummary,
 } from "./finance.js?v=1.3.2";
 
 const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
@@ -43,7 +50,7 @@ export const OwnerCassa = {
     const busy = ref(false);
     const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
     const shiftType = ref("full");
-    const salesEntryMode = ref("direct");
+    const salesEntryMode = ref("shift_count");
     const selectedWorkerId = ref("");
     const shiftNote = ref("");
     const clientTxId = ref("");
@@ -58,10 +65,26 @@ export const OwnerCassa = {
       startedAt: "",
       opening: {},
       closing: {},
+      refills: {}, // { [productId]: [{ qty, time }] }
+      coffeeOpening: "",
+      coffeeClosing: "",
+      coffeeRefills: [], // [{ qty, time }]
     });
 
     const saleInputRef = ref(null);
     const saleModal = reactive({ product: null, qtyText: "" });
+
+    const refillInputRef = ref(null);
+    const refillModal = reactive({
+      open: false,
+      targetType: "item", // 'coffee' | 'item'
+      productId: "",
+      title: "",
+      unit: "",
+      quickBumps: [1, 6, 12, 24],
+      qtyText: "",
+    });
+
     const dailyExpModal = reactive({
       open: false,
       selectedTag: CONSUMABLE_QUICK_TAGS[0],
@@ -101,6 +124,10 @@ export const OwnerCassa = {
     };
 
     const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
+    const workSettings = computed(() => normalizeCafeWorkSettings(props.cafe));
+    const isShiftAllocation = computed(() => workSettings.value.handoverScope === "shift_allocation");
+    const coffeeConfig = computed(() => getCoffeeConfig(props.cafe, props.products, props.stockItems));
+
     const isMultiShiftPattern = computed(() =>
       ["worker_owner", "two_workers"].includes(props.cafe?.work_pattern)
     );
@@ -135,13 +162,34 @@ export const OwnerCassa = {
     const activeProducts = computed(() => props.products.filter((p) => p.active));
 
     const shiftCountSplit = computed(() =>
-      classifyShiftCountProducts(props.products, props.stockItems)
+      classifyShiftCountProducts(props.products, props.stockItems, props.cafe)
     );
+
+    const hasHandoverCapability = computed(() =>
+      hasStock.value && (coffeeConfig.value.active || shiftCountSplit.value.countable.length > 0)
+    );
+
+    const canToggleEntryMode = computed(() =>
+      workSettings.value.salesEntryMode === "both" && hasHandoverCapability.value
+    );
+
+    const effectiveSalesEntryMode = computed(() => {
+      if (!hasHandoverCapability.value) return "direct";
+      if (workSettings.value.salesEntryMode === "direct") return "direct";
+      if (workSettings.value.salesEntryMode === "shift_count") return "shift_count";
+      return salesEntryMode.value === "shift_count" ? "shift_count" : "direct";
+    });
 
     const countableIdSet = computed(
       () => new Set(shiftCountSplit.value.countable.map((x) => x.product.id))
     );
-    const isCountableProduct = (prodId) => countableIdSet.value.has(prodId);
+
+    const isAutoCalculatedProduct = (prodId) => {
+      if (effectiveSalesEntryMode.value !== "shift_count") return false;
+      if (countableIdSet.value.has(prodId)) return true;
+      if (coffeeConfig.value.active && coffeeConfig.value.baseProduct?.id === prodId) return true;
+      return false;
+    };
 
     const addedInShiftByStockId = computed(() => {
       const map = {};
@@ -152,6 +200,44 @@ export const OwnerCassa = {
       return map;
     });
 
+    // حساب بنّ القهوة بالوزن (الاستلام + التزويد − المتبقّي)
+    const coffeeSummary = computed(() => {
+      const cfg = coffeeConfig.value;
+      const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
+      const rawClose = String(handoverState.coffeeClosing ?? "").trim();
+      const manualRefillGrams = (handoverState.coffeeRefills || []).reduce(
+        (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
+        0
+      );
+      let invRefillGrams = 0;
+      if (!isShiftAllocation.value && cfg.stockItem) {
+        const invUnits = Number(addedInShiftByStockId.value[cfg.stockItem.id] || 0);
+        if (invUnits > 0) {
+          const u = String(cfg.stockItem.unit || "").toLowerCase().trim();
+          invRefillGrams = (u === "غ" || u === "غرام" || u === "g")
+            ? invUnits
+            : Math.round((invUnits / Math.max(1, cfg.yieldPerKg)) * 1000);
+        }
+      }
+      let otherSalesQty = 0;
+      if (cfg.mode === "weight_split") {
+        for (const op of cfg.splitOtherProducts) {
+          otherSalesQty += Math.max(0, Math.round(Number(qtyByProduct[op.id] || 0)));
+        }
+      }
+      return computeCoffeeWeightSummary({
+        hasOpening: rawOpen !== "",
+        hasClosing: rawClose !== "",
+        openingGrams: rawOpen !== "" ? inputToMi(rawOpen) : 0,
+        refillsGrams: manualRefillGrams + invRefillGrams,
+        closingGrams: rawClose !== "" ? inputToMi(rawClose) : 0,
+        yieldPerKg: cfg.yieldPerKg,
+        mode: cfg.mode,
+        otherSalesQty,
+      });
+    });
+
+    // حساب بقية البضائع المعدودة (الاستلام + التزويد − المتبقّي)
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
         const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
@@ -159,7 +245,12 @@ export const OwnerCassa = {
         const hasBoth = rawOpen !== "" && rawClose !== "";
         const openVal = rawOpen !== "" ? inputToMi(rawOpen) : 0;
         const closeVal = rawClose !== "" ? inputToMi(rawClose) : 0;
-        const added = Number(addedInShiftByStockId.value[stockItem.id] || 0);
+        const manualRefills = (handoverState.refills[product.id] || []).reduce(
+          (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
+          0
+        );
+        const invAdded = isShiftAllocation.value ? 0 : Number(addedInShiftByStockId.value[stockItem.id] || 0);
+        const added = manualRefills + invAdded;
         const consumed = hasBoth ? openVal + added - closeVal : 0;
         const isInvalid = hasBoth && consumed < 0;
         const totalMi = !isInvalid && consumed > 0 ? consumed * Number(product.price_mi || 0) : 0;
@@ -169,6 +260,7 @@ export const OwnerCassa = {
           hasBoth,
           openVal,
           closeVal,
+          manualRefills,
           added,
           consumed,
           isInvalid,
@@ -177,20 +269,24 @@ export const OwnerCassa = {
       })
     );
 
-    const hasInvalidHandover = computed(
-      () => salesEntryMode.value === "shift_count" && handoverRows.value.some((r) => r.isInvalid)
-    );
-
     const effectiveQtyByProduct = computed(() => {
       const out = {};
       for (const p of activeProducts.value) {
         const q = Number(qtyByProduct[p.id] || 0);
         if (q > 0) out[p.id] = q;
       }
-      if (salesEntryMode.value === "shift_count" && hasStock.value && shiftCountSplit.value.countable.length) {
+      if (effectiveSalesEntryMode.value === "shift_count") {
         for (const row of handoverRows.value) {
           delete out[row.product.id];
           if (row.hasBoth && row.consumed > 0) out[row.product.id] = row.consumed;
+        }
+        if (coffeeConfig.value.active && coffeeConfig.value.baseProduct) {
+          const baseId = coffeeConfig.value.baseProduct.id;
+          delete out[baseId];
+          const cs = coffeeSummary.value;
+          if (cs.hasBoth && !cs.isWeightInvalid && !cs.isSplitOverflow && cs.baseQty > 0) {
+            out[baseId] = cs.baseQty;
+          }
         }
       }
       return out;
@@ -227,7 +323,9 @@ export const OwnerCassa = {
       () =>
         recordedSalesList.value.length > 0 ||
         expenses.value.length > 0 ||
-        Object.values(handoverState.opening).some((v) => String(v || "").trim() !== "")
+        Object.values(handoverState.opening).some((v) => String(v || "").trim() !== "") ||
+        String(handoverState.coffeeOpening || "").trim() !== "" ||
+        (handoverState.coffeeRefills || []).length > 0
     );
 
     const emitDraftSummary = () => {
@@ -260,6 +358,10 @@ export const OwnerCassa = {
               startedAt: handoverState.startedAt,
               opening: { ...handoverState.opening },
               closing: { ...handoverState.closing },
+              refills: JSON.parse(JSON.stringify(handoverState.refills || {})),
+              coffeeOpening: handoverState.coffeeOpening,
+              coffeeClosing: handoverState.coffeeClosing,
+              coffeeRefills: [...(handoverState.coffeeRefills || [])],
             },
           })
         );
@@ -288,6 +390,10 @@ export const OwnerCassa = {
       handoverState.startedAt = "";
       handoverState.opening = {};
       handoverState.closing = {};
+      handoverState.refills = {};
+      handoverState.coffeeOpening = "";
+      handoverState.coffeeClosing = "";
+      handoverState.coffeeRefills = [];
       workDate.value = props.serverDate || workDate.value;
       clientTxId.value = generateTxId();
       pickDefaultShiftType();
@@ -304,11 +410,13 @@ export const OwnerCassa = {
       handoverState.startedAt = "";
       handoverState.opening = {};
       handoverState.closing = {};
+      handoverState.refills = {};
+      handoverState.coffeeOpening = "";
+      handoverState.coffeeClosing = "";
+      handoverState.coffeeRefills = [];
       workDate.value = props.serverDate || new Date().toISOString().slice(0, 10);
       salesEntryMode.value =
-        props.cafe?.settings?.sales_entry_mode === "shift_count" && hasStock.value
-          ? "shift_count"
-          : "direct";
+        workSettings.value.salesEntryMode === "direct" ? "direct" : "shift_count";
       clientTxId.value = generateTxId();
       pickDefaultShiftType();
 
@@ -338,6 +446,14 @@ export const OwnerCassa = {
                 handoverState.startedAt = d.handoverState.startedAt || "";
                 handoverState.opening = { ...(d.handoverState.opening || {}) };
                 handoverState.closing = { ...(d.handoverState.closing || {}) };
+                handoverState.refills = d.handoverState.refills && typeof d.handoverState.refills === "object"
+                  ? d.handoverState.refills
+                  : {};
+                handoverState.coffeeOpening = String(d.handoverState.coffeeOpening || "");
+                handoverState.coffeeClosing = String(d.handoverState.coffeeClosing || "");
+                handoverState.coffeeRefills = Array.isArray(d.handoverState.coffeeRefills)
+                  ? d.handoverState.coffeeRefills
+                  : [];
               }
             }
           }
@@ -438,6 +554,37 @@ export const OwnerCassa = {
       saveDraft();
     };
 
+    const onCoffeeWeightInput = (field, rawVal) => {
+      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
+      handoverState[field] = formatSpacedIntInput(rawVal);
+      if (field === "coffeeOpening" && !handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      }
+      resetTxId();
+    };
+
+    const bumpCoffeeWeight = (field, delta) => {
+      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
+      const cur = inputToMi(handoverState[field] ?? "");
+      const next = Math.max(0, cur + delta);
+      onCoffeeWeightInput(field, next > 0 ? String(next) : "");
+    };
+
+    const changeSplitCoffeeQty = (prodId, delta) => {
+      const cur = Math.round(Number(qtyByProduct[prodId] || 0));
+      const next = Math.max(0, Math.min(10000, cur + delta));
+      if (next > 0) qtyByProduct[prodId] = next;
+      else delete qtyByProduct[prodId];
+      resetTxId();
+    };
+
+    const setSplitCoffeeQty = (prodId, rawVal) => {
+      const next = Math.max(0, Math.min(10000, Math.round(Number(rawVal || 0))));
+      if (next > 0) qtyByProduct[prodId] = next;
+      else delete qtyByProduct[prodId];
+      resetTxId();
+    };
+
     const onHandoverInput = (side, prodId, rawVal) => {
       handoverState[side][prodId] = formatSpacedIntInput(rawVal);
       if (side === "opening" && !handoverState.startedAt) {
@@ -463,11 +610,12 @@ export const OwnerCassa = {
 
     const toggleOpeningLock = () => {
       if (!handoverState.lockedOpening) {
-        const hasAny = shiftCountSplit.value.countable.some(
+        const hasAnyItem = shiftCountSplit.value.countable.some(
           ({ product }) => String(handoverState.opening[product.id] ?? "").trim() !== ""
         );
-        if (!hasAny) {
-          return emit("notify", { text: "أدخل رصيد الاستلام لسلعة واحدة على الأقل أولاً.", type: "err" });
+        const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeOpening ?? "").trim() !== "";
+        if (!hasAnyItem && !hasCoffee) {
+          return emit("notify", { text: "أدخل رصيد الاستلام لمادة واحدة على الأقل أولاً.", type: "err" });
         }
         if (!handoverState.startedAt) handoverState.startedAt = new Date(getServerNowMs()).toISOString();
         handoverState.lockedOpening = true;
@@ -476,6 +624,72 @@ export const OwnerCassa = {
         handoverState.lockedOpening = false;
       }
       saveDraft();
+    };
+
+    // ===== نافذة التزويد أثناء الوردية (+ تزويد) =====
+    const refillModalLog = computed(() => {
+      if (!refillModal.open) return [];
+      if (refillModal.targetType === "coffee") return handoverState.coffeeRefills || [];
+      return handoverState.refills[refillModal.productId] || [];
+    });
+
+    const openCoffeeRefillModal = async () => {
+      refillModal.open = true;
+      refillModal.targetType = "coffee";
+      refillModal.productId = "";
+      refillModal.title = coffeeConfig.value.stockItem?.name || "بن قهوة";
+      refillModal.unit = "غ";
+      refillModal.quickBumps = [250, 500, 1000, 2000];
+      refillModal.qtyText = "";
+      emit("modal-open");
+      await nextTick();
+      refillInputRef.value?.focus();
+    };
+
+    const openItemRefillModal = async (row) => {
+      const pack = Math.max(1, Number(row.stockItem.pack_size || 6));
+      const bumps = Array.from(new Set([1, 5, pack, pack * 2])).sort((a, b) => a - b);
+      refillModal.open = true;
+      refillModal.targetType = "item";
+      refillModal.productId = row.product.id;
+      refillModal.title = row.product.name;
+      refillModal.unit = row.stockItem.unit;
+      refillModal.quickBumps = bumps;
+      refillModal.qtyText = "";
+      emit("modal-open");
+      await nextTick();
+      refillInputRef.value?.focus();
+    };
+
+    const bumpRefillQty = (delta) => {
+      const next = Math.max(0, inputToMi(refillModal.qtyText) + delta);
+      refillModal.qtyText = next > 0 ? formatMi(next) : "";
+    };
+
+    const confirmRefillModal = () => {
+      const qty = inputToMi(refillModal.qtyText);
+      if (qty <= 0) return emit("notify", { text: "أدخل كمية التزويد أولاً.", type: "err" });
+      const entry = { qty, time: currentTimeHHMM() };
+      if (refillModal.targetType === "coffee") {
+        handoverState.coffeeRefills.push(entry);
+      } else {
+        if (!Array.isArray(handoverState.refills[refillModal.productId])) {
+          handoverState.refills[refillModal.productId] = [];
+        }
+        handoverState.refills[refillModal.productId].push(entry);
+      }
+      refillModal.qtyText = "";
+      emit("notify", { text: `تم تسجيل تزويد +${formatMi(qty)} ${refillModal.unit}.`, type: "ok" });
+      resetTxId();
+    };
+
+    const removeRefillEntry = (idx) => {
+      if (refillModal.targetType === "coffee") {
+        handoverState.coffeeRefills.splice(idx, 1);
+      } else if (Array.isArray(handoverState.refills[refillModal.productId])) {
+        handoverState.refills[refillModal.productId].splice(idx, 1);
+      }
+      resetTxId();
     };
 
     const openSaleModal = async (p) => {
@@ -587,8 +801,16 @@ export const OwnerCassa = {
       if (inputToMi(unclassifiedExpText.value) > 0) {
         return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
       }
-      if (hasInvalidHandover.value) {
-        return emit("notify", { text: "يوجد صنف رصيد تسليمه أكبر من الاستلام — راجع الجرد.", type: "err" });
+      if (effectiveSalesEntryMode.value === "shift_count") {
+        if (coffeeConfig.value.active && coffeeSummary.value.isWeightInvalid) {
+          return emit("notify", { text: "الوزن المتبقّي لبنّ القهوة أكبر من الاستلام والتزويد — راجع الأرقام.", type: "err" });
+        }
+        if (coffeeConfig.value.active && coffeeSummary.value.isSplitOverflow) {
+          return emit("notify", { text: "مجموع قهاوي الحليب أكبر من إجمالي القهاوي المحسوب من البنّ.", type: "err" });
+        }
+        if (handoverRows.value.some((r) => r.isInvalid)) {
+          return emit("notify", { text: "يوجد صنف رصيده المتبقّي أكبر من الاستلام — راجع الجرد.", type: "err" });
+        }
       }
       if (!recordedSalesList.value.length && !expenses.value.length) {
         return emit("notify", { text: translateError("EMPTY_SHIFT"), type: "err" });
@@ -614,7 +836,7 @@ export const OwnerCassa = {
         }));
 
       let handoverPayload = null;
-      if (salesEntryMode.value === "shift_count" && hasStock.value && shiftCountSplit.value.countable.length) {
+      if (effectiveSalesEntryMode.value === "shift_count") {
         const items = handoverRows.value
           .filter((r) => r.hasBoth)
           .map((r) => ({
@@ -624,16 +846,42 @@ export const OwnerCassa = {
             unit: r.stockItem.unit,
             opening_qty: r.openVal,
             added_qty: r.added,
+            refills_log: [...(handoverState.refills[r.product.id] || [])],
             closing_qty: r.closeVal,
             consumed_qty: r.consumed,
             price_mi: Number(r.product.price_mi || 0),
             total_mi: r.totalMi,
           }));
-        if (items.length) {
+
+        let coffeePayload = null;
+        if (coffeeConfig.value.active && coffeeSummary.value.hasBoth) {
+          const cfg = coffeeConfig.value;
+          const cs = coffeeSummary.value;
+          coffeePayload = {
+            mode: cfg.mode,
+            stock_item_id: cfg.stockItem?.id || null,
+            stock_item_name: cfg.stockItem?.name || "بن قهوة",
+            base_product_id: cfg.baseProduct.id,
+            base_product_name: cfg.baseProduct.name,
+            yield_per_kg: cfg.yieldPerKg,
+            opening_grams: cs.openVal,
+            refills_grams: cs.refillVal,
+            refills_log: [...(handoverState.coffeeRefills || [])],
+            closing_grams: cs.closeVal,
+            consumed_grams: cs.consumedGrams,
+            total_cups: cs.totalCups,
+            base_cups: cs.baseQty,
+            other_cups: cs.otherQty,
+          };
+        }
+
+        if (coffeePayload || items.length) {
           handoverPayload = {
             mode: "shift_count",
+            scope: workSettings.value.handoverScope,
             started_at: handoverState.startedAt || new Date(getServerNowMs()).toISOString(),
             ended_at: new Date(getServerNowMs()).toISOString(),
+            coffee: coffeePayload,
             items,
           };
         }
@@ -676,6 +924,7 @@ export const OwnerCassa = {
         if (!busy.value) closeModalOpen.value = false;
         return true;
       }
+      if (refillModal.open) { refillModal.open = false; return true; }
       if (dailyExpModal.open) { closeDailyExpenseModal(); return true; }
       if (saleModal.product) { saleModal.product = null; return true; }
       return false;
@@ -707,16 +956,20 @@ export const OwnerCassa = {
       isSlotBlocked,
       selectedWorkerId,
       selectedWorkerWageMi,
-      salesEntryMode,
       shiftNote,
       hasStock,
       isMultiShiftPattern,
       isOwnerWithWorker,
+      canToggleEntryMode,
+      effectiveSalesEntryMode,
+      isShiftAllocation,
+      coffeeConfig,
+      coffeeSummary,
       activeProducts,
       shiftCountSplit,
       handoverState,
       handoverRows,
-      isCountableProduct,
+      isAutoCalculatedProduct,
       qtyByProduct,
       expenses,
       unclassifiedExpText,
@@ -727,6 +980,9 @@ export const OwnerCassa = {
       hasDraftData,
       saleInputRef,
       saleModal,
+      refillInputRef,
+      refillModal,
+      refillModalLog,
       dailyExpModal,
       closeModalOpen,
       resetConfirmOpen,
@@ -740,10 +996,19 @@ export const OwnerCassa = {
       selectAssistantWorker,
       onWorkDateChange,
       setSalesEntryMode,
+      onCoffeeWeightInput,
+      bumpCoffeeWeight,
+      changeSplitCoffeeQty,
+      setSplitCoffeeQty,
       onHandoverInput,
       bumpHandoverVal,
       fillOpeningFromSystemStock,
       toggleOpeningLock,
+      openCoffeeRefillModal,
+      openItemRefillModal,
+      bumpRefillQty,
+      confirmRefillModal,
+      removeRefillEntry,
       openSaleModal,
       bumpSaleQty,
       confirmSaleModal,
@@ -864,12 +1129,12 @@ export const OwnerCassa = {
         </div>
       </div>
 
-      <!-- تبديل طريقة الإدخال عند وجود سلع مربوطة بالمخزن -->
-      <div v-if="hasStock && shiftCountSplit.countable.length" class="cc-segment">
+      <!-- تبديل طريقة الإدخال (يظهر فقط إذا كان إعداد المقهى "مرن") -->
+      <div v-if="canToggleEntryMode" class="cc-segment">
         <button
           type="button"
           class="cc-seg-btn cc-tap"
-          :class="{ active: salesEntryMode === 'shift_count' }"
+          :class="{ active: effectiveSalesEntryMode === 'shift_count' }"
           @click="setSalesEntryMode('shift_count')"
         >
           📦 جرد الوردية
@@ -877,25 +1142,30 @@ export const OwnerCassa = {
         <button
           type="button"
           class="cc-seg-btn cc-tap"
-          :class="{ active: salesEntryMode === 'direct' }"
+          :class="{ active: effectiveSalesEntryMode === 'direct' }"
           @click="setSalesEntryMode('direct')"
         >
           ☕ إدخال مباشر
         </button>
       </div>
 
-      <!-- أ) جرد الوردية (استلام <- تسليم) -->
-      <div v-if="salesEntryMode === 'shift_count' && hasStock && shiftCountSplit.countable.length" class="card">
+      <!-- أ) جرد الوردية الموحّد (استلام + تزويد − متبقّي) -->
+      <div v-if="effectiveSalesEntryMode === 'shift_count'" class="card">
         <div class="row" style="margin-bottom:8px;">
           <div>
-            <strong style="font-size:0.94rem;">جرد الوردية (استلام ← تسليم)</strong>
-            <div class="muted" style="font-size:0.75rem;">سجّل رصيد البدء ثم النهاية ليُحسب المستهلك تلقائياً</div>
+            <strong style="font-size:0.94rem;">جرد الوردية (استلام ← متبقّي)</strong>
+            <div class="muted" style="font-size:0.75rem;">
+              {{ isShiftAllocation
+                ? 'سجّل ما خُصّص للوردية، وأضف الزيادات بزر «+ تزويد»، ثم المتبقّي في النهاية'
+                : 'سجّل رصيد البدء ثم المتبقّي ليُحسب المستهلك تلقائياً' }}
+            </div>
           </div>
           <span v-if="handoverState.lockedOpening" class="badge badge-ok">✓ تم الاستلام</span>
         </div>
 
-        <div class="cc-quick-grid" style="margin-bottom:10px;">
+        <div class="cc-quick-grid" :style="isShiftAllocation ? 'grid-template-columns:1fr; margin-bottom:10px;' : 'margin-bottom:10px;'">
           <button
+            v-if="!isShiftAllocation"
             type="button"
             class="btn btn-sm btn-outline"
             @click="fillOpeningFromSystemStock"
@@ -909,10 +1179,153 @@ export const OwnerCassa = {
             :class="handoverState.lockedOpening ? 'btn-outline' : 'btn-primary'"
             @click="toggleOpeningLock"
           >
-            {{ handoverState.lockedOpening ? 'تعديل الاستلام' : '✓ تثبيت الاستلام' }}
+            {{ handoverState.lockedOpening ? '🔓 تعديل أرقام الاستلام' : '✓ تثبيت الاستلام' }}
           </button>
         </div>
 
+        <!-- تنبيه إذا فُعّل حساب البن بالوزن دون ربط سلعة قهوة -->
+        <div v-if="coffeeConfig.enabled && !coffeeConfig.active" class="cc-alert" style="font-size:0.8rem;">
+          ⚠️ حساب القهوة بالوزن مفعّل، حدّد سلعة القهوة من «الإعدادات».
+        </div>
+
+        <!-- بطاقة جرد بنّ القهوة بالوزن (بالغرام) -->
+        <div
+          v-if="coffeeConfig.active"
+          :style="coffeeSummary.isWeightInvalid || coffeeSummary.isSplitOverflow
+            ? 'background:var(--danger-soft); border:1.5px solid var(--danger); border-radius:14px; padding:11px; margin-bottom:10px;'
+            : 'background:#f0fdfa; border:1.5px solid #5eead4; border-radius:14px; padding:11px; margin-bottom:10px;'"
+        >
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <strong style="font-size:0.95rem; color:var(--primary-dark);">
+                ☕ {{ coffeeConfig.stockItem?.name || 'بن قهوة' }} (بالغرام)
+              </strong>
+              <div class="muted" style="font-size:0.74rem;">
+                عيار <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ
+                • {{ coffeeConfig.mode === 'weight_unified' ? 'سعر موحّد (' + formatMi(coffeeConfig.baseProduct.price_mi) + ' مي)' : 'أسعار مختلفة' }}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="cc-tap"
+              style="border:1px solid #0f766e; background:#fff; color:var(--primary-dark); border-radius:8px; padding:4px 9px; font-size:0.75rem; font-weight:800; font-family:inherit;"
+              @click="openCoffeeRefillModal"
+            >
+              + تزويد<span v-if="coffeeSummary.refillVal > 0"> (<bdi class="num-ltr">{{ formatMi(coffeeSummary.refillVal) }}</bdi> غ)</span>
+            </button>
+          </div>
+
+          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
+                الاستلام (غ)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', -100)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1; background:#fff;"
+                  :disabled="handoverState.lockedOpening"
+                  :value="handoverState.coffeeOpening"
+                  @input="onCoffeeWeightInput('coffeeOpening', $event.target.value)"
+                  placeholder="1 500"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', 500)">+</button>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
+                المتبقّي (غ)
+              </label>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', -50)">-</button>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="flex:1; background:#fff;"
+                  :value="handoverState.coffeeClosing"
+                  @input="onCoffeeWeightInput('coffeeClosing', $event.target.value)"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', 50)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:8px; font-size:0.8rem;">
+            <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
+              ⚠️ الوزن المتبقّي أكبر من الاستلام والتزويد (<bdi class="num-ltr">+{{ formatMi(Math.abs(coffeeSummary.consumedGrams)) }}</bdi> غ)
+            </strong>
+            <div v-else-if="coffeeSummary.hasBoth" class="row" style="gap:6px;">
+              <span class="muted">
+                مستهلك: <strong class="num-ltr">{{ formatMi(coffeeSummary.consumedGrams) }} غ</strong>
+              </span>
+              <strong style="color:var(--ok);">
+                ← <bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi> قهوة
+                <span v-if="coffeeConfig.mode === 'weight_unified'">
+                  (<bdi class="num-ltr">{{ formatMi(coffeeSummary.baseQty * Number(coffeeConfig.baseProduct.price_mi || 0)) }}</bdi> مي)
+                </span>
+              </strong>
+            </div>
+            <div v-else class="muted" style="font-size:0.75rem;">
+              أدخل وزن الاستلام بالغرام ثم المتبقّي في نهاية الوردية.
+            </div>
+          </div>
+
+          <!-- توزيع الأسعار المختلفة -->
+          <div
+            v-if="coffeeConfig.mode === 'weight_split'"
+            style="margin-top:8px; padding-top:8px; border-top:1px dashed #5eead4;"
+          >
+            <div style="font-size:0.76rem; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">
+              توزيع القهاوي حسب السعر (يُحسب «{{ coffeeConfig.baseProduct.name }}» تلقائياً من الباقي):
+            </div>
+
+            <div
+              v-for="op in coffeeConfig.splitOtherProducts"
+              :key="op.id"
+              style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:7px 9px; margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:8px;"
+            >
+              <div style="min-width:0;">
+                <strong style="font-size:0.85rem;">{{ op.name }}</strong>
+                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(op.price_mi) }}</bdi> مي</div>
+              </div>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, -1)">-</button>
+                <input
+                  type="number"
+                  min="0"
+                  max="10000"
+                  inputmode="numeric"
+                  class="ltr cc-step-input"
+                  style="width:52px; height:32px;"
+                  :value="qtyByProduct[op.id] || 0"
+                  @input="setSplitCoffeeQty(op.id, $event.target.value)"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 1)">+1</button>
+                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 5)">+5</button>
+              </div>
+            </div>
+
+            <div style="background:var(--primary-soft); border:1px solid #99f6e4; border-radius:10px; padding:7px 9px; margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <strong style="font-size:0.86rem; color:var(--primary-dark);">{{ coffeeConfig.baseProduct.name }} (تلقائي)</strong>
+                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(coffeeConfig.baseProduct.price_mi) }}</bdi> مي</div>
+              </div>
+              <strong v-if="coffeeSummary.isSplitOverflow" style="color:var(--danger); font-size:0.78rem;">
+                ⚠️ العدد تجاوز الإجمالي (<bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi>)
+              </strong>
+              <strong v-else style="color:var(--primary-dark); font-size:0.9rem;">
+                <bdi class="num-ltr">{{ coffeeSummary.baseQty }}</bdi> {{ coffeeConfig.baseProduct.sale_unit }}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- جدول البضائع المعدودة -->
         <div
           v-for="row in handoverRows"
           :key="row.product.id"
@@ -920,10 +1333,20 @@ export const OwnerCassa = {
           :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
         >
           <div class="row" style="margin-bottom:6px;">
-            <strong style="font-size:0.9rem;">{{ row.product.name }}</strong>
-            <span class="muted" style="font-size:0.78rem;">
-              <bdi class="num-ltr">{{ formatMi(row.product.price_mi) }}</bdi> مي / {{ row.stockItem.unit }}
-            </span>
+            <div style="min-width:0;">
+              <strong style="font-size:0.9rem;">{{ row.product.name }}</strong>
+              <div class="muted" style="font-size:0.74rem;">
+                <bdi class="num-ltr">{{ formatMi(row.product.price_mi) }}</bdi> مي / {{ row.stockItem.unit }}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="cc-tap"
+              style="border:1px solid #0f766e; background:#fff; color:var(--primary-dark); border-radius:8px; padding:4px 9px; font-size:0.75rem; font-weight:800; font-family:inherit;"
+              @click="openItemRefillModal(row)"
+            >
+              + تزويد<span v-if="row.manualRefills > 0"> (<bdi class="num-ltr">{{ row.manualRefills }}</bdi>)</span>
+            </button>
           </div>
 
           <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
@@ -941,14 +1364,14 @@ export const OwnerCassa = {
                   :disabled="handoverState.lockedOpening"
                   :value="handoverState.opening[row.product.id] ?? ''"
                   @input="onHandoverInput('opening', row.product.id, $event.target.value)"
-                  :placeholder="String(row.stockItem.current_qty)"
+                  :placeholder="isShiftAllocation ? '0' : String(row.stockItem.current_qty)"
                 />
                 <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, 1)">+</button>
               </div>
             </div>
             <div>
               <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
-                التسليم (النهاية)
+                المتبقّي (النهاية)
               </label>
               <div class="cc-stepper">
                 <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
@@ -967,19 +1390,19 @@ export const OwnerCassa = {
           </div>
 
           <div class="row" style="margin-top:6px; font-size:0.78rem;">
-            <span v-if="row.added > 0" class="badge badge-info">+ وارد فواتير: <bdi class="num-ltr">{{ row.added }}</bdi></span>
-            <span v-else class="muted" style="font-size:0.74rem;">رصيد النظام: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
-            <strong v-if="row.isInvalid" style="color:var(--danger);">⚠️ التسليم أكبر من الاستلام</strong>
+            <span v-if="row.added > 0" class="badge badge-info">+ تزويد: <bdi class="num-ltr">{{ row.added }}</bdi></span>
+            <span v-else class="muted" style="font-size:0.74rem;">رصيد المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
+            <strong v-if="row.isInvalid" style="color:var(--danger);">⚠️ المتبقّي أكبر من الاستلام</strong>
             <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
               المستهلك: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
             </strong>
-            <span v-else class="muted">{{ row.hasBoth ? 'المستهلك: 0' : 'أدخل الاستلام والتسليم' }}</span>
+            <span v-else class="muted">{{ row.hasBoth ? 'المستهلك: 0' : 'أدخل الاستلام والمتبقّي' }}</span>
           </div>
         </div>
 
-        <!-- أصناف التحضير المباشر -->
+        <!-- أصناف أخرى بالإدخال المباشر -->
         <div v-if="shiftCountSplit.direct.length" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-          <strong style="display:block; font-size:0.86rem; color:var(--muted); margin-bottom:8px;">أصناف التحضير المباشر</strong>
+          <strong style="display:block; font-size:0.86rem; color:var(--muted); margin-bottom:8px;">أصناف أخرى (اضغط لإدخال العدد)</strong>
           <div class="cc-prod-grid">
             <button
               v-for="item in shiftCountSplit.direct"
@@ -1087,7 +1510,7 @@ export const OwnerCassa = {
           <div class="row" style="flex-wrap:nowrap; gap:6px;">
             <strong style="color:var(--ok); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ln.amountMi) }}</bdi> مي</strong>
             <button
-              v-if="salesEntryMode === 'direct' || !isCountableProduct(ln.product.id)"
+              v-if="!isAutoCalculatedProduct(ln.product.id)"
               type="button"
               class="btn btn-sm btn-danger-soft"
               @click="clearProductSale(ln.product.id)"
@@ -1168,6 +1591,63 @@ export const OwnerCassa = {
               >حذف</button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <!-- نافذة التزويد أثناء الوردية (+ تزويد) -->
+      <div v-if="refillModal.open" class="modal-backdrop" style="z-index:68;" @click.self="refillModal.open = false">
+        <div class="modal">
+          <div class="cc-sheet-handle"></div>
+          <div class="row" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">تزويد: {{ refillModal.title }}</h3>
+              <div class="muted" style="font-size:0.8rem;">أدخل الكمية المضافة أثناء الوردية ({{ refillModal.unit }})</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" @click="refillModal.open = false">إغلاق</button>
+          </div>
+
+          <form @submit.prevent="confirmRefillModal">
+            <div class="field">
+              <div class="cc-chips">
+                <button
+                  v-for="b in refillModal.quickBumps"
+                  :key="b"
+                  type="button"
+                  class="cc-chip cc-tap num-ltr"
+                  @click="bumpRefillQty(b)"
+                >
+                  +{{ formatMi(b) }}
+                </button>
+                <button type="button" class="cc-chip cc-tap" @click="refillModal.qtyText = ''">مسح</button>
+              </div>
+              <input
+                ref="refillInputRef"
+                type="tel"
+                inputmode="numeric"
+                :value="refillModal.qtyText"
+                @input="refillModal.qtyText = formatSpacedIntInput($event.target.value)"
+                class="ltr"
+                style="text-align:center; font-size:1.3rem; font-weight:800; padding:10px;"
+                placeholder="0"
+              />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="inputToMi(refillModal.qtyText) <= 0">
+              + إضافة التزويد الآن
+            </button>
+          </form>
+
+          <div v-if="refillModalLog.length" style="margin-top:12px;">
+            <div class="muted" style="font-size:0.78rem; font-weight:700; margin-bottom:4px;">
+              التزويدات المسجّلة في هذه الوردية ({{ refillModalLog.length }}):
+            </div>
+            <div v-for="(entry, idx) in refillModalLog" :key="idx" class="cc-cassa-list-row">
+              <span>
+                <strong style="color:var(--primary-dark);">+<bdi class="num-ltr">{{ formatMi(entry.qty) }}</bdi> {{ refillModal.unit }}</strong>
+                <span v-if="entry.time" class="muted num-ltr" style="margin-right:6px; font-size:0.76rem;">{{ entry.time }}</span>
+              </span>
+              <button type="button" class="btn btn-sm btn-danger-soft" @click="removeRefillEntry(idx)">×</button>
+            </div>
+          </div>
         </div>
       </div>
 
