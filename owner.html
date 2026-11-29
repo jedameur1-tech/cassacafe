@@ -256,28 +256,6 @@
       gap: 10px;
     }
 
-    .cc-cassa-hero {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: #fff;
-      border-radius: var(--radius-lg);
-      padding: 14px 14px 12px;
-      margin-bottom: 12px;
-      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.2);
-    }
-    .cc-cassa-hero-top { text-align: center; margin-bottom: 10px; }
-    .cc-cassa-lbl { font-size: 0.76rem; opacity: 0.9; }
-    .cc-cassa-val { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .cc-cassa-val small { font-size: 0.85rem; opacity: 0.9; }
-    .cc-cassa-split {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border-top: 1px solid rgba(255, 255, 255, 0.2);
-      padding-top: 8px;
-      text-align: center;
-    }
-    .cc-cassa-split > div:first-child { border-left: 1px solid rgba(255, 255, 255, 0.2); }
-    .cc-cassa-split strong { font-size: 0.92rem; font-weight: 700; }
-
     .cc-prod-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -335,28 +313,6 @@
     .cat-food { border-top-color: #d97706; }
     .cat-fun { border-top-color: #7c3aed; }
     .cc-prod-card.registered { border-color: var(--ok); background: #f0fdf4; }
-
-    .cc-handover-row {
-      background: #f9fafb;
-      border: 1.5px solid var(--border);
-      border-radius: 13px;
-      padding: 10px;
-      margin-bottom: 8px;
-    }
-    .cc-handover-row.has-consumed { border-color: var(--ok); background: #f0fdf4; }
-    .cc-handover-row.has-error { border-color: var(--danger); background: var(--danger-soft); }
-
-    .cc-cassa-list-row {
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 9px 10px;
-      margin-top: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
   </style>
 </head>
 <body>
@@ -529,13 +485,14 @@
           </div>
         </section>
 
-        <!-- ==================== 0.5 شاشة الكاسة الحية للمالك ==================== -->
+        <!-- ==================== 0.5 شاشة الكاسة الحية للمالك (المكوّن الموحّد) ==================== -->
         <section v-if="tab === 'cassa'">
           <div v-if="!ownerWorksInShift" class="cc-alert" style="font-size:0.84rem;">
             <strong>كاسة المالك (طوارئ):</strong> يمكنك تسجيل هذه الوردية بنفسك (بدون أجر) لتغطية غياب عامل.
           </div>
-          <owner-cassa
+          <shift-board
             ref="ownerCassaRef"
+            role="owner"
             :cafe="cafe"
             :products="products"
             :stock-items="stockItems"
@@ -548,7 +505,7 @@
             @open-menu="navigateTab('menu'); openProductModal(null)"
             @draft-change="onCassaDraftChange"
             @modal-open="pushHistoryGuard()"
-          ></owner-cassa>
+          ></shift-board>
         </section>
 
         <!-- ==================== 1. اليوميات والعمال ==================== -->
@@ -614,7 +571,6 @@
               <p class="muted">لا توجد يوميات مسجّلة في شهر {{ currentMonthLabel }} بعد.</p>
             </div>
 
-            <!-- قائمة الأيام — الضغط على أي يوم يفتح صفحة التفاصيل المستقلة مباشرة -->
             <div
               v-for="day in groupedMonthShifts"
               :key="day.work_date"
@@ -718,7 +674,6 @@
 
         <!-- ==================== 1.5 صفحة تفاصيل اليومية المستقلة ==================== -->
         <section v-if="tab === 'shift_detail' && detailShift.shift">
-          <!-- شريط تبديل سريع بين فترتي نفس اليوم إن وُجدتا -->
           <div v-if="detailShift.dayShifts.length > 1" class="cc-segment" style="margin-bottom:10px;">
             <button
               v-for="ds in detailShift.dayShifts"
@@ -732,7 +687,6 @@
             </button>
           </div>
 
-          <!-- بطاقة ملخص اليومية -->
           <div class="cc-detail-hero">
             <div class="row" style="margin-bottom:8px;">
               <div>
@@ -791,7 +745,6 @@
           </div>
 
           <template v-else>
-            <!-- تفصيل المبيعات -->
             <div class="card">
               <div class="row" style="margin-bottom:8px;">
                 <strong>المبيعات ({{ detailShift.sales.length }})</strong>
@@ -814,14 +767,12 @@
               </div>
             </div>
 
-            <!-- جرد الوردية: وزن البنّ + البضائع المعدودة -->
             <div
               v-if="detailShift.shift.handover_data && (detailShift.shift.handover_data.coffee || detailShift.shift.handover_data.items?.length)"
               class="card"
             >
-              <strong style="display:block; margin-bottom:8px;">📦 جرد الوردية (استلام ← تزويد ← متبقّي)</strong>
+              <strong style="display:block; margin-bottom:8px;">📦 جرد الوردية (المستلم ← الباقي)</strong>
 
-              <!-- بطاقة جرد البن بالوزن -->
               <div
                 v-if="detailShift.shift.handover_data.coffee"
                 style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:11px; padding:10px; margin-bottom:10px; font-size:0.84rem;"
@@ -829,15 +780,15 @@
                 <div class="row" style="margin-bottom:4px;">
                   <strong>☕ {{ detailShift.shift.handover_data.coffee.stock_item_name || "بن قهوة" }}</strong>
                   <span class="badge badge-info">
-                    عيار <bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.yield_per_kg }}</bdi> / كغ
+                    الدوزة <bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.yield_per_kg }}</bdi> / كغ
                   </span>
                 </div>
                 <div class="muted" style="font-size:0.78rem; line-height:1.7;">
-                  استلام: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.opening_grams) }}</bdi> غ</strong>
+                  المستلم: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.opening_grams) }}</bdi> غ</strong>
                   <span v-if="detailShift.shift.handover_data.coffee.refills_grams > 0">
                     • تزويد: <strong style="color:var(--primary-dark);"><bdi class="num-ltr">+{{ formatMi(detailShift.shift.handover_data.coffee.refills_grams) }}</bdi> غ</strong>
                   </span>
-                  • متبقّي: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.closing_grams) }}</bdi> غ</strong>
+                  • الباقي: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.closing_grams) }}</bdi> غ</strong>
                   <br />
                   المستهلك: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.consumed_grams) }}</bdi> غ</strong>
                   ← <strong style="color:var(--primary-dark);"><bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.total_cups }}</bdi> قهوة</strong>
@@ -857,7 +808,6 @@
                 </div>
               </div>
 
-              <!-- جدول البضائع المعدودة -->
               <div
                 v-for="(it, idx) in (detailShift.shift.handover_data.items || [])"
                 :key="idx"
@@ -865,12 +815,12 @@
               >
                 <div class="row" style="margin-bottom:3px;">
                   <strong>{{ it.name }}</strong>
-                  <strong style="color:var(--ok);">مستهلك: <bdi class="num-ltr">{{ it.consumed_qty }}</bdi> {{ it.unit }}</strong>
+                  <strong style="color:var(--ok);">مباع: <bdi class="num-ltr">{{ it.consumed_qty }}</bdi> {{ it.unit }}</strong>
                 </div>
                 <div class="muted" style="font-size:0.76rem;">
-                  استلام: <bdi class="num-ltr">{{ it.opening_qty }}</bdi>
+                  المستلم: <bdi class="num-ltr">{{ it.opening_qty }}</bdi>
                   <span v-if="it.added_qty > 0"> • تزويد: <strong style="color:var(--primary-dark);"><bdi class="num-ltr">+{{ it.added_qty }}</bdi></strong></span>
-                  • متبقّي: <bdi class="num-ltr">{{ it.closing_qty }}</bdi>
+                  • الباقي: <bdi class="num-ltr">{{ it.closing_qty }}</bdi>
                 </div>
                 <div v-if="it.refills_log?.length" class="muted" style="font-size:0.72rem; margin-top:2px;">
                   تفصيل التزويد:
@@ -881,7 +831,6 @@
               </div>
             </div>
 
-            <!-- تفصيل المصاريف -->
             <div class="card">
               <div class="row" style="margin-bottom:8px;">
                 <strong>المصاريف اليومية ({{ detailShift.expenses.length }})</strong>
@@ -902,12 +851,10 @@
               </div>
             </div>
 
-            <!-- شريط الإجراءات بالأسفل -->
             <div v-if="detailShift.shift.settled" class="cc-alert" style="text-align:center; font-size:0.84rem;">
               🔒 هذه اليومية مُسوّاة في حساب العامل ولا يمكن تعديلها أو حذفها.
             </div>
             <div v-else-if="canWrite" class="card" style="padding:12px;">
-              <!-- يومية للمراجعة -->
               <div
                 v-if="detailShift.shift.status === 'pending'"
                 class="cc-detail-actions"
@@ -925,7 +872,6 @@
                 <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
               </div>
 
-              <!-- يومية معتمدة (الأزرار الثلاثة: تعديل | إرجاع للعامل | حذف) -->
               <div
                 v-else-if="detailShift.shift.status === 'approved'"
                 class="cc-detail-actions"
@@ -943,7 +889,6 @@
                 <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
               </div>
 
-              <!-- يومية مفتوحة للتعديل -->
               <div v-else class="cc-detail-actions cols-2">
                 <button class="btn btn-primary" @click="openShiftModal(detailShift.shift)" :disabled="busy">✏️ تعديل وحفظ</button>
                 <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
@@ -1372,123 +1317,16 @@
 
         <!-- ==================== 7. الإعدادات ومعلومات المقهى ==================== -->
         <section v-if="tab === 'settings'">
-          <!-- بطاقة تخصيص طريقة العمل والقهوة -->
-          <div v-if="hasFeature('stock')" class="card">
-            <h3 style="margin:0 0 6px;">⚙️ تخصيص طريقة العمل والقهوة</h3>
-            <p class="muted" style="margin:0 0 12px; font-size:0.82rem;">
-              ضبط شاشة العامل والكاسة لتتطابق مع طريقة حساب مقهاك بالضبط.
-            </p>
-
-            <form @submit.prevent="saveWorkSettings">
-              <div class="field">
-                <label>1. طريقة تسجيل المبيعات</label>
-                <div class="cc-segment three" style="margin-bottom:0;">
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.sales_entry_mode === 'shift_count' }" :disabled="!canWrite" @click="workSettingsForm.sales_entry_mode = 'shift_count'">
-                    جرد الوردية
-                  </button>
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.sales_entry_mode === 'direct' }" :disabled="!canWrite" @click="workSettingsForm.sales_entry_mode = 'direct'">
-                    إدخال مباشر
-                  </button>
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.sales_entry_mode === 'both' }" :disabled="!canWrite" @click="workSettingsForm.sales_entry_mode = 'both'">
-                    مرن (كلاهما)
-                  </button>
-                </div>
-              </div>
-
-              <div class="field" v-if="workSettingsForm.sales_entry_mode !== 'direct'">
-                <label>2. أسلوب الاستلام في جرد الوردية</label>
-                <div class="cc-segment" style="margin-bottom:4px;">
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.handover_scope === 'shift_allocation' }" :disabled="!canWrite" @click="workSettingsForm.handover_scope = 'shift_allocation'">
-                    تخصيص للوردية (+ تزويد)
-                  </button>
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.handover_scope === 'total_stock' }" :disabled="!canWrite" @click="workSettingsForm.handover_scope = 'total_stock'">
-                    المخزن الكلّي
-                  </button>
-                </div>
-                <div class="muted" style="font-size:0.75rem;">
-                  {{ workSettingsForm.handover_scope === 'shift_allocation'
-                    ? "تسلّم العامل كمية محدّدة للوردية وتُضاف الزيادات بزر «+ تزويد»، ثم يُوزن/يُعدّ المتبقّي فقط."
-                    : "يستلم العامل كامل رصيد المخزن وتُضاف فواتير الشراء تلقائياً." }}
-                </div>
-              </div>
-
-              <div class="field" v-if="workSettingsForm.sales_entry_mode !== 'direct'">
-                <label>3. طريقة حساب القهوة في جرد الوردية</label>
-                <div class="cc-segment three" style="margin-bottom:6px;">
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.coffee_mode === 'count' }" :disabled="!canWrite" @click="workSettingsForm.coffee_mode = 'count'">
-                    بالعدد العادي
-                  </button>
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.coffee_mode === 'weight_unified' }" :disabled="!canWrite" @click="workSettingsForm.coffee_mode = 'weight_unified'">
-                    وزن (سعر موحّد)
-                  </button>
-                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: workSettingsForm.coffee_mode === 'weight_split' }" :disabled="!canWrite" @click="workSettingsForm.coffee_mode = 'weight_split'">
-                    وزن (أسعار مختلفة)
-                  </button>
-                </div>
-                <div class="muted" style="font-size:0.75rem; margin-bottom:8px;">
-                  <template v-if="workSettingsForm.coffee_mode === 'count'">
-                    تُسجّل القهوة بالضغط والعدد مباشرة بدون ميزان بنّ.
-                  </template>
-                  <template v-else-if="workSettingsForm.coffee_mode === 'weight_unified'">
-                    يُحسب إجمالي القهاوي من وزن البنّ المستهلك ويُضرب مباشرةً في سعر القهوة الموحّد.
-                  </template>
-                  <template v-else>
-                    يُحسب الإجمالي من وزن البنّ، وتُسجّل فقط أصناف الحليب (كابوسان / ديريكت)، ويُحتسب الباقي تلقائياً على السلعة الأساسية (إكسبراس).
-                  </template>
-                </div>
-
-                <div v-if="workSettingsForm.coffee_mode !== 'count'" class="cc-quick-add-box" style="margin-bottom:0;">
-                  <div class="field">
-                    <label>عيار القهوة: كم قهوة يُنتج 1 كغ في مقهاك؟</label>
-                    <div class="cc-chips" style="margin-bottom:6px;">
-                      <button
-                        v-for="y in [70, 75, 80, 85, 90, 100]"
-                        :key="y"
-                        type="button"
-                        class="cc-chip cc-tap num-ltr"
-                        :class="{ active: Number(workSettingsForm.coffee_yield_per_kg) === y }"
-                        :disabled="!canWrite"
-                        @click="workSettingsForm.coffee_yield_per_kg = y"
-                      >
-                        {{ y }}
-                      </button>
-                    </div>
-                    <input
-                      type="number"
-                      min="20"
-                      max="500"
-                      step="1"
-                      v-model.number="workSettingsForm.coffee_yield_per_kg"
-                      :disabled="!canWrite"
-                      class="ltr"
-                      style="text-align:center; font-weight:800; background:#fff;"
-                    />
-                  </div>
-
-                  <div class="grid-2" style="margin-bottom:0;">
-                    <div class="field" style="margin-bottom:0;">
-                      <label>مادة البنّ في المخزن</label>
-                      <select v-model="workSettingsForm.coffee_stock_item_id" :disabled="!canWrite">
-                        <option value="">تلقائي (بن قهوة)</option>
-                        <option v-for="st in activeStockItems" :key="st.id" :value="st.id">{{ st.name }} ({{ st.unit }})</option>
-                      </select>
-                    </div>
-                    <div class="field" style="margin-bottom:0;">
-                      <label>{{ workSettingsForm.coffee_mode === 'weight_split' ? "السلعة الأساسية (إكسبراس)" : "سلعة القهوة الموحّدة" }}</label>
-                      <select v-model="workSettingsForm.coffee_base_product_id" :disabled="!canWrite">
-                        <option value="">تلقائي</option>
-                        <option v-for="p in activeProducts" :key="p.id" :value="p.id">{{ p.name }} ({{ formatMi(p.price_mi) }} مي)</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <button v-if="canWrite" type="submit" class="btn btn-primary btn-block" :disabled="busy">
-                {{ busy ? "جارٍ الحفظ..." : "حفظ إعدادات طريقة العمل" }}
-              </button>
-            </form>
-          </div>
+          <!-- بطاقة إعدادات القهوة المبسّطة (3 خيارات فقط) -->
+          <coffee-settings-card
+            v-if="hasFeature('stock')"
+            :cafe="cafe"
+            :products="products"
+            :stock-items="stockItems"
+            :can-write="canWrite"
+            @saved="refreshAll(false)"
+            @notify="notify($event.text, $event.type)"
+          ></coffee-settings-card>
 
           <div class="card">
             <h3 style="margin:0 0 10px;">معلومات المقهى</h3>
@@ -2334,7 +2172,6 @@
           <button class="btn btn-sm btn-outline" @click="stockItemModal.open = false">إغلاق</button>
         </div>
 
-        <!-- تبديل بين الاختيار المتعدد والإضافة اليدوية عند الإنشاء الجديد -->
         <div v-if="!stockItemModal.id" class="cc-segment" style="margin-bottom:10px;">
           <button
             type="button"
@@ -2354,7 +2191,6 @@
           </button>
         </div>
 
-        <!-- أ) وضع الاختيار المتعدد -->
         <div v-if="!stockItemModal.id && stockItemModal.mode === 'multi'">
           <div class="row" style="margin-bottom:8px;">
             <span class="muted" style="font-size:0.8rem;">اضغط لتحديد البضائع المراد إضافتها دفعة واحدة</span>
@@ -2395,7 +2231,6 @@
             </button>
           </div>
 
-          <!-- إعداد عيار بن القهوة عند تحديده -->
           <div v-if="stockItemModal.selectedPresets.includes('بن قهوة')" class="cc-quick-add-box" style="margin-bottom:10px;">
             <label style="display:block; font-size:0.82rem; font-weight:800; color:var(--primary-dark); margin-bottom:6px;">
               ☕ إعداد «بن قهوة»: كم قهوة يُنتج 1 كغ في مقهاك؟
@@ -2438,7 +2273,6 @@
           </button>
         </div>
 
-        <!-- ب) وضع الإضافة اليدوية أو تعديل مادة موجودة -->
         <form v-else @submit.prevent="saveStockItem">
           <div class="grid-2">
             <div class="field">
