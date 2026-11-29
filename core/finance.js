@@ -15,7 +15,7 @@ export const CONSUMABLE_QUICK_TAGS = [
 
 export const TUNISIA_STARTER_PACK = {
   stockItems: [
-    { name: "بن قهوة", unit: "غ", pack_label: "كغ", pack_size: 1000, unit_cost_mi: 28, low_threshold: 1000, current_qty: 5000 },
+    { name: "بن قهوة", unit: "قهوة", pack_label: "كغ", pack_size: 80, unit_cost_mi: 350, low_threshold: 80, current_qty: 400 },
     { name: "ماء 1.5ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, unit_cost_mi: 0, low_threshold: 12, current_qty: 60 },
     { name: "ماء 1ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, unit_cost_mi: 0, low_threshold: 12, current_qty: 60 },
     { name: "ماء 0.5ل", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, unit_cost_mi: 0, low_threshold: 24, current_qty: 100 },
@@ -25,9 +25,9 @@ export const TUNISIA_STARTER_PACK = {
     { name: "مرطبات", unit: "قطعة", pack_label: "علبة", pack_size: 12, unit_cost_mi: 0, low_threshold: 8, current_qty: 30 },
   ],
   products: [
-    { name: "إكسبراس", category: "ساخن", price_mi: 1500, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
-    { name: "كابوسان", category: "ساخن", price_mi: 1800, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
-    { name: "ديريكت", category: "ساخن", price_mi: 2000, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 8 },
+    { name: "إكسبراس", category: "ساخن", price_mi: 1500, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 1 },
+    { name: "كابوسان", category: "ساخن", price_mi: 1800, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 1 },
+    { name: "ديريكت", category: "ساخن", price_mi: 2000, sale_unit: "كأس", stock_name: "بن قهوة", stock_deduct_qty: 1 },
     { name: "شاي", category: "ساخن", price_mi: 1000, sale_unit: "كأس", stock_name: "", stock_deduct_qty: 0 },
     { name: "ماء 1.5ل", category: "بارد", price_mi: 1500, sale_unit: "قارورة", stock_name: "ماء 1.5ل", stock_deduct_qty: 1 },
     { name: "ماء 1ل", category: "بارد", price_mi: 1000, sale_unit: "قارورة", stock_name: "ماء 1ل", stock_deduct_qty: 1 },
@@ -45,6 +45,133 @@ export const TUNISIA_STARTER_PACK = {
 function isGramUnit(unit) {
   const u = String(unit || "").toLowerCase().trim();
   return u === "غرام" || u === "غ" || u === "g" || u === "gram";
+}
+
+function isBulkMeasureUnit(unit) {
+  const u = String(unit || "").toLowerCase().trim();
+  return isGramUnit(u) || ["قهوة", "دوز", "dose", "كغ", "kg", "لتر", "ل", "l"].includes(u);
+}
+
+// تطبيع إعدادات طريقة عمل المقهى
+export function normalizeCafeWorkSettings(cafe) {
+  const s = (cafe && cafe.settings && typeof cafe.settings === "object") ? cafe.settings : {};
+  const salesEntryMode = ["shift_count", "direct", "both"].includes(s.sales_entry_mode)
+    ? s.sales_entry_mode
+    : "both";
+  const handoverScope = ["shift_allocation", "total_stock"].includes(s.handover_scope)
+    ? s.handover_scope
+    : "shift_allocation";
+  const coffeeMode = ["count", "weight_unified", "weight_split"].includes(s.coffee_mode)
+    ? s.coffee_mode
+    : "count";
+  const rawYield = parseInt(s.coffee_yield_per_kg, 10);
+  const coffeeYieldPerKg = Number.isFinite(rawYield) ? Math.max(20, Math.min(500, rawYield)) : 80;
+
+  return {
+    salesEntryMode,
+    handoverScope,
+    coffeeMode,
+    coffeeYieldPerKg,
+    coffeeStockItemId: s.coffee_stock_item_id || "",
+    coffeeBaseProductId: s.coffee_base_product_id || "",
+  };
+}
+
+// تحليل إعدادات البنّ والقهوة وربطها بسلع المقهى النشطة
+export function getCoffeeConfig(cafe, products = [], stockItems = []) {
+  const ws = normalizeCafeWorkSettings(cafe);
+  const enabled = ws.coffeeMode !== "count";
+  const activeProds = (products || []).filter((p) => p && p.active);
+  const activeStocks = (stockItems || []).filter((st) => st && st.active);
+
+  let stockItem = ws.coffeeStockItemId
+    ? activeStocks.find((st) => st.id === ws.coffeeStockItemId) || null
+    : null;
+  if (!stockItem && enabled) {
+    stockItem = activeStocks.find((st) => {
+      const n = String(st.name || "");
+      return n.includes("بن") || n.includes("قهوة");
+    }) || null;
+  }
+
+  let coffeeProducts = stockItem
+    ? activeProds.filter((p) => p.stock_item_id === stockItem.id)
+    : [];
+
+  let baseProduct = ws.coffeeBaseProductId
+    ? activeProds.find((p) => p.id === ws.coffeeBaseProductId) || null
+    : null;
+
+  if (!baseProduct && coffeeProducts.length) {
+    baseProduct =
+      coffeeProducts.find((p) => {
+        const n = String(p.name || "").toLowerCase();
+        return n.includes("إكسبراس") || n.includes("اكسبراس") || n.includes("express") || n === "قهوة";
+      }) || coffeeProducts[0];
+  }
+
+  if (baseProduct && !coffeeProducts.some((p) => p.id === baseProduct.id)) {
+    coffeeProducts = [baseProduct, ...coffeeProducts];
+  }
+
+  const splitOtherProducts = (ws.coffeeMode === "weight_split" && baseProduct)
+    ? coffeeProducts.filter((p) => p.id !== baseProduct.id)
+    : [];
+
+  const active = Boolean(enabled && baseProduct);
+
+  return {
+    enabled,
+    active,
+    mode: ws.coffeeMode,
+    yieldPerKg: ws.coffeeYieldPerKg,
+    stockItem,
+    baseProduct,
+    coffeeProducts,
+    splitOtherProducts,
+  };
+}
+
+// حساب استهلاك البنّ بالغرام (استلام + تزويد - متبقّي) وتحويله لعدد قهاوي
+export function computeCoffeeWeightSummary({
+  hasOpening = false,
+  hasClosing = false,
+  openingGrams = 0,
+  refillsGrams = 0,
+  closingGrams = 0,
+  yieldPerKg = 80,
+  mode = "weight_unified",
+  otherSalesQty = 0,
+}) {
+  const hasBoth = Boolean(hasOpening && hasClosing);
+  const openVal = Math.max(0, Math.round(Number(openingGrams || 0)));
+  const refillVal = Math.max(0, Math.round(Number(refillsGrams || 0)));
+  const closeVal = Math.max(0, Math.round(Number(closingGrams || 0)));
+  const consumedGrams = hasBoth ? (openVal + refillVal - closeVal) : 0;
+  const isWeightInvalid = hasBoth && consumedGrams < 0;
+  const yieldVal = Math.max(20, Math.min(500, Math.round(Number(yieldPerKg || 80))));
+  const totalCups = (!isWeightInvalid && consumedGrams > 0)
+    ? Math.round((consumedGrams / 1000) * yieldVal)
+    : 0;
+  const otherQty = Math.max(0, Math.round(Number(otherSalesQty || 0)));
+  const isSplitOverflow = mode === "weight_split" && hasBoth && !isWeightInvalid && otherQty > totalCups;
+  const baseQty = (mode === "weight_split")
+    ? ((!isWeightInvalid && !isSplitOverflow) ? Math.max(0, totalCups - otherQty) : 0)
+    : totalCups;
+
+  return {
+    hasBoth,
+    openVal,
+    refillVal,
+    closeVal,
+    consumedGrams,
+    isWeightInvalid,
+    yieldVal,
+    totalCups,
+    otherQty,
+    baseQty,
+    isSplitOverflow,
+  };
 }
 
 export function formatArabicMonthLabel(monthKey) {
@@ -124,7 +251,7 @@ export function evaluateSubscriptionReminder(dueDate, todayIso, dismissedStage =
   };
 }
 
-// تحويل ذكي لكمية الشراء حسب العبوة (مع قاعدة البن بالغرام إذا تجاوز 100)
+// تحويل ذكي لكمية الشراء حسب العبوة (مع قاعدة الغرام إذا تجاوز 100)
 export function convertPurchaseQuantity(stockItem, enteredQty, byUnit = false) {
   const q = Math.max(0, Number(enteredQty || 0));
   if (!stockItem || q <= 0) return { units: 0, isDirectGrams: false };
@@ -147,8 +274,8 @@ export function calcWeightedAvgCostMi(prevQty, prevCostMi, addedQty, addedCostMi
   return Math.round(((pQty * pCost) + addC) / (pQty + addQ));
 }
 
-// تحديد السلع المؤهلة لجرد الوردية (ربط 1:1 فريد مع مادة مخزن غير موزونة بالغرام)
-export function classifyShiftCountProducts(products = [], stockItems = []) {
+// تصنيف السلع لجرد الوردية: معدود 1:1 / مباشر (مع استبعاد سلع القهوة المحسوبة بالوزن)
+export function classifyShiftCountProducts(products = [], stockItems = [], cafe = null) {
   const stockById = new Map((stockItems || []).map((st) => [st.id, st]));
   const linkCountByStockId = new Map();
   for (const p of products || []) {
@@ -156,16 +283,29 @@ export function classifyShiftCountProducts(products = [], stockItems = []) {
     linkCountByStockId.set(p.stock_item_id, (linkCountByStockId.get(p.stock_item_id) || 0) + 1);
   }
 
+  const coffeeManagedIds = new Set();
+  if (cafe) {
+    const cfg = getCoffeeConfig(cafe, products, stockItems);
+    if (cfg.active && cfg.baseProduct) {
+      coffeeManagedIds.add(cfg.baseProduct.id);
+      if (cfg.mode === "weight_split") {
+        for (const op of cfg.splitOtherProducts) coffeeManagedIds.add(op.id);
+      }
+    }
+  }
+
   const countable = [];
   const direct = [];
 
   for (const p of products || []) {
     if (!p?.active) continue;
+    if (coffeeManagedIds.has(p.id)) continue;
+
     const st = p.stock_item_id ? stockById.get(p.stock_item_id) : null;
     const isOneToOne = Boolean(
       st &&
       st.active &&
-      !isGramUnit(st.unit) &&
+      !isBulkMeasureUnit(st.unit) &&
       Number(p.stock_deduct_qty || 0) === 1 &&
       linkCountByStockId.get(st.id) === 1
     );
@@ -260,16 +400,13 @@ export function computeMonthFinancialReport({
   cogsMi = Math.round(cogsMi);
   currentStockValueMi = Math.round(currentStockValueMi);
 
-  // تصنيف المصاريف لنافذة التفصيل (قار / مخزون / مختلف)
   const fixedAndBillsMi = Math.round(fixedPaidMi);
   const stockPurchasesMi = Math.round(invoicesTotalMi);
   const miscExpensesMi = Math.round(shiftExpensesMi);
   const totalExpensesWithoutWagesMi = Math.round(fixedAndBillsMi + stockPurchasesMi + miscExpensesMi);
   const grandTotalWithWagesMi = Math.round(totalExpensesWithoutWagesMi + wagesMi);
 
-  // السيولة النقدية الفعلية (لا تخصم كريدي المزوّد غير المدفوع نقداً بعد)
   const cashNetMi = Math.round(salesMi - shiftExpensesMi - wagesMi - paidInvoicesMi - fixedPaidMi);
-  // الربح التشغيلي الحقيقي (يعتمد تكلفة البضاعة المباعة فعلياً)
   const trueOperatingProfitMi = Math.round(salesMi - cogsMi - wagesMi - shiftExpensesMi - fixedPaidMi);
 
   const missingCostItems = Array.from(missingCostSet);
