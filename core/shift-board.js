@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.2 — Unified Shift & Cassa Board (Worker + Owner)
+// CassaCafe v1.3.3 — Unified Shift & Cassa Board (Worker + Owner)
 // Local-first draft (Opening -> Refills -> Closing) + Weight Coffee
 // =====================================================================
 
@@ -408,6 +408,14 @@ export const ShiftBoard = {
       });
     });
 
+    const coffeeSmallWeightWarning = computed(() => {
+      const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
+      const rawClose = String(handoverState.coffeeClosing ?? "").trim();
+      const o = rawOpen !== "" ? inputToMi(rawOpen) : 0;
+      const c = rawClose !== "" ? inputToMi(rawClose) : 0;
+      return (o > 0 && o < 50) || (c > 0 && c < 50);
+    });
+
     // ===== حساب بقية المواد المعدودة (المستلم + التزويد − الباقي) =====
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
@@ -539,7 +547,7 @@ export const ShiftBoard = {
     };
 
     const saveDraft = () => {
-      if (reopenShiftId.value) return; // لا نكتب فوق مسوّدة اليوم العادي أثناء تعديل يومية قديمة
+      if (reopenShiftId.value) return;
       const k = draftKey();
       if (!k) return;
       try {
@@ -702,6 +710,10 @@ export const ShiftBoard = {
     };
 
     const productStockFooter = (p) => {
+      // إخفاء رصيد المخزن الكلّي عن العامل
+      if (isWorker.value) {
+        return { text: "اضغط للتسجيل", cls: "" };
+      }
       if (!hasStock.value || !p.stock_item_id || Number(p.stock_deduct_qty || 0) <= 0) {
         return { text: "تحضير مباشر", cls: "" };
       }
@@ -1270,6 +1282,7 @@ export const ShiftBoard = {
       isFullDoubleWagePattern,
       coffeeConfig,
       coffeeSummary,
+      coffeeSmallWeightWarning,
       shiftCountSplit,
       hasHandoverSection,
       handoverState,
@@ -1553,6 +1566,14 @@ export const ShiftBoard = {
             </div>
           </div>
 
+          <!-- تنبيه فوري إذا كُتب رقم صغير (بالكيلوغرام بدل الغرام) -->
+          <div
+            v-if="coffeeSmallWeightWarning"
+            style="margin-top:7px; padding:6px 9px; border-radius:9px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
+          >
+            ⚠️ تذكير: الوزن يُكتب <strong>بالغرام</strong> (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
+          </div>
+
           <!-- نتيجة تحويل الوزن إلى قهاوي -->
           <div style="margin-top:8px; font-size:0.8rem;">
             <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
@@ -1568,7 +1589,7 @@ export const ShiftBoard = {
               </strong>
             </div>
             <div v-else class="muted" style="font-size:0.74rem;">
-              أدخل وزن المستلم في البداية ثم الباقي في النهاية.
+              أدخل وزن المستلم في البداية ثم الباقي في النهاية (بالغرام).
             </div>
           </div>
 
@@ -1679,7 +1700,8 @@ export const ShiftBoard = {
 
           <div class="row" style="margin-top:6px; font-size:0.78rem;">
             <span v-if="row.added > 0" class="badge badge-info">+ تزويد: <bdi class="num-ltr">{{ row.added }}</bdi></span>
-            <span v-else class="muted" style="font-size:0.73rem;">في المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
+            <span v-else-if="isOwner" class="muted" style="font-size:0.73rem;">في المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
+            <span v-else class="muted" style="font-size:0.73rem;">الوحدة: {{ row.stockItem.unit }}</span>
 
             <strong v-if="row.isInvalid" style="color:var(--danger);">
               ⚠️ الباقي أكبر من المستلم
@@ -1902,6 +1924,12 @@ export const ShiftBoard = {
                 class="cc-sb-big-input"
                 placeholder="0"
               />
+              <div
+                v-if="refillModal.targetType === 'coffee' && inputToMi(refillModal.qtyText) > 0 && inputToMi(refillModal.qtyText) < 50"
+                style="margin-top:6px; padding:6px 8px; border-radius:8px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
+              >
+                ⚠️ تذكير: التزويد بالغرام (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
+              </div>
             </div>
             <button type="submit" class="btn btn-primary btn-block" :disabled="inputToMi(refillModal.qtyText) <= 0">
               + إضافة التزويد الآن
