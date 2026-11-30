@@ -1,10 +1,9 @@
 // =====================================================================
-// CassaCafe v1.3.2 — Unified Cafe Setup Component (Owner + Super Admin)
-// 4 Clear Streams:
-//   1) Coffee (Dosage, Pricing Unified/Split, Paper Cup)
-//   2) Counted Sales (Product + Stock linked 1:1 automatically)
+// CassaCafe v1.3.3 — Unified Cafe Setup Component (Owner + Super Admin)
+// 3 Clear Sections:
+//   1) Coffee (Dosage, Unified/Split Pricing, Paper Cup)
+//   2) Stock Items (Unified: toggle "إضافة إلى السلع المباعة" ON/OFF)
 //   3) Direct Sales (No stock — tea, shisha, games, fresh juice)
-//   4) Consumables (Stock & purchase invoices only — milk, sugar, coal)
 // =====================================================================
 
 import {
@@ -37,7 +36,7 @@ const COFFEE_PRESET_TYPES = [
   { name: "قهوة عربي", price_mi: 1500 },
 ];
 
-const COUNTED_PRESETS = [
+const STOCK_SELLABLE_PRESETS = [
   { name: "ماء 0.5 لتر", category: "ماء ومشروبات باردة", unit: "قارورة", pack_label: "ستيكة", pack_size: 12, price_mi: 800 },
   { name: "ماء 1 لتر", category: "ماء ومشروبات باردة", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, price_mi: 1000 },
   { name: "ماء 1.5 لتر", category: "ماء ومشروبات باردة", unit: "قارورة", pack_label: "ستيكة", pack_size: 6, price_mi: 1500 },
@@ -51,6 +50,16 @@ const COUNTED_PRESETS = [
   { name: "كايك", category: "حلويات ومأكولات", unit: "قطعة", pack_label: "علبة", pack_size: 12, price_mi: 1000 },
   { name: "كرواسون", category: "حلويات ومأكولات", unit: "قطعة", pack_label: "صندوق", pack_size: 12, price_mi: 1500 },
   { name: "مرطبات", category: "حلويات ومأكولات", unit: "قطعة", pack_label: "علبة", pack_size: 12, price_mi: 1500 },
+];
+
+const STOCK_CONSUMABLE_PRESETS = [
+  { name: "حليب", unit: "لتر", pack_label: "صندوق", pack_size: 6, low_threshold: 6 },
+  { name: "سكر", unit: "كغ", pack_label: "كيس", pack_size: 5, low_threshold: 5 },
+  { name: "شاي خام", unit: "كغ", pack_label: "كيس", pack_size: 1, low_threshold: 1 },
+  { name: "شكولين", unit: "علبة", pack_label: "صندوق", pack_size: 6, low_threshold: 2 },
+  { name: "معسّل شيشة", unit: "علبة", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
+  { name: "فحم شيشة", unit: "كغ", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
+  { name: "مناديل ومواد تنظيف", unit: "علبة", pack_label: "ربطة", pack_size: 10, low_threshold: 3 },
 ];
 
 const DIRECT_PRESETS = [
@@ -70,19 +79,9 @@ const DIRECT_PRESETS = [
   { name: "كريب / وافل", category: "حلويات ومأكولات", unit: "قطعة", price_mi: 4000 },
 ];
 
-const CONSUMABLE_PRESETS = [
-  { name: "حليب", unit: "لتر", pack_label: "صندوق", pack_size: 6, low_threshold: 6 },
-  { name: "سكر", unit: "كغ", pack_label: "كيس", pack_size: 5, low_threshold: 5 },
-  { name: "شاي خام", unit: "كغ", pack_label: "كيس", pack_size: 1, low_threshold: 1 },
-  { name: "شكولين", unit: "علبة", pack_label: "صندوق", pack_size: 6, low_threshold: 2 },
-  { name: "معسّل شيشة", unit: "علبة", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-  { name: "فحم شيشة", unit: "كغ", pack_label: "صندوق", pack_size: 10, low_threshold: 3 },
-  { name: "مناديل ومواد تنظيف", unit: "علبة", pack_label: "ربطة", pack_size: 10, low_threshold: 3 },
-];
-
 const QUICK_PRICES_MI = [800, 1000, 1500, 1800, 2000, 2500, 3000, 4000, 5000];
-const COUNTED_UNITS = ["قارورة", "علبة", "قطعة", "وحدة"];
-const COUNTED_PACK_LABELS = ["ستيكة", "صندوق", "علبة", "كاجو", "رولو"];
+const STOCK_UNITS = ["قارورة", "علبة", "قطعة", "لتر", "كغ", "وحدة"];
+const STOCK_PACK_LABELS = ["ستيكة", "صندوق", "علبة", "كيس", "كاجو", "رولو"];
 const DIRECT_UNITS = ["كأس", "رأس", "طرح", "حصة", "قطعة"];
 const DIRECT_CATEGORIES = [
   "قهوة ومشروبات ساخنة",
@@ -91,16 +90,15 @@ const DIRECT_CATEGORIES = [
   "حلويات ومأكولات",
   "ألعاب وخدمات",
 ];
-const CONSUMABLE_UNITS = ["لتر", "كغ", "علبة", "قطعة", "كيس"];
 
 function injectCafeSetupStyles() {
   if (typeof document === "undefined" || document.getElementById("cc-cafe-setup-css")) return;
   const style = document.createElement("style");
   style.id = "cc-cafe-setup-css";
   style.textContent = `
-    .cc-setup-tabs {
+    .cc-setup-tabs-3 {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 7px;
       margin-bottom: 12px;
     }
@@ -109,13 +107,14 @@ function injectCafeSetupStyles() {
       background: var(--surface);
       color: var(--text);
       border-radius: 12px;
-      padding: 9px 8px;
-      text-align: right;
+      padding: 9px 6px;
+      text-align: center;
       font-family: inherit;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      gap: 6px;
+      justify-content: center;
+      gap: 3px;
       touch-action: manipulation;
     }
     .cc-setup-tab.active {
@@ -123,22 +122,10 @@ function injectCafeSetupStyles() {
       background: var(--primary-soft);
       color: var(--primary-dark);
     }
-    .cc-setup-tab strong { font-size: 0.84rem; display: block; }
+    .cc-setup-tab strong { font-size: 0.82rem; display: block; line-height: 1.25; }
     .cc-setup-tab small { font-size: 0.7rem; color: var(--muted); display: block; }
-    .cc-setup-tab.active small { color: var(--primary-dark); opacity: 0.85; }
-    .cc-setup-count {
-      background: var(--bg);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 2px 7px;
-      font-size: 0.74rem;
-      font-weight: 800;
-      flex-shrink: 0;
-    }
-    .cc-setup-tab.active .cc-setup-count {
-      background: var(--primary);
-      color: #fff;
-    }
+    .cc-setup-tab.active small { color: var(--primary-dark); font-weight: 700; }
+
     .cc-setup-row {
       background: #f9fafb;
       border: 1px solid var(--border);
@@ -146,7 +133,67 @@ function injectCafeSetupStyles() {
       padding: 10px;
       margin-bottom: 8px;
     }
-    .cc-setup-row.inactive { opacity: 0.58; }
+    .cc-setup-row.inactive { opacity: 0.56; }
+
+    .cc-sell-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #f9fafb;
+      margin-bottom: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .cc-sell-toggle.on {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .cc-switch-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      background: #e5e7eb;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .cc-switch-pill.on {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .cc-adv-btn {
+      width: 100%;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 10px;
+      touch-action: manipulation;
+    }
+    .cc-adv-box {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .cc-chip:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -166,6 +213,7 @@ export const CafeSetup = {
     const busy = ref(false);
     const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
     const activeSection = ref(hasStock.value ? "coffee" : "direct");
+    const stockListFilter = ref("all"); // 'all' | 'sellable' | 'consumable'
 
     // ==================== 1. إعدادات البنّ والقهوة والكوب الورقي ====================
     const coffeeForm = reactive({
@@ -576,7 +624,7 @@ export const CafeSetup = {
       }
     };
 
-    // ==================== 2-4. تصنيف بقية السلع ومواد المخزن ====================
+    // ==================== 2. سلع المخزون (بيع + استهلاك في مكان واحد) ====================
     const stockById = computed(() => new Map(props.stockItems.map((st) => [st.id, st])));
     const beanStockId = computed(() => findBeanStock()?.id || "");
 
@@ -585,142 +633,161 @@ export const CafeSetup = {
       return isGobeletItem(p) || isLikelyCoffeeProduct(p, beanStockId.value);
     };
 
-    // القسم 2: سلع مباعة بالجرد (مخزون + بيع معاً)
-    const countedRows = computed(() => {
+    const stockRows = computed(() => {
       if (!hasStock.value) return [];
-      const list = [];
-      for (const p of props.products) {
-        if (isCoffeeSectionProduct(p)) continue;
-        if (p.stock_item_id && Number(p.stock_deduct_qty || 0) > 0) {
-          const st = stockById.value.get(p.stock_item_id) || null;
-          if (st) list.push({ product: p, stockItem: st });
-        }
+      const rows = [];
+      for (const st of props.stockItems) {
+        if (st.id === beanStockId.value || isCoffeeBeanStockItem(st) || isGobeletItem(st)) continue;
+        const activeProd = props.products.find(
+          (p) => p.active && p.stock_item_id === st.id && Number(p.stock_deduct_qty || 0) > 0
+        ) || null;
+        const anyProd = activeProd || props.products.find((p) => p.stock_item_id === st.id) || null;
+        rows.push({
+          stockItem: st,
+          activeProduct: activeProd,
+          anyProduct: anyProd,
+          isSellable: Boolean(activeProd),
+        });
       }
-      return list;
+      return rows;
     });
 
-    // القسم 3: سلع مباعة بدون مخزون (بيع فقط)
+    const filteredStockRows = computed(() => {
+      if (stockListFilter.value === "sellable") return stockRows.value.filter((r) => r.isSellable);
+      if (stockListFilter.value === "consumable") return stockRows.value.filter((r) => !r.isSellable);
+      return stockRows.value;
+    });
+
+    const stockSellableCount = computed(() => stockRows.value.filter((r) => r.isSellable).length);
+    const stockConsumableCount = computed(() => stockRows.value.filter((r) => !r.isSellable).length);
+
+    // ==================== 3. سلع بدون مخزون (بيع فقط) ====================
     const directProducts = computed(() => {
       if (!hasStock.value) return [...props.products];
       return props.products.filter((p) => {
         if (isCoffeeSectionProduct(p)) return false;
-        const linked = Boolean(p.stock_item_id && Number(p.stock_deduct_qty || 0) > 0 && stockById.value.has(p.stock_item_id));
-        return !linked;
+        if (p.stock_item_id && stockById.value.has(p.stock_item_id)) return false;
+        return true;
       });
     });
 
-    // القسم 4: مواد استهلاكية للمخزن فقط (غير مربوطة بأي سلعة بيع)
-    const linkedStockIds = computed(() => {
-      const set = new Set();
-      for (const p of props.products) {
-        if (p.stock_item_id) set.add(p.stock_item_id);
-      }
-      return set;
-    });
-
-    const consumableItems = computed(() => {
-      if (!hasStock.value) return [];
-      return props.stockItems.filter((st) => {
-        if (st.id === beanStockId.value) return false;
-        if (isCoffeeBeanStockItem(st) || isGobeletItem(st)) return false;
-        return !linkedStockIds.value.has(st.id);
-      });
-    });
-
-    const existingProductNames = computed(() =>
-      new Set(props.products.map((p) => String(p.name || "").trim().toLowerCase()))
-    );
     const existingStockNames = computed(() =>
       new Set(props.stockItems.map((st) => String(st.name || "").trim().toLowerCase()))
     );
+    const existingProductNames = computed(() =>
+      new Set(props.products.map((p) => String(p.name || "").trim().toLowerCase()))
+    );
 
-    // ==================== نافذة الإضافة / التعديل الموحّدة ====================
+    // ==================== نافذة الإضافة / التعديل المبسّطة ====================
     const itemModal = reactive({
       open: false,
-      kind: "counted", // 'counted' | 'direct' | 'consumable'
-      productId: null,
+      mode: "stock", // 'stock' | 'direct'
       stockId: null,
+      productId: null,
       name: "",
-      category: "ماء ومشروبات باردة",
+      isSellable: true,
+      moveToStock: false,
       priceText: "",
+      category: "ماء ومشروبات باردة",
       unit: "قارورة",
       packLabel: "ستيكة",
       packSize: 12,
       lowThreshold: 12,
       openingQty: 0,
+      showAdvanced: false,
     });
 
-    const openItemModal = (kind, existing = null) => {
+    const openStockModal = (row = null) => {
       if (!props.canWrite) return;
       itemModal.open = true;
-      itemModal.kind = kind;
-      itemModal.productId = null;
-      itemModal.stockId = null;
+      itemModal.mode = "stock";
+      itemModal.moveToStock = false;
+      itemModal.showAdvanced = false;
       itemModal.openingQty = 0;
 
-      if (kind === "counted") {
-        if (existing) {
-          itemModal.productId = existing.product.id;
-          itemModal.stockId = existing.stockItem.id;
-          itemModal.name = existing.product.name || "";
-          itemModal.category = existing.product.category || "ماء ومشروبات باردة";
-          itemModal.priceText = formatMi(existing.product.price_mi || 0);
-          itemModal.unit = existing.stockItem.unit || "قارورة";
-          itemModal.packLabel = existing.stockItem.pack_label || "ستيكة";
-          itemModal.packSize = Number(existing.stockItem.pack_size || 12);
-          itemModal.lowThreshold = Number(existing.stockItem.low_threshold || 0);
-        } else {
-          itemModal.name = "";
-          itemModal.category = "ماء ومشروبات باردة";
-          itemModal.priceText = "";
-          itemModal.unit = "قارورة";
-          itemModal.packLabel = "ستيكة";
-          itemModal.packSize = 12;
-          itemModal.lowThreshold = 12;
-        }
-      } else if (kind === "direct") {
-        if (existing) {
-          itemModal.productId = existing.id;
-          itemModal.name = existing.name || "";
-          itemModal.category = existing.category || "قهوة ومشروبات ساخنة";
-          itemModal.priceText = formatMi(existing.price_mi || 0);
-          itemModal.unit = existing.sale_unit || "كأس";
-        } else {
-          itemModal.name = "";
-          itemModal.category = "قهوة ومشروبات ساخنة";
-          itemModal.priceText = "";
-          itemModal.unit = "كأس";
-        }
+      if (row) {
+        const st = row.stockItem;
+        const p = row.anyProduct;
+        itemModal.stockId = st.id;
+        itemModal.productId = p?.id || null;
+        itemModal.name = st.name || "";
+        itemModal.isSellable = row.isSellable;
+        itemModal.priceText = p && Number(p.price_mi) > 0 ? formatMi(p.price_mi) : "";
+        itemModal.category = p?.category || "ماء ومشروبات باردة";
+        itemModal.unit = st.unit || "قارورة";
+        itemModal.packLabel = st.pack_label || "ستيكة";
+        itemModal.packSize = Number(st.pack_size || 12);
+        itemModal.lowThreshold = Number(st.low_threshold || 0);
       } else {
-        if (existing) {
-          itemModal.stockId = existing.id;
-          itemModal.name = existing.name || "";
-          itemModal.unit = existing.unit || "لتر";
-          itemModal.packLabel = existing.pack_label || "صندوق";
-          itemModal.packSize = Number(existing.pack_size || 6);
-          itemModal.lowThreshold = Number(existing.low_threshold || 0);
-        } else {
-          itemModal.name = "";
-          itemModal.unit = "لتر";
-          itemModal.packLabel = "صندوق";
-          itemModal.packSize = 6;
-          itemModal.lowThreshold = 6;
-        }
+        itemModal.stockId = null;
+        itemModal.productId = null;
+        itemModal.name = "";
+        itemModal.isSellable = true;
+        itemModal.priceText = "";
+        itemModal.category = "ماء ومشروبات باردة";
+        itemModal.unit = "قارورة";
+        itemModal.packLabel = "ستيكة";
+        itemModal.packSize = 12;
+        itemModal.lowThreshold = 12;
       }
 
       emit("modal-open");
     };
 
-    const pickItemPreset = (preset) => {
-      itemModal.name = preset.name;
-      if (preset.category) itemModal.category = preset.category;
-      if (preset.unit) itemModal.unit = preset.unit;
-      if (preset.pack_label) itemModal.packLabel = preset.pack_label;
-      if (preset.pack_size) {
-        itemModal.packSize = preset.pack_size;
-        itemModal.lowThreshold = preset.low_threshold ?? preset.pack_size;
+    const openDirectModal = (p = null) => {
+      if (!props.canWrite) return;
+      itemModal.open = true;
+      itemModal.mode = "direct";
+      itemModal.stockId = null;
+      itemModal.isSellable = true;
+      itemModal.moveToStock = false;
+      itemModal.showAdvanced = false;
+      itemModal.openingQty = 0;
+
+      if (p) {
+        itemModal.productId = p.id;
+        itemModal.name = p.name || "";
+        itemModal.priceText = formatMi(p.price_mi || 0);
+        itemModal.category = p.category || "قهوة ومشروبات ساخنة";
+        itemModal.unit = p.sale_unit || "كأس";
+        const matchedPreset = STOCK_SELLABLE_PRESETS.find(
+          (pr) => pr.name.trim().toLowerCase() === String(p.name || "").trim().toLowerCase()
+        );
+        itemModal.packLabel = matchedPreset?.pack_label || "صندوق";
+        itemModal.packSize = matchedPreset?.pack_size || 12;
+        itemModal.lowThreshold = matchedPreset?.pack_size || 12;
+      } else {
+        itemModal.productId = null;
+        itemModal.name = "";
+        itemModal.priceText = "";
+        itemModal.category = "قهوة ومشروبات ساخنة";
+        itemModal.unit = "كأس";
+        itemModal.packLabel = "صندوق";
+        itemModal.packSize = 12;
+        itemModal.lowThreshold = 12;
       }
-      if (preset.price_mi) itemModal.priceText = formatMi(preset.price_mi);
+
+      emit("modal-open");
+    };
+
+    const pickStockPreset = (preset, sellable) => {
+      if (existingStockNames.value.has(preset.name.trim().toLowerCase())) return;
+      itemModal.name = preset.name;
+      itemModal.isSellable = Boolean(sellable);
+      itemModal.category = preset.category || "ماء ومشروبات باردة";
+      itemModal.unit = preset.unit || "قارورة";
+      itemModal.packLabel = preset.pack_label || "صندوق";
+      itemModal.packSize = preset.pack_size || 12;
+      itemModal.lowThreshold = preset.low_threshold ?? preset.pack_size ?? 6;
+      itemModal.priceText = sellable && preset.price_mi ? formatMi(preset.price_mi) : "";
+    };
+
+    const pickDirectPreset = (preset) => {
+      if (existingProductNames.value.has(preset.name.trim().toLowerCase())) return;
+      itemModal.name = preset.name;
+      itemModal.category = preset.category || "قهوة ومشروبات ساخنة";
+      itemModal.unit = preset.unit || "كأس";
+      itemModal.priceText = preset.price_mi ? formatMi(preset.price_mi) : "";
     };
 
     const bumpModalPrice = (delta) => {
@@ -740,19 +807,19 @@ export const CafeSetup = {
       const packSizeNum = Math.max(1, Math.min(100000, Math.round(Number(itemModal.packSize || 1))));
       const lowThreshNum = Math.max(0, Math.min(1000000, Math.round(Number(itemModal.lowThreshold || 0))));
       const openingNum = Math.max(0, Math.min(1000000, Math.round(Number(itemModal.openingQty || 0))));
+      const lowerName = cleanName.toLowerCase();
 
-      if (itemModal.kind === "counted" || itemModal.kind === "direct") {
-        if (inputToMi(itemModal.priceText) <= 0) {
+      if (itemModal.mode === "stock") {
+        if (!itemModal.stockId && existingStockNames.value.has(lowerName)) {
+          return emit("notify", { text: "هذه المادة موجودة بالفعل في المخزون.", type: "err" });
+        }
+        if (itemModal.isSellable && inputToMi(itemModal.priceText) <= 0) {
           return emit("notify", { text: "أدخل ثمن البيع بالمليم أكبر من صفر.", type: "err" });
         }
-      }
 
-      busy.value = true;
-      try {
-        if (itemModal.kind === "counted") {
-          const priceMi = inputToMi(itemModal.priceText);
+        busy.value = true;
+        try {
           let stockId = itemModal.stockId;
-
           if (stockId) {
             const { error: stErr } = await supabase
               .from("stock_items")
@@ -768,135 +835,189 @@ export const CafeSetup = {
               .eq("cafe_id", cid);
             if (stErr) throw stErr;
           } else {
-            const reusableStock = props.stockItems.find(
-              (st) =>
-                !isCoffeeBeanStockItem(st) &&
-                !isGobeletItem(st) &&
-                String(st.name || "").trim().toLowerCase() === cleanName.toLowerCase()
-            );
-            if (reusableStock) {
-              const { error: stUpdErr } = await supabase
-                .from("stock_items")
-                .update({
-                  unit: unitClean,
-                  pack_label: packLabelClean,
-                  pack_size: packSizeNum,
-                  low_threshold: lowThreshNum,
-                  active: true,
-                  updated_at: nowIso,
-                })
-                .eq("id", reusableStock.id)
-                .eq("cafe_id", cid);
-              if (stUpdErr) throw stUpdErr;
-              stockId = reusableStock.id;
-            } else {
-              const { data: newStock, error: stInsErr } = await supabase
-                .from("stock_items")
-                .insert({
-                  cafe_id: cid,
-                  name: cleanName,
-                  unit: unitClean,
-                  pack_label: packLabelClean,
-                  pack_size: packSizeNum,
-                  unit_cost_mi: 0,
-                  low_threshold: lowThreshNum,
-                  current_qty: openingNum,
-                  active: true,
-                  updated_at: nowIso,
-                })
-                .select()
-                .single();
-              if (stInsErr) throw stInsErr;
-              stockId = newStock.id;
-            }
-          }
-
-          const prodPayload = {
-            name: cleanName,
-            category: itemModal.category || "ماء ومشروبات باردة",
-            price_mi: priceMi,
-            sale_unit: unitClean,
-            stock_item_id: stockId,
-            stock_deduct_qty: 1,
-            updated_at: nowIso,
-          };
-
-          if (itemModal.productId) {
-            const { error: pErr } = await supabase
-              .from("products")
-              .update(prodPayload)
-              .eq("id", itemModal.productId)
-              .eq("cafe_id", cid);
-            if (pErr) throw pErr;
-          } else {
-            const { error: pInsErr } = await supabase
-              .from("products")
-              .insert({ ...prodPayload, cafe_id: cid, active: true });
-            if (pInsErr) throw pInsErr;
-          }
-        } else if (itemModal.kind === "direct") {
-          const priceMi = inputToMi(itemModal.priceText);
-          const prodPayload = {
-            name: cleanName,
-            category: itemModal.category || "قهوة ومشروبات ساخنة",
-            price_mi: priceMi,
-            sale_unit: unitClean,
-            stock_item_id: null,
-            stock_deduct_qty: 0,
-            updated_at: nowIso,
-          };
-          if (itemModal.productId) {
-            const { error: pErr } = await supabase
-              .from("products")
-              .update(prodPayload)
-              .eq("id", itemModal.productId)
-              .eq("cafe_id", cid);
-            if (pErr) throw pErr;
-          } else {
-            const { error: pInsErr } = await supabase
-              .from("products")
-              .insert({ ...prodPayload, cafe_id: cid, active: true });
-            if (pInsErr) throw pInsErr;
-          }
-        } else {
-          const stockPayload = {
-            name: cleanName,
-            unit: unitClean,
-            pack_label: packLabelClean,
-            pack_size: packSizeNum,
-            low_threshold: lowThreshNum,
-            updated_at: nowIso,
-          };
-          if (itemModal.stockId) {
-            const { error: stErr } = await supabase
-              .from("stock_items")
-              .update(stockPayload)
-              .eq("id", itemModal.stockId)
-              .eq("cafe_id", cid);
-            if (stErr) throw stErr;
-          } else {
-            const { error: stInsErr } = await supabase
+            const { data: newStock, error: stInsErr } = await supabase
               .from("stock_items")
               .insert({
-                ...stockPayload,
                 cafe_id: cid,
+                name: cleanName,
+                unit: unitClean,
+                pack_label: packLabelClean,
+                pack_size: packSizeNum,
                 unit_cost_mi: 0,
+                low_threshold: lowThreshNum,
                 current_qty: openingNum,
                 active: true,
-              });
+                updated_at: nowIso,
+              })
+              .select()
+              .single();
             if (stInsErr) throw stInsErr;
+            stockId = newStock.id;
+          }
+
+          let targetProduct = itemModal.productId
+            ? props.products.find((p) => p.id === itemModal.productId) || null
+            : null;
+          if (!targetProduct) {
+            targetProduct = props.products.find(
+              (p) =>
+                p.stock_item_id === stockId ||
+                (!p.stock_item_id && String(p.name || "").trim().toLowerCase() === lowerName)
+            ) || null;
+          }
+
+          if (itemModal.isSellable) {
+            const priceMi = inputToMi(itemModal.priceText);
+            const prodPayload = {
+              name: cleanName,
+              category: itemModal.category || "ماء ومشروبات باردة",
+              price_mi: priceMi,
+              sale_unit: unitClean,
+              stock_item_id: stockId,
+              stock_deduct_qty: 1,
+              active: true,
+              updated_at: nowIso,
+            };
+            if (targetProduct) {
+              const { error: pErr } = await supabase
+                .from("products")
+                .update(prodPayload)
+                .eq("id", targetProduct.id)
+                .eq("cafe_id", cid);
+              if (pErr) throw pErr;
+            } else {
+              const { error: pInsErr } = await supabase
+                .from("products")
+                .insert({ ...prodPayload, cafe_id: cid });
+              if (pInsErr) throw pInsErr;
+            }
+          } else if (targetProduct && targetProduct.active) {
+            // إخفاؤها من شاشة المبيعات مع إبقاء الربط لتفادي أي تكرار مستقبلاً
+            const { error: pOffErr } = await supabase
+              .from("products")
+              .update({
+                active: false,
+                updated_at: new Date(Date.now() - 5000).toISOString(),
+              })
+              .eq("id", targetProduct.id)
+              .eq("cafe_id", cid);
+            if (pOffErr) throw pOffErr;
+          }
+
+          const isEdit = Boolean(itemModal.stockId);
+          if (keepOpen === true && !isEdit) {
+            emit("notify", { text: `تمت إضافة «${cleanName}» — اختر المادة التالية.`, type: "ok" });
+            itemModal.name = "";
+            itemModal.priceText = "";
+            itemModal.openingQty = 0;
+            itemModal.showAdvanced = false;
+          } else {
+            itemModal.open = false;
+            emit("notify", { text: isEdit ? "تم حفظ التعديل بنجاح." : `تمت إضافة «${cleanName}» بنجاح.`, type: "ok" });
+          }
+          emit("saved");
+        } catch (e) {
+          emit("notify", { text: translateError(e), type: "err" });
+        } finally {
+          busy.value = false;
+        }
+        return;
+      }
+
+      // وضع: سلع بدون مخزون (مع خيار التحويل للمخزون عند التعديل)
+      const priceMi = inputToMi(itemModal.priceText);
+      if (priceMi <= 0) {
+        return emit("notify", { text: "أدخل ثمن البيع بالمليم أكبر من صفر.", type: "err" });
+      }
+      if (!itemModal.productId && existingProductNames.value.has(lowerName)) {
+        return emit("notify", { text: "هذه السلعة موجودة بالفعل.", type: "err" });
+      }
+
+      busy.value = true;
+      try {
+        let linkedStockId = null;
+        if (hasStock.value && itemModal.productId && itemModal.moveToStock) {
+          const reusableStock = props.stockItems.find(
+            (st) =>
+              !isCoffeeBeanStockItem(st) &&
+              !isGobeletItem(st) &&
+              String(st.name || "").trim().toLowerCase() === lowerName
+          );
+          if (reusableStock) {
+            const { error: stUpdErr } = await supabase
+              .from("stock_items")
+              .update({
+                unit: unitClean,
+                pack_label: packLabelClean,
+                pack_size: packSizeNum,
+                low_threshold: lowThreshNum,
+                active: true,
+                updated_at: nowIso,
+              })
+              .eq("id", reusableStock.id)
+              .eq("cafe_id", cid);
+            if (stUpdErr) throw stUpdErr;
+            linkedStockId = reusableStock.id;
+          } else {
+            const { data: newStock, error: stInsErr } = await supabase
+              .from("stock_items")
+              .insert({
+                cafe_id: cid,
+                name: cleanName,
+                unit: unitClean,
+                pack_label: packLabelClean,
+                pack_size: packSizeNum,
+                unit_cost_mi: 0,
+                low_threshold: lowThreshNum,
+                current_qty: openingNum,
+                active: true,
+                updated_at: nowIso,
+              })
+              .select()
+              .single();
+            if (stInsErr) throw stInsErr;
+            linkedStockId = newStock.id;
           }
         }
 
-        const isEdit = Boolean(itemModal.productId || itemModal.stockId);
+        const prodPayload = {
+          name: cleanName,
+          category: itemModal.category || "قهوة ومشروبات ساخنة",
+          price_mi: priceMi,
+          sale_unit: unitClean,
+          stock_item_id: linkedStockId,
+          stock_deduct_qty: linkedStockId ? 1 : 0,
+          updated_at: nowIso,
+        };
+
+        if (itemModal.productId) {
+          const { error: pErr } = await supabase
+            .from("products")
+            .update(prodPayload)
+            .eq("id", itemModal.productId)
+            .eq("cafe_id", cid);
+          if (pErr) throw pErr;
+        } else {
+          const { error: pInsErr } = await supabase
+            .from("products")
+            .insert({ ...prodPayload, cafe_id: cid, active: true });
+          if (pInsErr) throw pInsErr;
+        }
+
+        const isEdit = Boolean(itemModal.productId);
         if (keepOpen === true && !isEdit) {
-          emit("notify", { text: `تمت إضافة «${cleanName}» — اختر المادة التالية.`, type: "ok" });
+          emit("notify", { text: `تمت إضافة «${cleanName}» — اختر السلعة التالية.`, type: "ok" });
           itemModal.name = "";
           itemModal.priceText = "";
-          itemModal.openingQty = 0;
+          itemModal.showAdvanced = false;
         } else {
           itemModal.open = false;
-          emit("notify", { text: isEdit ? "تم حفظ التعديل بنجاح." : `تمت إضافة «${cleanName}» بنجاح.`, type: "ok" });
+          emit("notify", {
+            text: linkedStockId
+              ? `تم نقل «${cleanName}» إلى سلع المخزون بنجاح.`
+              : (isEdit ? "تم حفظ التعديل بنجاح." : `تمت إضافة «${cleanName}» بنجاح.`),
+            type: "ok",
+          });
         }
         emit("saved");
       } catch (e) {
@@ -906,31 +1027,39 @@ export const CafeSetup = {
       }
     };
 
-    const toggleCountedActive = async (row) => {
+    const toggleStockRowActive = async (row) => {
       if (!props.canWrite) return;
-      const nextActive = !row.product.active;
+      const st = row.stockItem;
+      const nextActive = !st.active;
       const nowIso = new Date().toISOString();
       const cid = props.cafe.id;
+
       busy.value = true;
       try {
-        const { error: pErr } = await supabase
-          .from("products")
+        const { error: sErr } = await supabase
+          .from("stock_items")
           .update({ active: nextActive, updated_at: nowIso })
-          .eq("id", row.product.id)
+          .eq("id", st.id)
           .eq("cafe_id", cid);
-        if (pErr) throw pErr;
+        if (sErr) throw sErr;
 
-        if (row.stockItem) {
-          const otherActiveLink = !nextActive && props.products.some(
-            (p) => p.active && p.id !== row.product.id && p.stock_item_id === row.stockItem.id
-          );
-          if (!otherActiveLink) {
-            const { error: sErr } = await supabase
-              .from("stock_items")
-              .update({ active: nextActive, updated_at: nowIso })
-              .eq("id", row.stockItem.id)
+        if (!nextActive && row.activeProduct) {
+          const { error: pErr } = await supabase
+            .from("products")
+            .update({ active: false, updated_at: nowIso })
+            .eq("id", row.activeProduct.id)
+            .eq("cafe_id", cid);
+          if (pErr) throw pErr;
+        } else if (nextActive && row.anyProduct && !row.anyProduct.active) {
+          const stMs = Date.parse(st.updated_at || 0);
+          const prMs = Date.parse(row.anyProduct.updated_at || 0);
+          if (Number.isFinite(stMs) && Number.isFinite(prMs) && Math.abs(stMs - prMs) < 3000) {
+            const { error: pErr } = await supabase
+              .from("products")
+              .update({ active: true, updated_at: nowIso })
+              .eq("id", row.anyProduct.id)
               .eq("cafe_id", cid);
-            if (sErr) throw sErr;
+            if (pErr) throw pErr;
           }
         }
 
@@ -955,26 +1084,6 @@ export const CafeSetup = {
           .eq("cafe_id", props.cafe.id);
         if (error) throw error;
         emit("notify", { text: nextActive ? "تم تفعيل السلعة." : "تم إيقاف السلعة.", type: "ok" });
-        emit("saved");
-      } catch (e) {
-        emit("notify", { text: translateError(e), type: "err" });
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const toggleConsumableActive = async (st) => {
-      if (!props.canWrite) return;
-      const nextActive = !st.active;
-      busy.value = true;
-      try {
-        const { error } = await supabase
-          .from("stock_items")
-          .update({ active: nextActive, updated_at: new Date().toISOString() })
-          .eq("id", st.id)
-          .eq("cafe_id", props.cafe.id);
-        if (error) throw error;
-        emit("notify", { text: nextActive ? "تم تفعيل المادة." : "تم إيقاف المادة.", type: "ok" });
         emit("saved");
       } catch (e) {
         emit("notify", { text: translateError(e), type: "err" });
@@ -1008,25 +1117,27 @@ export const CafeSetup = {
 
     return {
       COFFEE_PRESET_TYPES,
-      COUNTED_PRESETS,
+      STOCK_SELLABLE_PRESETS,
+      STOCK_CONSUMABLE_PRESETS,
       DIRECT_PRESETS,
-      CONSUMABLE_PRESETS,
       QUICK_PRICES_MI,
-      COUNTED_UNITS,
-      COUNTED_PACK_LABELS,
+      STOCK_UNITS,
+      STOCK_PACK_LABELS,
       DIRECT_UNITS,
       DIRECT_CATEGORIES,
-      CONSUMABLE_UNITS,
       busy,
       hasStock,
       activeSection,
+      stockListFilter,
       coffeeForm,
       gramsPerCup,
-      countedRows,
+      stockRows,
+      filteredStockRows,
+      stockSellableCount,
+      stockConsumableCount,
       directProducts,
-      consumableItems,
-      existingProductNames,
       existingStockNames,
+      existingProductNames,
       itemModal,
       formatMi,
       inputToMi,
@@ -1035,43 +1146,38 @@ export const CafeSetup = {
       addBlankCoffeeType,
       removeCoffeeType,
       saveCoffeeSettings,
-      openItemModal,
-      pickItemPreset,
+      openStockModal,
+      openDirectModal,
+      pickStockPreset,
+      pickDirectPreset,
       bumpModalPrice,
       saveItemModal,
-      toggleCountedActive,
+      toggleStockRowActive,
       toggleDirectActive,
-      toggleConsumableActive,
     };
   },
   template: `
     <div>
-      <!-- أقسام التهيئة الأربعة المتسلسلة -->
-      <div v-if="hasStock" class="cc-setup-tabs">
+      <!-- 3 أقسام واضحة فقط -->
+      <div v-if="hasStock" class="cc-setup-tabs-3">
         <button
           type="button"
           class="cc-setup-tab cc-tap"
           :class="{ active: activeSection === 'coffee' }"
           @click="activeSection = 'coffee'"
         >
-          <div>
-            <strong>1. ☕ البنّ والقهوة</strong>
-            <small>الدوزة، الثمن، القوبلي</small>
-          </div>
-          <span class="cc-setup-count num-ltr">{{ coffeeForm.yieldPerKg }}</span>
+          <strong>1. ☕ القهوة</strong>
+          <small>دوزة <bdi class="num-ltr">{{ coffeeForm.yieldPerKg }}</bdi></small>
         </button>
 
         <button
           type="button"
           class="cc-setup-tab cc-tap"
-          :class="{ active: activeSection === 'counted' }"
-          @click="activeSection = 'counted'"
+          :class="{ active: activeSection === 'stock' }"
+          @click="activeSection = 'stock'"
         >
-          <div>
-            <strong>2. 📦 بيع + مخزن</strong>
-            <small>ماء، قازوز، كايك...</small>
-          </div>
-          <span class="cc-setup-count num-ltr">{{ countedRows.length }}</span>
+          <strong>2. 📦 المخزون</strong>
+          <small><bdi class="num-ltr">{{ stockRows.length }}</bdi> مادة</small>
         </button>
 
         <button
@@ -1080,32 +1186,16 @@ export const CafeSetup = {
           :class="{ active: activeSection === 'direct' }"
           @click="activeSection = 'direct'"
         >
-          <div>
-            <strong>3. 🍵 بيع فقط</strong>
-            <small>شاي، شيشة، رامي...</small>
-          </div>
-          <span class="cc-setup-count num-ltr">{{ directProducts.length }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="cc-setup-tab cc-tap"
-          :class="{ active: activeSection === 'consumable' }"
-          @click="activeSection = 'consumable'"
-        >
-          <div>
-            <strong>4. 🧂 استهلاك فقط</strong>
-            <small>حليب، سكر، فحم...</small>
-          </div>
-          <span class="cc-setup-count num-ltr">{{ consumableItems.length }}</span>
+          <strong>3. 🍵 بدون مخزون</strong>
+          <small><bdi class="num-ltr">{{ directProducts.length }}</bdi> سلعة</small>
         </button>
       </div>
 
-      <!-- ==================== القسم 1: البنّ والقهوة والكوب الورقي ==================== -->
+      <!-- ==================== 1. البنّ والقهوة والكوب الورقي ==================== -->
       <div v-if="hasStock && activeSection === 'coffee'" class="card">
-        <h3 style="margin:0 0 4px;">☕ 1. البنّ والقهوة والكوب الورقي</h3>
+        <h3 style="margin:0 0 4px;">☕ البنّ والقهوة والكوب الورقي</h3>
         <p class="muted" style="margin:0 0 12px; font-size:0.79rem;">
-          يُجهّز التطبيق مادة البنّ وأنواع القهوة والقوبلي ويربطها تلقائياً بشاشة العامل.
+          يضبط التطبيق البنّ وأنواع القهوة والقوبلي ويربطها تلقائياً بشاشة العامل.
         </p>
 
         <form @submit.prevent="saveCoffeeSettings">
@@ -1341,65 +1431,83 @@ export const CafeSetup = {
         </form>
       </div>
 
-      <!-- ==================== القسم 2: سلع مباعة بالجرد (مخزون + بيع معاً) ==================== -->
-      <div v-if="hasStock && activeSection === 'counted'" class="card">
-        <div class="row" style="margin-bottom:6px;">
+      <!-- ==================== 2. سلع المخزون (تُباع أو استهلاك فقط) ==================== -->
+      <div v-if="hasStock && activeSection === 'stock'" class="card">
+        <div class="row" style="margin-bottom:8px;">
           <div>
-            <h3 style="margin:0;">📦 2. سلع مباعة بالجرد</h3>
+            <h3 style="margin:0;">📦 سلع المخزون</h3>
             <div class="muted" style="font-size:0.77rem;">
-              تُضاف تلقائياً في المخزن وفي «المستلم ← الباقي» عند العامل.
+              أضف كل مادة تدخل المخزن، وحدّد إن كانت تُباع للزبائن أم للاستهلاك فقط.
             </div>
           </div>
-          <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="openItemModal('counted', null)">
+          <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="openStockModal(null)">
             + إضافة
           </button>
         </div>
 
-        <div v-if="!countedRows.length" class="muted" style="text-align:center; padding:14px 4px; font-size:0.84rem;">
-          لا توجد سلع مضافة هنا بعد (مثل الماء، القازوز، الكايك...).
+        <div v-if="stockRows.length" class="cc-chips" style="margin-bottom:10px;">
+          <button type="button" class="cc-chip cc-tap" :class="{ active: stockListFilter === 'all' }" @click="stockListFilter = 'all'">
+            الكل ({{ stockRows.length }})
+          </button>
+          <button type="button" class="cc-chip cc-tap" :class="{ active: stockListFilter === 'sellable' }" @click="stockListFilter = 'sellable'">
+            تُباع ({{ stockSellableCount }})
+          </button>
+          <button type="button" class="cc-chip cc-tap" :class="{ active: stockListFilter === 'consumable' }" @click="stockListFilter = 'consumable'">
+            مخزون فقط ({{ stockConsumableCount }})
+          </button>
+        </div>
+
+        <div v-if="!filteredStockRows.length" class="muted" style="text-align:center; padding:14px 4px; font-size:0.84rem;">
+          {{ stockRows.length ? 'لا توجد مواد في هذا التصنيف.' : 'لا توجد مواد مضافة للمخزون بعد (ماء، قازوز، سكر، حليب...).' }}
         </div>
 
         <div
-          v-for="row in countedRows"
-          :key="row.product.id"
+          v-for="row in filteredStockRows"
+          :key="row.stockItem.id"
           class="cc-setup-row"
-          :class="{ inactive: !row.product.active }"
+          :class="{ inactive: !row.stockItem.active }"
         >
           <div class="row" style="gap:8px;">
             <div style="min-width:0; flex:1;">
-              <strong>{{ row.product.name }}</strong>
-              <span v-if="!row.product.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
-              <div class="muted" style="font-size:0.76rem; margin-top:2px;">
-                البيع: <strong style="color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(row.product.price_mi) }}</bdi> مي</strong> / {{ row.stockItem.unit }}
-                • العبوة: {{ row.stockItem.pack_label }} (<bdi class="num-ltr">{{ row.stockItem.pack_size }}</bdi>)
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <strong>{{ row.stockItem.name }}</strong>
+                <span v-if="!row.stockItem.active" class="badge badge-danger">موقوفة</span>
+                <span v-else-if="row.isSellable" class="badge badge-ok">
+                  تُباع • <bdi class="num-ltr">{{ formatMi(row.activeProduct.price_mi) }}</bdi> مي
+                </span>
+                <span v-else class="badge" style="background:#e5e7eb; color:#4b5563;">مخزون فقط</span>
+              </div>
+              <div class="muted" style="font-size:0.75rem; margin-top:3px;">
+                {{ row.stockItem.pack_label || row.stockItem.unit }} = <bdi class="num-ltr">{{ row.stockItem.pack_size }}</bdi> {{ row.stockItem.unit }}
+                • الرصيد: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong>
               </div>
             </div>
             <div v-if="canWrite" class="row" style="gap:5px; flex-shrink:0;">
-              <button type="button" class="btn btn-sm btn-outline" @click="openItemModal('counted', row)" :disabled="busy">تعديل</button>
+              <button type="button" class="btn btn-sm btn-outline" @click="openStockModal(row)" :disabled="busy">تعديل</button>
               <button
                 type="button"
                 class="btn btn-sm"
-                :class="row.product.active ? 'btn-warn' : 'btn-primary'"
-                @click="toggleCountedActive(row)"
+                :class="row.stockItem.active ? 'btn-warn' : 'btn-primary'"
+                @click="toggleStockRowActive(row)"
                 :disabled="busy"
               >
-                {{ row.product.active ? 'إيقاف' : 'تفعيل' }}
+                {{ row.stockItem.active ? 'إيقاف' : 'تفعيل' }}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- ==================== القسم 3: سلع مباعة بدون مخزون (بيع فقط) ==================== -->
+      <!-- ==================== 3. سلع بدون مخزون (بيع فقط) ==================== -->
       <div v-if="!hasStock || activeSection === 'direct'" class="card">
-        <div class="row" style="margin-bottom:6px;">
+        <div class="row" style="margin-bottom:8px;">
           <div>
-            <h3 style="margin:0;">{{ hasStock ? '🍵 3. سلع بدون مخزون (بيع فقط)' : '☕ السلع والأسعار' }}</h3>
+            <h3 style="margin:0;">{{ hasStock ? '🍵 سلع بدون مخزون' : '☕ السلع والأسعار' }}</h3>
             <div class="muted" style="font-size:0.77rem;">
-              {{ hasStock ? 'تظهر عند العامل بالضغط (شاي، شيشة، عصير، رامي...) ولا تدخل المخزن.' : 'قائمة السلع وأسعار البيع في المقهى.' }}
+              {{ hasStock ? 'مشروبات وخدمات تُحسب بالعدد فقط عند العامل (شاي، شيشة، رامي...).' : 'قائمة السلع وأسعار البيع في المقهى.' }}
             </div>
           </div>
-          <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="openItemModal('direct', null)">
+          <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="openDirectModal(null)">
             + إضافة
           </button>
         </div>
@@ -1424,7 +1532,7 @@ export const CafeSetup = {
               </div>
             </div>
             <div v-if="canWrite" class="row" style="gap:5px; flex-shrink:0;">
-              <button type="button" class="btn btn-sm btn-outline" @click="openItemModal('direct', p)" :disabled="busy">تعديل</button>
+              <button type="button" class="btn btn-sm btn-outline" @click="openDirectModal(p)" :disabled="busy">تعديل</button>
               <button
                 type="button"
                 class="btn btn-sm"
@@ -1439,112 +1547,30 @@ export const CafeSetup = {
         </div>
       </div>
 
-      <!-- ==================== القسم 4: مواد استهلاكية للمخزن فقط ==================== -->
-      <div v-if="hasStock && activeSection === 'consumable'" class="card">
-        <div class="row" style="margin-bottom:6px;">
-          <div>
-            <h3 style="margin:0;">🧂 4. مواد استهلاكية (مخزن فقط)</h3>
-            <div class="muted" style="font-size:0.77rem;">
-              تظهر في المخزن وفواتير الشراء فقط (حليب، سكر، فحم...) ولا تظهر في مبيعات العامل.
-            </div>
-          </div>
-          <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="openItemModal('consumable', null)">
-            + إضافة
-          </button>
-        </div>
-
-        <div v-if="!consumableItems.length" class="muted" style="text-align:center; padding:14px 4px; font-size:0.84rem;">
-          لا توجد مواد استهلاكية مضافة بعد (اختياري).
-        </div>
-
-        <div
-          v-for="st in consumableItems"
-          :key="st.id"
-          class="cc-setup-row"
-          :class="{ inactive: !st.active }"
-        >
-          <div class="row" style="gap:8px;">
-            <div style="min-width:0; flex:1;">
-              <strong>{{ st.name }}</strong>
-              <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
-              <div class="muted" style="font-size:0.76rem; margin-top:2px;">
-                العبوة: {{ st.pack_label || st.unit }} = <bdi class="num-ltr">{{ st.pack_size }}</bdi> {{ st.unit }}
-                • الرصيد: <strong class="num-ltr">{{ st.current_qty }}</strong>
-              </div>
-            </div>
-            <div v-if="canWrite" class="row" style="gap:5px; flex-shrink:0;">
-              <button type="button" class="btn btn-sm btn-outline" @click="openItemModal('consumable', st)" :disabled="busy">تعديل</button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                :class="st.active ? 'btn-warn' : 'btn-primary'"
-                @click="toggleConsumableActive(st)"
-                :disabled="busy"
-              >
-                {{ st.active ? 'إيقاف' : 'تفعيل' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==================== نافذة إضافة / تعديل مادة ==================== -->
+      <!-- ==================== نافذة الإضافة / التعديل المبسّطة ==================== -->
       <div v-if="itemModal.open" class="modal-backdrop" style="z-index:65;" @click.self="itemModal.open = false">
         <div class="modal">
           <div class="cc-sheet-handle"></div>
           <div class="row" style="margin-bottom:10px;">
             <h3 style="margin:0;">
-              <template v-if="itemModal.kind === 'counted'">
-                {{ itemModal.productId ? 'تعديل سلعة بالجرد' : 'إضافة سلعة (بيع + مخزن)' }}
-              </template>
-              <template v-else-if="itemModal.kind === 'direct'">
-                {{ itemModal.productId ? 'تعديل سلعة بيع' : 'إضافة سلعة بدون مخزون' }}
+              <template v-if="itemModal.mode === 'stock'">
+                {{ itemModal.stockId ? 'تعديل مادة مخزون' : 'إضافة مادة للمخزون' }}
               </template>
               <template v-else>
-                {{ itemModal.stockId ? 'تعديل مادة استهلاكية' : 'إضافة مادة استهلاكية (مخزن فقط)' }}
+                {{ itemModal.productId ? 'تعديل سلعة' : 'إضافة سلعة بدون مخزون' }}
               </template>
             </h3>
             <button type="button" class="btn btn-sm btn-outline" @click="itemModal.open = false">إغلاق</button>
           </div>
 
           <form @submit.prevent="saveItemModal(false)">
-            <!-- اختيارات سريعة عند الإضافة الجديدة -->
-            <div v-if="!itemModal.productId && !itemModal.stockId" class="field">
-              <label>اختيار سريع (أو اكتب الاسم مباشرة)</label>
-              <div class="cc-chips" style="max-height:140px; overflow-y:auto;">
-                <template v-if="itemModal.kind === 'counted'">
+            <!-- اختيارات سريعة عند الإضافة الجديدة فقط -->
+            <template v-if="itemModal.mode === 'stock' && !itemModal.stockId">
+              <div class="field" style="margin-bottom:8px;">
+                <label>بضائع تُباع بالجرد (تُفعَّل للبيع تلقائياً)</label>
+                <div class="cc-chips" style="margin-bottom:0;">
                   <button
-                    v-for="pr in COUNTED_PRESETS"
-                    :key="pr.name"
-                    type="button"
-                    class="cc-chip cc-tap"
-                    :class="{
-                      active: itemModal.name === pr.name,
-                      exists: existingProductNames.has(pr.name.trim().toLowerCase())
-                    }"
-                    @click="pickItemPreset(pr)"
-                  >
-                    <span v-if="existingProductNames.has(pr.name.trim().toLowerCase())">✔ </span>{{ pr.name }}
-                  </button>
-                </template>
-                <template v-else-if="itemModal.kind === 'direct'">
-                  <button
-                    v-for="pr in DIRECT_PRESETS"
-                    :key="pr.name"
-                    type="button"
-                    class="cc-chip cc-tap"
-                    :class="{
-                      active: itemModal.name === pr.name,
-                      exists: existingProductNames.has(pr.name.trim().toLowerCase())
-                    }"
-                    @click="pickItemPreset(pr)"
-                  >
-                    <span v-if="existingProductNames.has(pr.name.trim().toLowerCase())">✔ </span>{{ pr.name }}
-                  </button>
-                </template>
-                <template v-else>
-                  <button
-                    v-for="pr in CONSUMABLE_PRESETS"
+                    v-for="pr in STOCK_SELLABLE_PRESETS"
                     :key="pr.name"
                     type="button"
                     class="cc-chip cc-tap"
@@ -1552,21 +1578,81 @@ export const CafeSetup = {
                       active: itemModal.name === pr.name,
                       exists: existingStockNames.has(pr.name.trim().toLowerCase())
                     }"
-                    @click="pickItemPreset(pr)"
+                    :disabled="existingStockNames.has(pr.name.trim().toLowerCase())"
+                    @click="pickStockPreset(pr, true)"
                   >
                     <span v-if="existingStockNames.has(pr.name.trim().toLowerCase())">✔ </span>{{ pr.name }}
                   </button>
-                </template>
+                </div>
+              </div>
+
+              <div class="field" style="margin-bottom:10px;">
+                <label>مواد استهلاك فقط (للمخزون والفواتير فقط)</label>
+                <div class="cc-chips" style="margin-bottom:0;">
+                  <button
+                    v-for="pr in STOCK_CONSUMABLE_PRESETS"
+                    :key="pr.name"
+                    type="button"
+                    class="cc-chip cc-tap"
+                    :class="{
+                      active: itemModal.name === pr.name,
+                      exists: existingStockNames.has(pr.name.trim().toLowerCase())
+                    }"
+                    :disabled="existingStockNames.has(pr.name.trim().toLowerCase())"
+                    @click="pickStockPreset(pr, false)"
+                  >
+                    <span v-if="existingStockNames.has(pr.name.trim().toLowerCase())">✔ </span>{{ pr.name }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <div v-if="itemModal.mode === 'direct' && !itemModal.productId" class="field">
+              <label>اختيار سريع (أو اكتب الاسم مباشرة)</label>
+              <div class="cc-chips" style="margin-bottom:0;">
+                <button
+                  v-for="pr in DIRECT_PRESETS"
+                  :key="pr.name"
+                  type="button"
+                  class="cc-chip cc-tap"
+                  :class="{
+                    active: itemModal.name === pr.name,
+                    exists: existingProductNames.has(pr.name.trim().toLowerCase())
+                  }"
+                  :disabled="existingProductNames.has(pr.name.trim().toLowerCase())"
+                  @click="pickDirectPreset(pr)"
+                >
+                  <span v-if="existingProductNames.has(pr.name.trim().toLowerCase())">✔ </span>{{ pr.name }}
+                </button>
               </div>
             </div>
 
+            <!-- الخانة 1: الاسم -->
             <div class="field">
               <label>الاسم *</label>
-              <input type="text" v-model.trim="itemModal.name" required maxlength="80" placeholder="اكتب الاسم..." />
+              <input type="text" v-model.trim="itemModal.name" required maxlength="80" placeholder="اكتب اسم المادة..." />
             </div>
 
-            <!-- ثمن البيع (للقسمين 2 و3 فقط) -->
-            <div v-if="itemModal.kind === 'counted' || itemModal.kind === 'direct'" class="field">
+            <!-- مفتاح التفعيل في المخزون: إضافة إلى السلع المباعة -->
+            <div
+              v-if="itemModal.mode === 'stock'"
+              class="cc-sell-toggle cc-tap"
+              :class="{ on: itemModal.isSellable }"
+              @click="itemModal.isSellable = !itemModal.isSellable"
+            >
+              <div>
+                <strong style="font-size:0.88rem;">إضافة إلى السلع المباعة</strong>
+                <div class="muted" style="font-size:0.74rem; margin-top:2px;">
+                  {{ itemModal.isSellable ? 'تظهر في شاشة العامل (المستلم ← الباقي)' : 'تبقى في المخزون وفواتير الشراء فقط' }}
+                </div>
+              </div>
+              <span class="cc-switch-pill" :class="{ on: itemModal.isSellable }">
+                {{ itemModal.isSellable ? 'مفعّل' : 'مطفأ' }}
+              </span>
+            </div>
+
+            <!-- الخانة 2: ثمن البيع (تظهر فقط إن كانت المادة تُباع) -->
+            <div v-if="itemModal.mode === 'direct' || itemModal.isSellable" class="field">
               <label>ثمن البيع (مي) *</label>
               <div class="cc-chips" style="margin-bottom:6px;">
                 <button
@@ -1597,85 +1683,119 @@ export const CafeSetup = {
               </div>
             </div>
 
-            <!-- الصنف (للقسم 3 لتمييز ألوان البطاقات) -->
-            <div v-if="itemModal.kind === 'direct'" class="field">
-              <label>الصنف</label>
-              <div class="cc-chips" style="margin-bottom:0;">
-                <button
-                  v-for="cat in DIRECT_CATEGORIES"
-                  :key="cat"
-                  type="button"
-                  class="cc-chip cc-tap"
-                  :class="{ active: itemModal.category === cat }"
-                  @click="itemModal.category = cat"
-                >
-                  {{ cat }}
-                </button>
+            <!-- خيار نقل سلعة من "بدون مخزون" إلى "المخزون" عند التعديل -->
+            <div
+              v-if="hasStock && itemModal.mode === 'direct' && itemModal.productId"
+              class="cc-sell-toggle cc-tap"
+              :class="{ on: itemModal.moveToStock }"
+              @click="itemModal.moveToStock = !itemModal.moveToStock"
+            >
+              <div>
+                <strong style="font-size:0.86rem;">نقل إلى سلع المخزون (جرد)</strong>
+                <div class="muted" style="font-size:0.73rem; margin-top:2px;">
+                  فعّلها إذا كانت هذه السلعة تُشترى وتُجرد بالمستلم والباقي
+                </div>
               </div>
+              <span class="cc-switch-pill" :class="{ on: itemModal.moveToStock }">
+                {{ itemModal.moveToStock ? 'نعم' : 'لا' }}
+              </span>
             </div>
 
-            <!-- الوحدة -->
-            <div class="field">
-              <label>{{ itemModal.kind === 'direct' ? 'وحدة البيع' : 'الوحدة الأساسية' }}</label>
-              <div class="cc-chips" style="margin-bottom:6px;">
-                <button
-                  v-for="u in (itemModal.kind === 'counted' ? COUNTED_UNITS : (itemModal.kind === 'direct' ? DIRECT_UNITS : CONSUMABLE_UNITS))"
-                  :key="u"
-                  type="button"
-                  class="cc-chip cc-tap"
-                  :class="{ active: itemModal.unit === u }"
-                  @click="itemModal.unit = u"
-                >
-                  {{ u }}
-                </button>
-              </div>
-              <input type="text" v-model.trim="itemModal.unit" required maxlength="30" />
-            </div>
+            <!-- إعدادات العبوة والوحدة (مطوية تلقائياً لتفادي الازدحام) -->
+            <button
+              type="button"
+              class="cc-adv-btn cc-tap"
+              @click="itemModal.showAdvanced = !itemModal.showAdvanced"
+            >
+              <span>
+                <template v-if="itemModal.mode === 'stock' || itemModal.moveToStock">
+                  ⚙️ العبوة: {{ itemModal.packLabel }} = <bdi class="num-ltr">{{ itemModal.packSize }}</bdi> {{ itemModal.unit }}
+                </template>
+                <template v-else>
+                  ⚙️ الوحدة: {{ itemModal.unit }} • {{ itemModal.category }}
+                </template>
+              </span>
+              <span>{{ itemModal.showAdvanced ? 'إخفاء ▲' : 'تعديل ▼' }}</span>
+            </button>
 
-            <!-- إعدادات العبوة والمخزن (للقسمين 2 و4 فقط) -->
-            <template v-if="itemModal.kind === 'counted' || itemModal.kind === 'consumable'">
-              <div class="grid-2">
-                <div class="field">
-                  <label>العبوة عند الشراء</label>
-                  <div v-if="itemModal.kind === 'counted'" class="cc-chips" style="margin-bottom:4px;">
-                    <button
-                      v-for="pl in COUNTED_PACK_LABELS"
-                      :key="pl"
-                      type="button"
-                      class="cc-chip cc-tap"
-                      style="padding:3px 7px; font-size:0.74rem;"
-                      :class="{ active: itemModal.packLabel === pl }"
-                      @click="itemModal.packLabel = pl"
-                    >
-                      {{ pl }}
-                    </button>
+            <div v-if="itemModal.showAdvanced" class="cc-adv-box">
+              <div v-if="itemModal.mode === 'direct' && !itemModal.moveToStock" class="field">
+                <label>الصنف</label>
+                <div class="cc-chips" style="margin-bottom:0;">
+                  <button
+                    v-for="cat in DIRECT_CATEGORIES"
+                    :key="cat"
+                    type="button"
+                    class="cc-chip cc-tap"
+                    :class="{ active: itemModal.category === cat }"
+                    @click="itemModal.category = cat"
+                  >
+                    {{ cat }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>{{ (itemModal.mode === 'direct' && !itemModal.moveToStock) ? 'وحدة البيع' : 'الوحدة الأساسية' }}</label>
+                <div class="cc-chips" style="margin-bottom:6px;">
+                  <button
+                    v-for="u in ((itemModal.mode === 'direct' && !itemModal.moveToStock) ? DIRECT_UNITS : STOCK_UNITS)"
+                    :key="u"
+                    type="button"
+                    class="cc-chip cc-tap"
+                    :class="{ active: itemModal.unit === u }"
+                    @click="itemModal.unit = u"
+                  >
+                    {{ u }}
+                  </button>
+                </div>
+                <input type="text" v-model.trim="itemModal.unit" required maxlength="30" />
+              </div>
+
+              <template v-if="itemModal.mode === 'stock' || itemModal.moveToStock">
+                <div class="grid-2">
+                  <div class="field">
+                    <label>العبوة عند الشراء</label>
+                    <div class="cc-chips" style="margin-bottom:4px;">
+                      <button
+                        v-for="pl in STOCK_PACK_LABELS"
+                        :key="pl"
+                        type="button"
+                        class="cc-chip cc-tap"
+                        style="padding:3px 7px; font-size:0.74rem;"
+                        :class="{ active: itemModal.packLabel === pl }"
+                        @click="itemModal.packLabel = pl"
+                      >
+                        {{ pl }}
+                      </button>
+                    </div>
+                    <input type="text" v-model.trim="itemModal.packLabel" maxlength="30" />
                   </div>
-                  <input type="text" v-model.trim="itemModal.packLabel" maxlength="30" placeholder="ستيكة / صندوق" />
+                  <div class="field">
+                    <label>العدد في العبوة *</label>
+                    <input type="number" min="1" max="100000" v-model.number="itemModal.packSize" required class="ltr" />
+                  </div>
                 </div>
-                <div class="field">
-                  <label>العدد في العبوة *</label>
-                  <input type="number" min="1" max="100000" v-model.number="itemModal.packSize" required class="ltr" />
-                </div>
-              </div>
 
-              <div class="grid-2">
-                <div class="field">
-                  <label>حد التنبيه للنقص</label>
-                  <input type="number" min="0" max="1000000" v-model.number="itemModal.lowThreshold" class="ltr" />
+                <div class="grid-2" style="margin-bottom:0;">
+                  <div class="field" style="margin-bottom:0;">
+                    <label>حد التنبيه للنقص</label>
+                    <input type="number" min="0" max="1000000" v-model.number="itemModal.lowThreshold" class="ltr" />
+                  </div>
+                  <div v-if="!itemModal.stockId" class="field" style="margin-bottom:0;">
+                    <label>الرصيد الحالي (اختياري)</label>
+                    <input type="number" min="0" max="1000000" v-model.number="itemModal.openingQty" class="ltr" />
+                  </div>
                 </div>
-                <div v-if="!itemModal.productId && !itemModal.stockId" class="field">
-                  <label>الرصيد الحالي (اختياري)</label>
-                  <input type="number" min="0" max="1000000" v-model.number="itemModal.openingQty" class="ltr" />
-                </div>
-              </div>
-            </template>
+              </template>
+            </div>
 
             <div class="row" style="gap:8px; margin-top:6px;">
               <button type="submit" class="btn btn-primary" style="flex:1;" :disabled="busy || !itemModal.name">
                 {{ busy ? 'جارٍ الحفظ...' : 'حفظ' }}
               </button>
               <button
-                v-if="!itemModal.productId && !itemModal.stockId"
+                v-if="!itemModal.stockId && !itemModal.productId"
                 type="button"
                 class="btn btn-outline"
                 style="flex:1; border-color:var(--primary); color:var(--primary-dark);"
