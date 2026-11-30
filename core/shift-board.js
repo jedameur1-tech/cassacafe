@@ -1,6 +1,7 @@
 // =====================================================================
-// CassaCafe v1.3.3 — Unified Shift & Cassa Board (Worker + Owner)
-// Local-first draft (Opening -> Refills -> Closing) + Weight Coffee
+// CassaCafe v1.3.3 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
+// Step 1: Opening (Save locally) -> Step 2: Closing & Refills ->
+// Step 3: Accounting (Direct Sales, Split Coffee, Expenses, Submit)
 // =====================================================================
 
 import {
@@ -39,6 +40,46 @@ function injectShiftBoardStyles() {
   const style = document.createElement("style");
   style.id = "cc-shift-board-css";
   style.textContent = `
+    .cc-sb-wizard {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .cc-sb-step-btn {
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 8px 4px;
+      text-align: center;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      touch-action: manipulation;
+    }
+    .cc-sb-step-btn strong {
+      font-size: 0.8rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .cc-sb-step-btn small {
+      font-size: 0.68rem;
+      font-weight: 600;
+    }
+    .cc-sb-step-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
+    .cc-sb-step-btn.done {
+      border-color: #86efac;
+      background: #f0fdf4;
+      color: var(--ok);
+    }
+
     .cc-sb-hero {
       background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
       color: #fff;
@@ -98,8 +139,8 @@ function injectShiftBoardStyles() {
       background: #fff;
       color: var(--primary-dark);
       border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 0.75rem;
+      padding: 5px 10px;
+      font-size: 0.76rem;
       font-weight: 800;
       font-family: inherit;
       touch-action: manipulation;
@@ -153,6 +194,11 @@ function injectShiftBoardStyles() {
       background: var(--primary-soft);
       padding: 3px 8px;
       border-radius: 999px;
+    }
+    .cc-sb-nav-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
     }
   `;
   document.head.appendChild(style);
@@ -209,14 +255,14 @@ export const ShiftBoard = {
   props: {
     role: { type: String, default: "worker" }, // 'worker' | 'owner'
     cafe: { type: Object, required: true },
-    member: { type: Object, default: null }, // required when role === 'worker'
+    member: { type: Object, default: null },
     products: { type: Array, default: () => [] },
     stockItems: { type: Array, default: () => [] },
-    monthShifts: { type: Array, default: () => [] }, // owner mode
-    activeWorkers: { type: Array, default: () => [] }, // owner mode
+    monthShifts: { type: Array, default: () => [] },
+    activeWorkers: { type: Array, default: () => [] },
     serverDate: { type: String, required: true },
     canWrite: { type: Boolean, default: true },
-    pendingInvoiceDraftCount: { type: Number, default: 0 }, // worker mode reminder
+    pendingInvoiceDraftCount: { type: Number, default: 0 },
   },
   emits: ["saved", "submitted", "notify", "open-menu", "draft-change", "modal-open", "session-reset"],
   setup(props, { emit, expose }) {
@@ -226,6 +272,7 @@ export const ShiftBoard = {
     const isOwner = computed(() => props.role === "owner");
 
     const busy = ref(false);
+    const currentStep = ref(1); // 1: البداية (المستلم) | 2: الباقي والتزويد | 3: المحاسبة
     const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
     const shiftType = ref("full");
     const workerTakenSlots = ref([]);
@@ -362,6 +409,9 @@ export const ShiftBoard = {
       () => hasStock.value && (coffeeConfig.value.active || shiftCountSplit.value.countable.length > 0)
     );
 
+    // إذا لم تكن هناك سلع جرد، تعرض الصفحة 3 مباشرةً دون تعديل القيمة المحفوظة قبل تحميل البيانات
+    const viewStep = computed(() => (hasHandoverSection.value ? currentStep.value : 3));
+
     const countableIdSet = computed(
       () => new Set(shiftCountSplit.value.countable.map((x) => x.product.id))
     );
@@ -381,7 +431,7 @@ export const ShiftBoard = {
       return Number(p.price_mi || 0);
     };
 
-    // ===== حساب البنّ بالوزن (المستلم + التزويد − الباقي) =====
+    // ===== حساب البنّ بالوزن =====
     const coffeeSummary = computed(() => {
       const cfg = coffeeConfig.value;
       const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
@@ -408,22 +458,28 @@ export const ShiftBoard = {
       });
     });
 
-    const coffeeSmallWeightWarning = computed(() => {
-      const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
-      const rawClose = String(handoverState.coffeeClosing ?? "").trim();
-      const o = rawOpen !== "" ? inputToMi(rawOpen) : 0;
-      const c = rawClose !== "" ? inputToMi(rawClose) : 0;
-      return (o > 0 && o < 50) || (c > 0 && c < 50);
+    const coffeeOpeningSmallWarning = computed(() => {
+      const raw = String(handoverState.coffeeOpening ?? "").trim();
+      const v = raw !== "" ? inputToMi(raw) : 0;
+      return v > 0 && v < 50;
     });
 
-    // ===== حساب بقية المواد المعدودة (المستلم + التزويد − الباقي) =====
+    const coffeeClosingSmallWarning = computed(() => {
+      const raw = String(handoverState.coffeeClosing ?? "").trim();
+      const v = raw !== "" ? inputToMi(raw) : 0;
+      return v > 0 && v < 50;
+    });
+
+    // ===== حساب بقية المواد المعدودة =====
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
         const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
         const rawClose = String(handoverState.closing[product.id] ?? "").trim();
-        const hasBoth = rawOpen !== "" && rawClose !== "";
-        const openVal = rawOpen !== "" ? inputToMi(rawOpen) : 0;
-        const closeVal = rawClose !== "" ? inputToMi(rawClose) : 0;
+        const hasOpening = rawOpen !== "";
+        const hasClosing = rawClose !== "";
+        const hasBoth = hasOpening && hasClosing;
+        const openVal = hasOpening ? inputToMi(rawOpen) : 0;
+        const closeVal = hasClosing ? inputToMi(rawClose) : 0;
         const added = (handoverState.refills[product.id] || []).reduce(
           (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
           0
@@ -434,6 +490,8 @@ export const ShiftBoard = {
         return {
           product,
           stockItem,
+          hasOpening,
+          hasClosing,
           hasBoth,
           openVal,
           closeVal,
@@ -444,6 +502,18 @@ export const ShiftBoard = {
         };
       })
     );
+
+    const hasAnyOpeningInput = computed(() => {
+      const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeOpening ?? "").trim() !== "";
+      const hasItem = handoverRows.value.some((r) => r.hasOpening);
+      return hasCoffee || hasItem;
+    });
+
+    const hasAnyClosingInput = computed(() => {
+      const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeClosing ?? "").trim() !== "";
+      const hasItem = handoverRows.value.some((r) => r.hasClosing);
+      return hasCoffee || hasItem;
+    });
 
     const effectiveQtyByProduct = computed(() => {
       const out = {};
@@ -554,6 +624,7 @@ export const ShiftBoard = {
         localStorage.setItem(
           k,
           JSON.stringify({
+            currentStep: currentStep.value,
             workDate: workDate.value,
             shiftType: shiftType.value,
             selectedWorkerId: selectedWorkerId.value,
@@ -595,6 +666,7 @@ export const ShiftBoard = {
       selectedWorkerId.value = "";
       reopenShiftId.value = null;
       reopenWageMi.value = null;
+      currentStep.value = 1;
       handoverState.lockedOpening = false;
       handoverState.startedAt = "";
       handoverState.opening = {};
@@ -674,6 +746,14 @@ export const ShiftBoard = {
               ? d.handoverState.coffeeRefills
               : [];
           }
+
+          if ([1, 2, 3].includes(Number(d.currentStep))) {
+            currentStep.value = Number(d.currentStep);
+          } else if (handoverState.lockedOpening) {
+            currentStep.value = 2;
+          } else {
+            currentStep.value = 1;
+          }
         }
       } catch { /* ignore */ }
       emitDraftSummary();
@@ -698,6 +778,64 @@ export const ShiftBoard = {
       saveDraft();
     };
 
+    const scrollTopSmooth = () => {
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { window.scrollTo(0, 0); }
+    };
+
+    // ===== التنقل بين الصفحات الـ 3 =====
+    const validateClosingErrors = () => {
+      if (coffeeConfig.value.active && coffeeSummary.value.isWeightInvalid) {
+        emit("notify", { text: "الباقي من بنّ القهوة أكبر من المستلم والتزويد — راجع الوزن.", type: "err" });
+        return false;
+      }
+      if (handoverRows.value.some((r) => r.isInvalid)) {
+        emit("notify", { text: "يوجد صنف الباقي منه أكبر من المستلم — راجع الأعداد.", type: "err" });
+        return false;
+      }
+      return true;
+    };
+
+    const saveOpeningAndNext = () => {
+      if (!hasAnyOpeningInput.value) {
+        return emit("notify", {
+          text: "أدخل المستلم لمادة واحدة على الأقل، أو انتقل لتبويب «3. المحاسبة» مباشرة.",
+          type: "err",
+        });
+      }
+      if (!handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+      }
+      handoverState.lockedOpening = true;
+      currentStep.value = 2;
+      saveDraft();
+      playFeedbackTone(true);
+      emit("notify", { text: "✓ تم حفظ بداية الوردية في ذاكرة الهاتف.", type: "ok" });
+      scrollTopSmooth();
+    };
+
+    const goToAccountingStep = () => {
+      if (!validateClosingErrors()) return;
+      currentStep.value = 3;
+      saveDraft();
+      scrollTopSmooth();
+    };
+
+    const goToStep = (target) => {
+      if (!hasHandoverSection.value) return;
+      if (target === currentStep.value) return;
+      if (target === 3 && !validateClosingErrors()) return;
+      if (target === 1) {
+        handoverState.lockedOpening = false;
+      }
+      if (target === 2 && hasAnyOpeningInput.value && !handoverState.startedAt) {
+        handoverState.startedAt = new Date(getServerNowMs()).toISOString();
+        handoverState.lockedOpening = true;
+      }
+      currentStep.value = target;
+      saveDraft();
+      scrollTopSmooth();
+    };
+
     const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
 
     const productCategoryClass = (cat) => {
@@ -710,7 +848,6 @@ export const ShiftBoard = {
     };
 
     const productStockFooter = (p) => {
-      // إخفاء رصيد المخزن الكلّي عن العامل
       if (isWorker.value) {
         return { text: "اضغط للتسجيل", cls: "" };
       }
@@ -757,9 +894,8 @@ export const ShiftBoard = {
       emit("notify", { text: "تم البدء بوردية اليوم الجديد.", type: "ok" });
     };
 
-    // ===== إدخال المستلم والباقي (بنّ + مواد معدودة) =====
+    // ===== إدخال المستلم والباقي =====
     const onCoffeeWeightInput = (field, rawVal) => {
-      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
       handoverState[field] = formatSpacedIntInput(rawVal);
       if (field === "coffeeOpening" && !handoverState.startedAt) {
         handoverState.startedAt = new Date(getServerNowMs()).toISOString();
@@ -768,7 +904,6 @@ export const ShiftBoard = {
     };
 
     const bumpCoffeeWeight = (field, delta) => {
-      if (field === "coffeeOpening" && handoverState.lockedOpening) return;
       const cur = inputToMi(handoverState[field] ?? "");
       const next = Math.max(0, cur + delta);
       onCoffeeWeightInput(field, next > 0 ? String(next) : "");
@@ -790,7 +925,6 @@ export const ShiftBoard = {
     };
 
     const onHandoverInput = (side, prodId, rawVal) => {
-      if (side === "opening" && handoverState.lockedOpening) return;
       handoverState[side][prodId] = formatSpacedIntInput(rawVal);
       if (side === "opening" && !handoverState.startedAt) {
         handoverState.startedAt = new Date(getServerNowMs()).toISOString();
@@ -799,28 +933,8 @@ export const ShiftBoard = {
     };
 
     const bumpHandoverVal = (side, prodId, delta) => {
-      if (side === "opening" && handoverState.lockedOpening) return;
       const cur = inputToMi(handoverState[side][prodId] ?? "");
       onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
-    };
-
-    const toggleOpeningLock = () => {
-      if (!handoverState.lockedOpening) {
-        const hasAnyItem = shiftCountSplit.value.countable.some(
-          ({ product }) => String(handoverState.opening[product.id] ?? "").trim() !== ""
-        );
-        const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeOpening ?? "").trim() !== "";
-        if (!hasAnyItem && !hasCoffee) {
-          return emit("notify", { text: "أدخل المستلم لمادة واحدة على الأقل أولاً.", type: "err" });
-        }
-        if (!handoverState.startedAt) handoverState.startedAt = new Date(getServerNowMs()).toISOString();
-        handoverState.lockedOpening = true;
-        playFeedbackTone(true);
-        emit("notify", { text: "✓ تم تثبيت المستلم محلياً.", type: "ok" });
-      } else {
-        handoverState.lockedOpening = false;
-      }
-      saveDraft();
     };
 
     // ===== نافذة التزويد أثناء الوردية (+ تزويد) =====
@@ -890,7 +1004,7 @@ export const ShiftBoard = {
       resetTxId();
     };
 
-    // ===== نافذة المبيعات للأصناف الأخرى (شاي، شيشة، رامي...) =====
+    // ===== نافذة المبيعات للأصناف الأخرى =====
     const openSaleModal = async (p) => {
       saleModal.product = p;
       saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
@@ -1038,7 +1152,10 @@ export const ShiftBoard = {
           }
         }
 
+        // نفتح على صفحة المحاسبة مع إتاحة التبديل الحر إلى البداية والباقي من الأعلى
+        currentStep.value = 3;
         emit("notify", { text: "تم تحميل اليومية المُعاد فتحها للتعديل.", type: "ok" });
+        scrollTopSmooth();
       } catch (e) {
         emit("notify", { text: translateError(e), type: "err" });
       } finally {
@@ -1076,14 +1193,9 @@ export const ShiftBoard = {
         return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
       }
       if (hasHandoverSection.value) {
-        if (coffeeConfig.value.active && coffeeSummary.value.isWeightInvalid) {
-          return emit("notify", { text: "الباقي من بنّ القهوة أكبر من المستلم والتزويد — راجع الوزن.", type: "err" });
-        }
+        if (!validateClosingErrors()) return;
         if (coffeeConfig.value.active && coffeeSummary.value.isSplitOverflow) {
           return emit("notify", { text: "عدد القهاوي المسجّلة حسب النوع أكبر من إجمالي الميزان.", type: "err" });
-        }
-        if (handoverRows.value.some((r) => r.isInvalid)) {
-          return emit("notify", { text: "يوجد صنف الباقي منه أكبر من المستلم — راجع الأعداد.", type: "err" });
         }
       }
       if (!recordedSalesList.value.length && !expenses.value.length) {
@@ -1267,6 +1379,8 @@ export const ShiftBoard = {
       isWorker,
       isOwner,
       busy,
+      currentStep,
+      viewStep,
       workDate,
       shiftType,
       allowedShiftTypes,
@@ -1282,11 +1396,14 @@ export const ShiftBoard = {
       isFullDoubleWagePattern,
       coffeeConfig,
       coffeeSummary,
-      coffeeSmallWeightWarning,
+      coffeeOpeningSmallWarning,
+      coffeeClosingSmallWarning,
       shiftCountSplit,
       hasHandoverSection,
       handoverState,
       handoverRows,
+      hasAnyOpeningInput,
+      hasAnyClosingInput,
       isAutoCalculatedProduct,
       qtyByProduct,
       expenses,
@@ -1316,13 +1433,15 @@ export const ShiftBoard = {
       selectAssistantWorker,
       onWorkDateChange,
       discardYesterdayDraft,
+      saveOpeningAndNext,
+      goToAccountingStep,
+      goToStep,
       onCoffeeWeightInput,
       bumpCoffeeWeight,
       changeSplitCoffeeQty,
       setSplitCoffeeQty,
       onHandoverInput,
       bumpHandoverVal,
-      toggleOpeningLock,
       openCoffeeRefillModal,
       openItemRefillModal,
       bumpRefillQty,
@@ -1366,470 +1485,683 @@ export const ShiftBoard = {
         </div>
       </div>
 
-      <!-- بطاقة ملخص الوردية الحيّة -->
-      <div class="cc-sb-hero">
-        <div class="cc-sb-hero-top">
-          <span class="cc-sb-lbl">{{ isWorker ? 'الصافي المودع لليومية' : 'صافي الكاسة الحالية' }}</span>
-          <div class="cc-sb-val" :style="{ color: shiftNetMi < 0 ? '#fecaca' : '#ffffff' }">
-            <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> <small>مي</small>
-          </div>
-        </div>
-        <div class="cc-sb-split">
-          <div>
-            <span class="cc-sb-lbl">المبيعات ▲</span>
-            <strong><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong>
-          </div>
-          <div>
-            <span class="cc-sb-lbl">{{ effectiveWageMi > 0 ? 'المصاريف + الأجر ▼' : 'المصاريف ▼' }}</span>
-            <strong><bdi class="num-ltr">{{ formatMi(expensesTotalMi + effectiveWageMi) }}</bdi> مي</strong>
-          </div>
-        </div>
-      </div>
-
-      <!-- بطاقة التاريخ والحصّة -->
-      <div class="card" style="padding:10px 12px;">
-        <!-- تاريخ ثابت للعامل -->
-        <div v-if="isWorker" class="cc-sb-date-bar">
-          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-            <span style="font-size:1.15rem;">📅</span>
-            <div style="min-width:0;">
-              <div style="font-size:0.9rem; font-weight:800; color:var(--primary-dark);">{{ formatWorkDateAr(workDate) }}</div>
-              <div class="muted" style="font-size:0.75rem; font-weight:700;">
-                <bdi class="num-ltr">{{ workDate }}</bdi>
-                <span v-if="reopenShiftId" style="color:var(--warn); margin-right:4px;">• تعديل</span>
-              </div>
-            </div>
-          </div>
-          <div class="cc-sb-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
-            <span style="display:block; font-size:0.68rem; color:var(--muted); font-weight:700;">
-              {{ isFullDoubleWagePattern && shiftType === 'full' ? 'أجر يوم كامل (×2)' : 'الأجر' }}
-            </span>
-            <strong style="font-size:0.8rem; color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(effectiveWageMi) }}</bdi> مي</strong>
-          </div>
-        </div>
-
-        <!-- تاريخ قابل للتعديل للمالك -->
-        <div v-else class="row" style="gap:8px; flex-wrap:nowrap;">
-          <div style="flex:1; min-width:0;">
-            <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
-              📅 {{ formatWorkDateAr(workDate) }}
-            </div>
-            <input
-              type="date"
-              v-model="workDate"
-              @change="onWorkDateChange"
-              class="ltr"
-              style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
-            />
-          </div>
-          <button
-            v-if="hasDraftData"
-            type="button"
-            class="btn btn-sm btn-danger-soft"
-            style="align-self:flex-end; height:38px;"
-            @click="confirmResetDraft"
-          >
-            تصفير
-          </button>
-        </div>
-
-        <!-- اختيار الحصّة (صباحي / مسائي / يوم كامل) -->
-        <div v-if="isMultiShiftPattern" style="margin-top:9px;">
-          <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
-            <button
-              type="button"
-              v-for="opt in allowedShiftTypes"
-              :key="opt.val"
-              class="cc-seg-btn cc-tap"
-              :class="{ active: shiftType === opt.val }"
-              :disabled="Boolean(reopenShiftId)"
-              style="padding:8px 4px; font-size:0.84rem;"
-              @click="selectShiftType(opt.val)"
-            >
-              {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- اختيار العامل المساعد في نمط مالك + عامل -->
-        <div v-if="isOwnerWithWorker" style="margin-top:8px;">
-          <div class="muted" style="font-size:0.76rem; margin-bottom:4px;">احتساب أجر العامل المساعد اليوم:</div>
-          <div class="cc-chips" style="margin:0;">
-            <button
-              type="button"
-              class="cc-chip cc-tap"
-              :class="{ active: selectedWorkerId === '' }"
-              @click="selectAssistantWorker('')"
-            >
-              بدون أجر
-            </button>
-            <button
-              type="button"
-              v-for="w in activeWorkers"
-              :key="w.id"
-              class="cc-chip cc-tap"
-              :class="{ active: selectedWorkerId === w.id }"
-              @click="selectAssistantWorker(w.id)"
-            >
-              {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
-            </button>
-          </div>
-        </div>
-
-        <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-          <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
-          <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
-          <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
-        </div>
-      </div>
-
-      <!-- ======= القسم الرئيسي: جرد الوردية (المستلم ← الباقي) ======= -->
-      <div v-if="hasHandoverSection" class="card">
-        <div class="row" style="margin-bottom:8px;">
-          <div>
-            <strong style="font-size:0.95rem;">📦 المستلم ← الباقي</strong>
-            <div class="muted" style="font-size:0.74rem;">
-              سجّل ما استلمته في البداية، والباقي في النهاية
-            </div>
-          </div>
-          <span class="cc-sb-local-tag">💾 حفظ محلي</span>
-        </div>
+      <!-- شريط المراحل الـ 3 (يظهر عند وجود سلع جرد / بنّ) -->
+      <div v-if="hasHandoverSection" class="cc-sb-wizard">
+        <button
+          type="button"
+          class="cc-sb-step-btn cc-tap"
+          :class="{ active: viewStep === 1, done: viewStep > 1 && hasAnyOpeningInput }"
+          @click="goToStep(1)"
+        >
+          <strong>{{ viewStep > 1 && hasAnyOpeningInput ? '✓ 1. البداية' : '1. البداية' }}</strong>
+          <small>المستلم</small>
+        </button>
 
         <button
           type="button"
-          class="btn btn-sm btn-block"
-          :class="handoverState.lockedOpening ? 'btn-outline' : 'btn-primary'"
-          style="margin-bottom:10px;"
-          @click="toggleOpeningLock"
+          class="cc-sb-step-btn cc-tap"
+          :class="{ active: viewStep === 2, done: viewStep === 3 && hasAnyClosingInput }"
+          @click="goToStep(2)"
         >
-          {{ handoverState.lockedOpening ? '🔓 تعديل أرقام المستلم' : '✓ تثبيت المستلم (بداية الوردية)' }}
+          <strong>{{ viewStep === 3 && hasAnyClosingInput ? '✓ 2. الباقي' : '2. الباقي' }}</strong>
+          <small>+ التزويد</small>
         </button>
 
-        <!-- بطاقة بنّ القهوة بالوزن (بالغرام) -->
-        <div
-          v-if="coffeeConfig.active"
-          class="cc-sb-coffee"
-          :class="{ 'has-error': coffeeSummary.isWeightInvalid || coffeeSummary.isSplitOverflow }"
+        <button
+          type="button"
+          class="cc-sb-step-btn cc-tap"
+          :class="{ active: viewStep === 3 }"
+          @click="goToStep(3)"
         >
-          <div class="row" style="margin-bottom:8px;">
+          <strong>3. المحاسبة</strong>
+          <small>البقية والمصاريف</small>
+        </button>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- الصفحة 1: بداية الوردية (التاريخ + الحصّة + المستلم فقط)        -->
+      <!-- =============================================================== -->
+      <template v-if="viewStep === 1">
+        <!-- بطاقة التاريخ والحصّة -->
+        <div class="card" style="padding:10px 12px;">
+          <div v-if="isWorker" class="cc-sb-date-bar">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span style="font-size:1.15rem;">📅</span>
+              <div style="min-width:0;">
+                <div style="font-size:0.9rem; font-weight:800; color:var(--primary-dark);">{{ formatWorkDateAr(workDate) }}</div>
+                <div class="muted" style="font-size:0.75rem; font-weight:700;">
+                  <bdi class="num-ltr">{{ workDate }}</bdi>
+                  <span v-if="reopenShiftId" style="color:var(--warn); margin-right:4px;">• تعديل</span>
+                </div>
+              </div>
+            </div>
+            <div class="cc-sb-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
+              <span style="display:block; font-size:0.68rem; color:var(--muted); font-weight:700;">
+                {{ isFullDoubleWagePattern && shiftType === 'full' ? 'أجر يوم كامل (×2)' : 'الأجر' }}
+              </span>
+              <strong style="font-size:0.8rem; color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(effectiveWageMi) }}</bdi> مي</strong>
+            </div>
+          </div>
+
+          <div v-else class="row" style="gap:8px; flex-wrap:nowrap;">
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
+                📅 {{ formatWorkDateAr(workDate) }}
+              </div>
+              <input
+                type="date"
+                v-model="workDate"
+                @change="onWorkDateChange"
+                class="ltr"
+                style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
+              />
+            </div>
+            <button
+              v-if="hasDraftData"
+              type="button"
+              class="btn btn-sm btn-danger-soft"
+              style="align-self:flex-end; height:38px;"
+              @click="confirmResetDraft"
+            >
+              تصفير
+            </button>
+          </div>
+
+          <div v-if="isMultiShiftPattern" style="margin-top:9px;">
+            <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+              <button
+                type="button"
+                v-for="opt in allowedShiftTypes"
+                :key="opt.val"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: shiftType === opt.val }"
+                :disabled="Boolean(reopenShiftId)"
+                style="padding:8px 4px; font-size:0.84rem;"
+                @click="selectShiftType(opt.val)"
+              >
+                {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="isOwnerWithWorker" style="margin-top:8px;">
+            <div class="muted" style="font-size:0.76rem; margin-bottom:4px;">احتساب أجر العامل المساعد اليوم:</div>
+            <div class="cc-chips" style="margin:0;">
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: selectedWorkerId === '' }"
+                @click="selectAssistantWorker('')"
+              >
+                بدون أجر
+              </button>
+              <button
+                type="button"
+                v-for="w in activeWorkers"
+                :key="w.id"
+                class="cc-chip cc-tap"
+                :class="{ active: selectedWorkerId === w.id }"
+                @click="selectAssistantWorker(w.id)"
+              >
+                {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
+              </button>
+            </div>
+          </div>
+
+          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+            <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
+            <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
+            <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+          </div>
+        </div>
+
+        <!-- بطاقة إدخال المستلم (بداية الوردية) -->
+        <div class="card">
+          <div class="row" style="margin-bottom:10px;">
             <div>
+              <strong style="font-size:0.98rem;">📦 بداية الوردية (المستلم)</strong>
+              <div class="muted" style="font-size:0.76rem;">
+                أدخل ما استلمته الآن في بداية العمل ثم اضغط حفظ
+              </div>
+            </div>
+            <span class="cc-sb-local-tag">💾 ذاكرة الهاتف</span>
+          </div>
+
+          <!-- بنّ القهوة (المستلم فقط) -->
+          <div v-if="coffeeConfig.active" class="cc-sb-coffee">
+            <div style="margin-bottom:8px;">
               <strong style="font-size:0.95rem; color:var(--primary-dark);">
                 ☕ {{ coffeeConfig.stockItem?.name || 'بن قهوة' }} (بالغرام)
               </strong>
               <div class="muted" style="font-size:0.74rem;">
                 الدوزة: <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ
-                • {{ coffeeConfig.mode === 'weight_unified' ? 'ثمن موحّد (' + formatMi(productPriceMi(coffeeConfig.baseProduct)) + ' مي)' : 'حسب النوع' }}
               </div>
             </div>
-            <button type="button" class="cc-sb-refill-btn cc-tap" @click="openCoffeeRefillModal">
-              + تزويد<span v-if="coffeeSummary.refillVal > 0"> (<bdi class="num-ltr">{{ formatMi(coffeeSummary.refillVal) }}</bdi> غ)</span>
-            </button>
-          </div>
 
-          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
-            <div>
-              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
-                المستلم (غ)
-              </label>
-              <div class="cc-stepper">
-                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', -100)">-</button>
-                <input
-                  type="tel"
-                  inputmode="numeric"
-                  class="ltr cc-step-input"
-                  style="flex:1; background:#fff;"
-                  :disabled="handoverState.lockedOpening"
-                  :value="handoverState.coffeeOpening"
-                  @input="onCoffeeWeightInput('coffeeOpening', $event.target.value)"
-                  placeholder="1 500"
-                />
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpCoffeeWeight('coffeeOpening', 500)">+</button>
-              </div>
+            <label style="display:block; font-size:0.76rem; color:var(--primary-dark); font-weight:700; margin-bottom:4px;">
+              الوزن المستلم في البداية (غ)
+            </label>
+            <div class="cc-stepper" style="width:100%;">
+              <button type="button" class="cc-step-btn cc-tap" @click="bumpCoffeeWeight('coffeeOpening', -100)">-100</button>
+              <input
+                type="tel"
+                inputmode="numeric"
+                class="ltr cc-step-input"
+                style="flex:1; background:#fff; font-size:1.08rem; height:40px;"
+                :value="handoverState.coffeeOpening"
+                @input="onCoffeeWeightInput('coffeeOpening', $event.target.value)"
+                placeholder="مثال: 1 500"
+              />
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeOpening', 500)">+500</button>
             </div>
-            <div>
-              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
-                الباقي (غ)
-              </label>
-              <div class="cc-stepper">
-                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', -50)">-</button>
-                <input
-                  type="tel"
-                  inputmode="numeric"
-                  class="ltr cc-step-input"
-                  style="flex:1; background:#fff;"
-                  :value="handoverState.coffeeClosing"
-                  @input="onCoffeeWeightInput('coffeeClosing', $event.target.value)"
-                  placeholder="0"
-                />
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpCoffeeWeight('coffeeClosing', 50)">+</button>
-              </div>
+
+            <div
+              v-if="coffeeOpeningSmallWarning"
+              style="margin-top:7px; padding:6px 9px; border-radius:9px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
+            >
+              ⚠️ تذكير: الوزن يُكتب <strong>بالغرام</strong> (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
             </div>
           </div>
 
-          <!-- تنبيه فوري إذا كُتب رقم صغير (بالكيلوغرام بدل الغرام) -->
+          <!-- بقية المواد المعدودة (المستلم فقط) -->
           <div
-            v-if="coffeeSmallWeightWarning"
-            style="margin-top:7px; padding:6px 9px; border-radius:9px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
+            v-for="row in handoverRows"
+            :key="row.product.id"
+            class="cc-sb-row"
+            :class="{ 'has-consumed': row.hasOpening && row.openVal > 0 }"
           >
-            ⚠️ تذكير: الوزن يُكتب <strong>بالغرام</strong> (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
-          </div>
-
-          <!-- نتيجة تحويل الوزن إلى قهاوي -->
-          <div style="margin-top:8px; font-size:0.8rem;">
-            <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
-              ⚠️ الباقي أكبر من المستلم والتزويد (<bdi class="num-ltr">+{{ formatMi(Math.abs(coffeeSummary.consumedGrams)) }}</bdi> غ)
-            </strong>
-            <div v-else-if="coffeeSummary.hasBoth" class="row" style="gap:6px;">
-              <span class="muted">مستهلك: <strong class="num-ltr">{{ formatMi(coffeeSummary.consumedGrams) }} غ</strong></span>
-              <strong style="color:var(--ok);">
-                ← <bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi> قهوة
-                <span v-if="coffeeConfig.mode === 'weight_unified'">
-                  (<bdi class="num-ltr">{{ formatMi(coffeeSummary.baseQty * productPriceMi(coffeeConfig.baseProduct)) }}</bdi> مي)
-                </span>
-              </strong>
-            </div>
-            <div v-else class="muted" style="font-size:0.74rem;">
-              أدخل وزن المستلم في البداية ثم الباقي في النهاية (بالغرام).
-            </div>
-          </div>
-
-          <!-- توزيع الأنواع (يظهر فقط إذا اختار المالك «حسب النوع») -->
-          <div
-            v-if="coffeeConfig.mode === 'weight_split'"
-            style="margin-top:8px; padding-top:8px; border-top:1px dashed #5eead4;"
-          >
-            <div style="font-size:0.75rem; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">
-              أدخل عدد الأنواع الأخرى (ويُحسب «{{ coffeeConfig.baseProduct.name }}» تلقائياً):
-            </div>
-
-            <div v-for="op in coffeeConfig.splitOtherProducts" :key="op.id" class="cc-sb-split-row">
-              <div style="min-width:0;">
-                <strong style="font-size:0.85rem;">{{ op.name }}</strong>
-                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(op)) }}</bdi> مي</div>
-              </div>
-              <div class="cc-stepper">
-                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, -1)">-</button>
-                <input
-                  type="number"
-                  min="0"
-                  max="10000"
-                  inputmode="numeric"
-                  class="ltr cc-step-input"
-                  style="width:52px; height:32px;"
-                  :value="qtyByProduct[op.id] || 0"
-                  @input="setSplitCoffeeQty(op.id, $event.target.value)"
-                />
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 1)">+1</button>
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 5)">+5</button>
-              </div>
-            </div>
-
-            <div class="cc-sb-split-row" style="background:var(--primary-soft); border-color:#99f6e4;">
-              <div>
-                <strong style="font-size:0.86rem; color:var(--primary-dark);">{{ coffeeConfig.baseProduct.name }} (تلقائي)</strong>
-                <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(coffeeConfig.baseProduct)) }}</bdi> مي</div>
-              </div>
-              <strong v-if="coffeeSummary.isSplitOverflow" style="color:var(--danger); font-size:0.78rem;">
-                ⚠️ تجاوز الإجمالي (<bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi>)
-              </strong>
-              <strong v-else style="color:var(--primary-dark); font-size:0.9rem;">
-                <bdi class="num-ltr">{{ coffeeSummary.baseQty }}</bdi> {{ coffeeConfig.baseProduct.sale_unit }}
-              </strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- بقية المواد المعدودة (ماء، قازوز، كايك، قوبلي...) -->
-        <div
-          v-for="row in handoverRows"
-          :key="row.product.id"
-          class="cc-sb-row"
-          :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
-        >
-          <div class="row" style="margin-bottom:6px;">
-            <div style="min-width:0;">
-              <strong style="font-size:0.92rem;">{{ row.product.name }}</strong>
-              <div class="muted" style="font-size:0.74rem;">
+            <div class="row" style="margin-bottom:6px;">
+              <strong style="font-size:0.93rem;">{{ row.product.name }}</strong>
+              <span class="muted" style="font-size:0.75rem;">
                 <bdi class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</bdi> مي / {{ row.stockItem.unit }}
+              </span>
+            </div>
+
+            <div class="cc-stepper" style="width:100%;">
+              <button type="button" class="cc-step-btn cc-tap" @click="bumpHandoverVal('opening', row.product.id, -1)">-</button>
+              <input
+                type="tel"
+                inputmode="numeric"
+                class="ltr cc-step-input"
+                style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
+                :value="handoverState.opening[row.product.id] ?? ''"
+                @input="onHandoverInput('opening', row.product.id, $event.target.value)"
+                :placeholder="'المستلم (' + row.stockItem.unit + ')'"
+              />
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('opening', row.product.id, 1)">+1</button>
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('opening', row.product.id, 6)">+6</button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            style="min-height:48px; font-size:0.96rem; margin-top:6px;"
+            @click="saveOpeningAndNext"
+          >
+            💾 حفظ في ذاكرة الهاتف والمتابعة للباقي ⬅
+          </button>
+        </div>
+      </template>
+
+      <!-- =============================================================== -->
+      <!-- الصفحة 2: نهاية الوردية (الباقي + التزويد أثناء العمل)          -->
+      <!-- =============================================================== -->
+      <template v-else-if="viewStep === 2">
+        <div class="card" style="padding:10px 12px;">
+          <div class="row" style="gap:8px;">
+            <div style="min-width:0;">
+              <strong style="font-size:0.88rem; color:var(--primary-dark);">
+                📅 {{ formatWorkDateAr(workDate) }}
+              </strong>
+              <div class="muted" style="font-size:0.75rem;">
+                {{ shiftTypeLabel(shiftType) }} • بداية الوردية محفوظة في الهاتف
               </div>
             </div>
-            <button type="button" class="cc-sb-refill-btn cc-tap" @click="openItemRefillModal(row)">
-              + تزويد<span v-if="row.added > 0"> (<bdi class="num-ltr">{{ row.added }}</bdi>)</span>
+            <button type="button" class="btn btn-sm btn-outline" @click="goToStep(1)">
+              ✏️ تعديل البداية
             </button>
           </div>
+        </div>
 
-          <div class="grid-2" style="grid-template-columns:1fr 1fr; gap:8px;">
-            <div>
-              <label style="display:block; font-size:0.74rem; color:var(--muted); font-weight:700; margin-bottom:3px;">
-                المستلم ({{ row.stockItem.unit }})
-              </label>
-              <div class="cc-stepper">
-                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, -1)">-</button>
-                <input
-                  type="tel"
-                  inputmode="numeric"
-                  class="ltr cc-step-input"
-                  style="flex:1;"
-                  :disabled="handoverState.lockedOpening"
-                  :value="handoverState.opening[row.product.id] ?? ''"
-                  @input="onHandoverInput('opening', row.product.id, $event.target.value)"
-                  placeholder="0"
-                />
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" :disabled="handoverState.lockedOpening" @click="bumpHandoverVal('opening', row.product.id, 1)">+</button>
-              </div>
-            </div>
-            <div>
-              <label style="display:block; font-size:0.74rem; color:var(--primary-dark); font-weight:700; margin-bottom:3px;">
-                الباقي (النهاية)
-              </label>
-              <div class="cc-stepper">
-                <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
-                <input
-                  type="tel"
-                  inputmode="numeric"
-                  class="ltr cc-step-input"
-                  style="flex:1;"
-                  :value="handoverState.closing[row.product.id] ?? ''"
-                  @input="onHandoverInput('closing', row.product.id, $event.target.value)"
-                  placeholder="0"
-                />
-                <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:36px;" @click="bumpHandoverVal('closing', row.product.id, 1)">+</button>
-              </div>
+        <div class="card">
+          <div style="margin-bottom:10px;">
+            <strong style="font-size:0.98rem;">📦 ما بقي في نهاية الوردية</strong>
+            <div class="muted" style="font-size:0.76rem;">
+              أدخل الباقي الآن (ويمكنك تسجيل أي «+ تزويد» وصلك أثناء العمل)
             </div>
           </div>
 
-          <div class="row" style="margin-top:6px; font-size:0.78rem;">
-            <span v-if="row.added > 0" class="badge badge-info">+ تزويد: <bdi class="num-ltr">{{ row.added }}</bdi></span>
-            <span v-else-if="isOwner" class="muted" style="font-size:0.73rem;">في المخزن: <strong class="num-ltr">{{ row.stockItem.current_qty }}</strong></span>
-            <span v-else class="muted" style="font-size:0.73rem;">الوحدة: {{ row.stockItem.unit }}</span>
-
-            <strong v-if="row.isInvalid" style="color:var(--danger);">
-              ⚠️ الباقي أكبر من المستلم
-            </strong>
-            <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
-              مباع: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
-            </strong>
-            <span v-else class="muted">{{ row.hasBoth ? 'مباع: 0' : 'أدخل المستلم والباقي' }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- ======= أصناف أخرى بدون استلام (شاي، رامي، شيشة، عصير...) ======= -->
-      <div v-if="shiftCountSplit.direct.length || !hasHandoverSection" class="card">
-        <strong style="display:block; font-size:0.9rem; margin-bottom:8px;">
-          {{ hasHandoverSection ? 'أصناف أخرى (اضغط لإدخال العدد)' : 'اضغط على السلعة لتسجيل البيع' }}
-        </strong>
-
-        <div v-if="!shiftCountSplit.direct.length" style="text-align:center; padding:12px 4px;">
-          <p class="muted" style="margin:0 0 10px;">لا توجد سلع مضافة بعد.</p>
-          <button v-if="isOwner" type="button" class="btn btn-primary" @click="$emit('open-menu')">
-            + إضافة سلع المقهى الآن
-          </button>
-        </div>
-
-        <div v-else class="cc-prod-grid">
-          <button
-            v-for="item in shiftCountSplit.direct"
-            :key="item.product.id"
-            type="button"
-            class="cc-prod-card cc-tap"
-            :class="[productCategoryClass(item.product.category), qtyByProduct[item.product.id] > 0 ? 'registered' : '']"
-            @click="openSaleModal(item.product)"
+          <!-- بنّ القهوة (الباقي + التزويد) -->
+          <div
+            v-if="coffeeConfig.active"
+            class="cc-sb-coffee"
+            :class="{ 'has-error': coffeeSummary.isWeightInvalid }"
           >
-            <div class="cc-prod-title">{{ item.product.name }}</div>
-            <div v-if="qtyByProduct[item.product.id] > 0" class="cc-prod-sold">
-              ✓ <bdi class="num-ltr">{{ qtyByProduct[item.product.id] }}</bdi> {{ item.product.sale_unit }}
+            <div class="row" style="margin-bottom:8px;">
+              <div>
+                <strong style="font-size:0.95rem; color:var(--primary-dark);">
+                  ☕ {{ coffeeConfig.stockItem?.name || 'بن قهوة' }} (بالغرام)
+                </strong>
+                <div class="muted" style="font-size:0.76rem; margin-top:2px;">
+                  المستلم: <strong class="num-ltr">{{ formatMi(coffeeSummary.openVal) }} غ</strong>
+                  <span v-if="coffeeSummary.refillVal > 0" style="color:var(--primary-dark);">
+                    • تزويد: <strong class="num-ltr">+{{ formatMi(coffeeSummary.refillVal) }} غ</strong>
+                  </span>
+                </div>
+              </div>
+              <button type="button" class="cc-sb-refill-btn cc-tap" @click="openCoffeeRefillModal">
+                + تزويد
+              </button>
             </div>
-            <div v-else class="cc-prod-price">
-              <bdi class="num-ltr">{{ formatMi(productPriceMi(item.product)) }}</bdi> مي / {{ item.product.sale_unit }}
+
+            <label style="display:block; font-size:0.76rem; color:var(--primary-dark); font-weight:700; margin-bottom:4px;">
+              الوزن الباقي الآن (غ)
+            </label>
+            <div class="cc-stepper" style="width:100%;">
+              <button type="button" class="cc-step-btn cc-tap" @click="bumpCoffeeWeight('coffeeClosing', -50)">-50</button>
+              <input
+                type="tel"
+                inputmode="numeric"
+                class="ltr cc-step-input"
+                style="flex:1; background:#fff; font-size:1.08rem; height:40px;"
+                :value="handoverState.coffeeClosing"
+                @input="onCoffeeWeightInput('coffeeClosing', $event.target.value)"
+                placeholder="0"
+              />
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeClosing', 50)">+50</button>
             </div>
-            <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
-              {{ productStockFooter(item.product).text }}
+
+            <div
+              v-if="coffeeClosingSmallWarning"
+              style="margin-top:7px; padding:6px 9px; border-radius:9px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
+            >
+              ⚠️ تذكير: الوزن يُكتب <strong>بالغرام</strong> (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
             </div>
-          </button>
-        </div>
-      </div>
 
-      <!-- ======= المصاريف اليومية ======= -->
-      <div class="card">
-        <div class="row" style="margin-bottom:8px;">
-          <strong>المصاريف اليومية ({{ expenses.length }})</strong>
-          <button type="button" class="btn btn-sm btn-primary" @click="openDailyExpenseModal">
-            + مواد يومية (بالضغط)
-          </button>
-        </div>
-
-        <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
-          <input
-            type="tel"
-            inputmode="numeric"
-            :value="unclassifiedExpText"
-            @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
-            class="ltr"
-            style="flex:1; text-align:center; font-weight:700;"
-            placeholder="مصروف آخر بالمليم..."
-          />
-          <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
-        </form>
-
-        <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
-          لا توجد مصاريف يومية مسجّلة.
-        </div>
-        <div v-for="(ex, idx) in expenses" :key="idx" class="cc-sb-list-row">
-          <div style="min-width:0; flex:1;">
-            <strong style="font-size:0.88rem;">{{ ex.label }}</strong>
-            <span v-if="ex.time" class="muted num-ltr" style="margin-right:6px; font-size:0.75rem;">{{ ex.time }}</span>
+            <div style="margin-top:8px; font-size:0.82rem;">
+              <strong v-if="coffeeSummary.isWeightInvalid" style="color:var(--danger);">
+                ⚠️ الباقي أكبر من المستلم والتزويد (<bdi class="num-ltr">+{{ formatMi(Math.abs(coffeeSummary.consumedGrams)) }}</bdi> غ)
+              </strong>
+              <div v-else-if="coffeeSummary.hasBoth" class="row" style="gap:6px;">
+                <span class="muted">مستهلك: <strong class="num-ltr">{{ formatMi(coffeeSummary.consumedGrams) }} غ</strong></span>
+                <strong style="color:var(--ok);">
+                  ← <bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi> قهوة
+                </strong>
+              </div>
+              <div v-else-if="!coffeeSummary.hasOpening" class="muted" style="font-size:0.75rem; color:var(--warn);">
+                لم يُسجّل وزن المستلم في الصفحة 1.
+              </div>
+            </div>
           </div>
-          <div class="row" style="flex-wrap:nowrap; gap:6px;">
-            <strong style="color:var(--danger); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ex.amount_mi) }}</bdi> مي</strong>
-            <button type="button" class="btn btn-sm btn-danger-soft" @click="removeExpense(idx)">×</button>
-          </div>
-        </div>
-      </div>
 
-      <!-- ======= ملخّص المبيعات المحسوبة ======= -->
-      <div class="card" v-if="recordedSalesList.length">
-        <div class="row" style="margin-bottom:6px;">
-          <strong>ملخّص المبيعات ({{ recordedSalesList.length }})</strong>
-          <span class="badge badge-ok">محفوظة محلياً</span>
-        </div>
-        <div v-for="ln in recordedSalesList" :key="ln.product.id" class="cc-sb-list-row">
-          <div style="min-width:0; flex:1;">
-            <strong style="font-size:0.88rem;">{{ ln.product.name }}</strong>
-            <span class="muted" style="margin-right:4px; font-size:0.8rem;">(<bdi class="num-ltr">{{ ln.qty }}</bdi> {{ ln.product.sale_unit }})</span>
+          <!-- بقية المواد المعدودة (الباقي + التزويد) -->
+          <div
+            v-for="row in handoverRows"
+            :key="row.product.id"
+            class="cc-sb-row"
+            :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
+          >
+            <div class="row" style="margin-bottom:6px;">
+              <div style="min-width:0;">
+                <strong style="font-size:0.93rem;">{{ row.product.name }}</strong>
+                <div class="muted" style="font-size:0.75rem; margin-top:2px;">
+                  المستلم: <strong class="num-ltr">{{ row.hasOpening ? row.openVal : 0 }}</strong> {{ row.stockItem.unit }}
+                  <span v-if="row.added > 0" style="color:var(--primary-dark);">
+                    • تزويد: <strong class="num-ltr">+{{ row.added }}</strong>
+                  </span>
+                </div>
+              </div>
+              <button type="button" class="cc-sb-refill-btn cc-tap" @click="openItemRefillModal(row)">
+                + تزويد
+              </button>
+            </div>
+
+            <div class="cc-stepper" style="width:100%;">
+              <button type="button" class="cc-step-btn cc-tap" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
+              <input
+                type="tel"
+                inputmode="numeric"
+                class="ltr cc-step-input"
+                style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
+                :value="handoverState.closing[row.product.id] ?? ''"
+                @input="onHandoverInput('closing', row.product.id, $event.target.value)"
+                :placeholder="'الباقي (' + row.stockItem.unit + ')'"
+              />
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('closing', row.product.id, 1)">+1</button>
+            </div>
+
+            <div class="row" style="margin-top:6px; font-size:0.79rem;">
+              <span v-if="!row.hasOpening" class="muted" style="font-size:0.73rem;">لم يُسجّل مستلم</span>
+              <span v-else class="muted" style="font-size:0.73rem;">
+                <bdi class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</bdi> مي / {{ row.stockItem.unit }}
+              </span>
+
+              <strong v-if="row.isInvalid" style="color:var(--danger);">
+                ⚠️ الباقي أكبر من المستلم
+              </strong>
+              <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
+                مباع: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
+              </strong>
+              <span v-else class="muted">{{ row.hasBoth ? 'مباع: 0' : 'أدخل الباقي' }}</span>
+            </div>
           </div>
-          <div class="row" style="flex-wrap:nowrap; gap:6px;">
-            <strong style="color:var(--ok); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ln.amountMi) }}</bdi> مي</strong>
+
+          <div class="cc-sb-nav-bar">
+            <button type="button" class="btn btn-outline" style="flex:1;" @click="goToStep(1)">
+              ⬅ البداية
+            </button>
             <button
-              v-if="!isAutoCalculatedProduct(ln.product.id)"
+              type="button"
+              class="btn btn-primary"
+              style="flex:2; min-height:46px; font-size:0.95rem;"
+              @click="goToAccountingStep"
+            >
+              المتابعة للمحاسبة ⬅
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <!-- =============================================================== -->
+      <!-- الصفحة 3: المحاسبة (الملخّص + بقية المواد + المصاريف + الإرسال) -->
+      <!-- =============================================================== -->
+      <template v-else>
+        <!-- بطاقة ملخص الوردية الحيّة -->
+        <div class="cc-sb-hero">
+          <div class="cc-sb-hero-top">
+            <span class="cc-sb-lbl">{{ isWorker ? 'الصافي المودع لليومية' : 'صافي الكاسة الحالية' }}</span>
+            <div class="cc-sb-val" :style="{ color: shiftNetMi < 0 ? '#fecaca' : '#ffffff' }">
+              <bdi class="num-ltr">{{ formatMi(shiftNetMi) }}</bdi> <small>مي</small>
+            </div>
+          </div>
+          <div class="cc-sb-split">
+            <div>
+              <span class="cc-sb-lbl">المبيعات ▲</span>
+              <strong><bdi class="num-ltr">{{ formatMi(salesTotalMi) }}</bdi> مي</strong>
+            </div>
+            <div>
+              <span class="cc-sb-lbl">{{ effectiveWageMi > 0 ? 'المصاريف + الأجر ▼' : 'المصاريف ▼' }}</span>
+              <strong><bdi class="num-ltr">{{ formatMi(expensesTotalMi + effectiveWageMi) }}</bdi> مي</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- بطاقة التاريخ والحصّة (تظهر كاملة هنا فقط إذا لم توجد سلع جرد) -->
+        <div v-if="!hasHandoverSection" class="card" style="padding:10px 12px;">
+          <div v-if="isWorker" class="cc-sb-date-bar">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span style="font-size:1.15rem;">📅</span>
+              <div style="min-width:0;">
+                <div style="font-size:0.9rem; font-weight:800; color:var(--primary-dark);">{{ formatWorkDateAr(workDate) }}</div>
+                <div class="muted" style="font-size:0.75rem; font-weight:700;">
+                  <bdi class="num-ltr">{{ workDate }}</bdi>
+                  <span v-if="reopenShiftId" style="color:var(--warn); margin-right:4px;">• تعديل</span>
+                </div>
+              </div>
+            </div>
+            <div class="cc-sb-wage-pill" :class="{ double: isFullDoubleWagePattern && shiftType === 'full' }">
+              <span style="display:block; font-size:0.68rem; color:var(--muted); font-weight:700;">
+                {{ isFullDoubleWagePattern && shiftType === 'full' ? 'أجر يوم كامل (×2)' : 'الأجر' }}
+              </span>
+              <strong style="font-size:0.8rem; color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(effectiveWageMi) }}</bdi> مي</strong>
+            </div>
+          </div>
+
+          <div v-else class="row" style="gap:8px; flex-wrap:nowrap;">
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">
+                📅 {{ formatWorkDateAr(workDate) }}
+              </div>
+              <input
+                type="date"
+                v-model="workDate"
+                @change="onWorkDateChange"
+                class="ltr"
+                style="width:100%; padding:7px 8px; font-size:0.88rem; font-weight:700;"
+              />
+            </div>
+            <button
+              v-if="hasDraftData"
               type="button"
               class="btn btn-sm btn-danger-soft"
-              @click="clearProductSale(ln.product.id)"
-            >×</button>
+              style="align-self:flex-end; height:38px;"
+              @click="confirmResetDraft"
+            >
+              تصفير
+            </button>
+          </div>
+
+          <div v-if="isMultiShiftPattern" style="margin-top:9px;">
+            <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+              <button
+                type="button"
+                v-for="opt in allowedShiftTypes"
+                :key="opt.val"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: shiftType === opt.val }"
+                :disabled="Boolean(reopenShiftId)"
+                style="padding:8px 4px; font-size:0.84rem;"
+                @click="selectShiftType(opt.val)"
+              >
+                {{ opt.label }}<span v-if="isSlotBlocked(opt.val)" style="color:var(--warn); margin-right:2px;">•</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="isOwnerWithWorker" style="margin-top:8px;">
+            <div class="muted" style="font-size:0.76rem; margin-bottom:4px;">احتساب أجر العامل المساعد اليوم:</div>
+            <div class="cc-chips" style="margin:0;">
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: selectedWorkerId === '' }"
+                @click="selectAssistantWorker('')"
+              >
+                بدون أجر
+              </button>
+              <button
+                type="button"
+                v-for="w in activeWorkers"
+                :key="w.id"
+                class="cc-chip cc-tap"
+                :class="{ active: selectedWorkerId === w.id }"
+                @click="selectAssistantWorker(w.id)"
+              >
+                {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
+              </button>
+            </div>
+          </div>
+
+          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
+            <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
+            <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
+            <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
           </div>
         </div>
-      </div>
 
-      <!-- ملاحظة اختيارية -->
-      <div class="card" style="padding:10px;">
-        <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetTxId" placeholder="ملاحظة اختيارية..." />
-      </div>
+        <!-- بطاقة تفصيل أنواع القهوة (تظهر فقط عند اختيار التسعير «حسب النوع») -->
+        <div
+          v-if="hasHandoverSection && coffeeConfig.active && coffeeConfig.mode === 'weight_split'"
+          class="cc-sb-coffee"
+          :class="{ 'has-error': coffeeSummary.isSplitOverflow }"
+        >
+          <div class="row" style="margin-bottom:6px;">
+            <strong style="font-size:0.93rem; color:var(--primary-dark);">☕ تفصيل أنواع القهوة</strong>
+            <span v-if="coffeeSummary.hasBoth" class="badge badge-info">
+              إجمالي الميزان: <bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi> قهوة
+            </span>
+            <button v-else type="button" class="btn btn-sm btn-outline" @click="goToStep(2)">إدخال الباقي</button>
+          </div>
 
-      <!-- زر الإرسال / الإغلاق -->
-      <button
-        type="button"
-        class="btn btn-primary btn-block"
-        style="min-height:48px; font-size:0.96rem;"
-        :disabled="busy || !canWrite"
-        @click="openCloseModal"
-      >
-        <template v-if="isWorker">
-          📤 {{ reopenShiftId ? 'إرسال التعديل إلى الإدارة' : 'إرسال يومية (' + workDate + ') إلى الإدارة' }}
-        </template>
-        <template v-else>
-          🔒 إغلاق الكاسة وحفظ يومية ({{ workDate }})
-        </template>
-      </button>
+          <div class="muted" style="font-size:0.75rem; margin-bottom:6px;">
+            أدخل عدد الأنواع الأخرى ويُحسب «{{ coffeeConfig.baseProduct.name }}» تلقائياً من باقي الميزان:
+          </div>
+
+          <div v-for="op in coffeeConfig.splitOtherProducts" :key="op.id" class="cc-sb-split-row">
+            <div style="min-width:0;">
+              <strong style="font-size:0.86rem;">{{ op.name }}</strong>
+              <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(op)) }}</bdi> مي</div>
+            </div>
+            <div class="cc-stepper">
+              <button type="button" class="cc-step-btn cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, -1)">-</button>
+              <input
+                type="number"
+                min="0"
+                max="10000"
+                inputmode="numeric"
+                class="ltr cc-step-input"
+                style="width:52px; height:32px;"
+                :value="qtyByProduct[op.id] || 0"
+                @input="setSplitCoffeeQty(op.id, $event.target.value)"
+              />
+              <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 1)">+1</button>
+              <button type="button" class="cc-step-btn plus cc-tap" style="min-width:28px; height:32px;" @click="changeSplitCoffeeQty(op.id, 5)">+5</button>
+            </div>
+          </div>
+
+          <div class="cc-sb-split-row" style="background:var(--primary-soft); border-color:#99f6e4;">
+            <div>
+              <strong style="font-size:0.86rem; color:var(--primary-dark);">{{ coffeeConfig.baseProduct.name }} (تلقائي)</strong>
+              <div class="muted" style="font-size:0.72rem;"><bdi class="num-ltr">{{ formatMi(productPriceMi(coffeeConfig.baseProduct)) }}</bdi> مي</div>
+            </div>
+            <strong v-if="coffeeSummary.isSplitOverflow" style="color:var(--danger); font-size:0.78rem;">
+              ⚠️ تجاوز الإجمالي (<bdi class="num-ltr">{{ coffeeSummary.totalCups }}</bdi>)
+            </strong>
+            <strong v-else style="color:var(--primary-dark); font-size:0.9rem;">
+              <bdi class="num-ltr">{{ coffeeSummary.baseQty }}</bdi> {{ coffeeConfig.baseProduct.sale_unit }}
+            </strong>
+          </div>
+        </div>
+
+        <!-- بقية المواد بدون مخزون (شاي، رامي، شيشة، عصير...) -->
+        <div v-if="shiftCountSplit.direct.length || !hasHandoverSection" class="card">
+          <strong style="display:block; font-size:0.92rem; margin-bottom:8px;">
+            {{ hasHandoverSection ? '🍵 بقية المواد (اضغط لإدخال العدد)' : 'اضغط على السلعة لتسجيل البيع' }}
+          </strong>
+
+          <div v-if="!shiftCountSplit.direct.length" style="text-align:center; padding:12px 4px;">
+            <p class="muted" style="margin:0 0 10px;">لا توجد سلع مضافة بعد.</p>
+            <button v-if="isOwner" type="button" class="btn btn-primary" @click="$emit('open-menu')">
+              + إضافة سلع المقهى الآن
+            </button>
+          </div>
+
+          <div v-else class="cc-prod-grid">
+            <button
+              v-for="item in shiftCountSplit.direct"
+              :key="item.product.id"
+              type="button"
+              class="cc-prod-card cc-tap"
+              :class="[productCategoryClass(item.product.category), qtyByProduct[item.product.id] > 0 ? 'registered' : '']"
+              @click="openSaleModal(item.product)"
+            >
+              <div class="cc-prod-title">{{ item.product.name }}</div>
+              <div v-if="qtyByProduct[item.product.id] > 0" class="cc-prod-sold">
+                ✓ <bdi class="num-ltr">{{ qtyByProduct[item.product.id] }}</bdi> {{ item.product.sale_unit }}
+              </div>
+              <div v-else class="cc-prod-price">
+                <bdi class="num-ltr">{{ formatMi(productPriceMi(item.product)) }}</bdi> مي / {{ item.product.sale_unit }}
+              </div>
+              <div class="cc-prod-foot" :class="productStockFooter(item.product).cls">
+                {{ productStockFooter(item.product).text }}
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- المصاريف اليومية -->
+        <div class="card">
+          <div class="row" style="margin-bottom:8px;">
+            <strong>💸 المصاريف اليومية ({{ expenses.length }})</strong>
+            <button type="button" class="btn btn-sm btn-primary" @click="openDailyExpenseModal">
+              + مواد يومية (بالضغط)
+            </button>
+          </div>
+
+          <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="unclassifiedExpText"
+              @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
+              class="ltr"
+              style="flex:1; text-align:center; font-weight:700;"
+              placeholder="مصروف آخر بالمليم..."
+            />
+            <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
+          </form>
+
+          <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
+            لا توجد مصاريف يومية مسجّلة.
+          </div>
+          <div v-for="(ex, idx) in expenses" :key="idx" class="cc-sb-list-row">
+            <div style="min-width:0; flex:1;">
+              <strong style="font-size:0.88rem;">{{ ex.label }}</strong>
+              <span v-if="ex.time" class="muted num-ltr" style="margin-right:6px; font-size:0.75rem;">{{ ex.time }}</span>
+            </div>
+            <div class="row" style="flex-wrap:nowrap; gap:6px;">
+              <strong style="color:var(--danger); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ex.amount_mi) }}</bdi> مي</strong>
+              <button type="button" class="btn btn-sm btn-danger-soft" @click="removeExpense(idx)">×</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ملخّص المبيعات المحسوبة -->
+        <div class="card" v-if="recordedSalesList.length">
+          <div class="row" style="margin-bottom:6px;">
+            <strong>ملخّص المبيعات ({{ recordedSalesList.length }})</strong>
+            <span class="badge badge-ok">محفوظة محلياً</span>
+          </div>
+          <div v-for="ln in recordedSalesList" :key="ln.product.id" class="cc-sb-list-row">
+            <div style="min-width:0; flex:1;">
+              <strong style="font-size:0.88rem;">{{ ln.product.name }}</strong>
+              <span class="muted" style="margin-right:4px; font-size:0.8rem;">(<bdi class="num-ltr">{{ ln.qty }}</bdi> {{ ln.product.sale_unit }})</span>
+            </div>
+            <div class="row" style="flex-wrap:nowrap; gap:6px;">
+              <strong style="color:var(--ok); font-size:0.88rem;"><bdi class="num-ltr">{{ formatMi(ln.amountMi) }}</bdi> مي</strong>
+              <button
+                v-if="!isAutoCalculatedProduct(ln.product.id)"
+                type="button"
+                class="btn btn-sm btn-danger-soft"
+                @click="clearProductSale(ln.product.id)"
+              >×</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ملاحظة اختيارية -->
+        <div class="card" style="padding:10px;">
+          <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetTxId" placeholder="ملاحظة اختيارية..." />
+        </div>
+
+        <!-- شريط أزرار الإرسال / الحفظ -->
+        <div class="cc-sb-nav-bar">
+          <button
+            v-if="hasHandoverSection"
+            type="button"
+            class="btn btn-outline"
+            style="flex:0.85;"
+            @click="goToStep(2)"
+          >
+            ⬅ الباقي
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            style="flex:2.2; min-height:48px; font-size:0.95rem;"
+            :disabled="busy || !canWrite"
+            @click="openCloseModal"
+          >
+            <template v-if="isWorker">
+              📤 {{ reopenShiftId ? 'إرسال التعديل للإدارة' : 'إرسال يومية (' + workDate + ')' }}
+            </template>
+            <template v-else>
+              🔒 حفظ وإغلاق كاسة ({{ workDate }})
+            </template>
+          </button>
+        </div>
+      </template>
 
       <!-- 1. نافذة تسجيل كمية صنف مباشر -->
       <div v-if="saleModal.product" class="modal-backdrop" style="z-index:65;" @click.self="saleModal.product = null">
