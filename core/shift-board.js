@@ -2,6 +2,7 @@
 // CassaCafe v1.3.3 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
 // Step 1: Opening (Save locally) -> Step 2: Closing & Refills ->
 // Step 3: Accounting (Direct Sales, Split Coffee, Expenses, Submit)
+// + Free Unit / Pack toggle for pack-based stock items
 // =====================================================================
 
 import {
@@ -145,6 +146,32 @@ function injectShiftBoardStyles() {
       font-family: inherit;
       touch-action: manipulation;
     }
+    .cc-sb-unit-toggle {
+      display: inline-grid;
+      grid-template-columns: auto auto;
+      background: #e5e7eb;
+      padding: 2px;
+      border-radius: 9px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .cc-sb-unit-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 800;
+      font-family: inherit;
+      padding: 4px 8px;
+      border-radius: 7px;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .cc-sb-unit-btn.active {
+      background: var(--surface);
+      color: var(--primary-dark);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
     .cc-sb-split-row {
       background: #fff;
       border: 1px solid var(--border);
@@ -229,6 +256,13 @@ function generateTxId(prefix) {
   return `${prefix}_${rnd}`;
 }
 
+function resolvePackLabel(st) {
+  const lbl = String(st?.pack_label || "").trim();
+  const unit = String(st?.unit || "").trim();
+  if (lbl && lbl !== unit) return lbl;
+  return "ستيكة";
+}
+
 let sharedAudioCtx = null;
 function playFeedbackTone(success = true) {
   try {
@@ -292,10 +326,12 @@ export const ShiftBoard = {
       startedAt: "",
       opening: {},
       closing: {},
-      refills: {}, // { [productId]: [{ qty, time }] }
+      openingUnitMode: {}, // { [productId]: 'unit' | 'pack' }
+      closingUnitMode: {}, // { [productId]: 'unit' | 'pack' }
+      refills: {},         // { [productId]: [{ qty, time }] } (always stored in base units)
       coffeeOpening: "",
       coffeeClosing: "",
-      coffeeRefills: [], // [{ qty, time }]
+      coffeeRefills: [],   // [{ qty, time }] (grams)
     });
 
     const saleInputRef = ref(null);
@@ -308,7 +344,10 @@ export const ShiftBoard = {
       productId: "",
       title: "",
       unit: "",
-      quickBumps: [1, 6, 12, 24],
+      hasPack: false,
+      packLabel: "ستيكة",
+      packSize: 1,
+      usePack: false,
       qtyText: "",
     });
 
@@ -409,7 +448,6 @@ export const ShiftBoard = {
       () => hasStock.value && (coffeeConfig.value.active || shiftCountSplit.value.countable.length > 0)
     );
 
-    // إذا لم تكن هناك سلع جرد، تعرض الصفحة 3 مباشرةً دون تعديل القيمة المحفوظة قبل تحميل البيانات
     const viewStep = computed(() => (hasHandoverSection.value ? currentStep.value : 3));
 
     const countableIdSet = computed(
@@ -470,16 +508,26 @@ export const ShiftBoard = {
       return v > 0 && v < 50;
     });
 
-    // ===== حساب بقية المواد المعدودة =====
+    // ===== حساب بقية المواد المعدودة (مع دعم الإدخال بالقطعة أو بالستيكة) =====
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
+        const packSize = Math.max(1, Number(stockItem?.pack_size || 1));
+        const hasPack = packSize > 1;
+        const packLabel = resolvePackLabel(stockItem);
+        const openPackMode = hasPack && handoverState.openingUnitMode[product.id] === "pack";
+        const closePackMode = hasPack && handoverState.closingUnitMode[product.id] === "pack";
+
         const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
         const rawClose = String(handoverState.closing[product.id] ?? "").trim();
         const hasOpening = rawOpen !== "";
         const hasClosing = rawClose !== "";
         const hasBoth = hasOpening && hasClosing;
-        const openVal = hasOpening ? inputToMi(rawOpen) : 0;
-        const closeVal = hasClosing ? inputToMi(rawClose) : 0;
+
+        const openEntered = hasOpening ? inputToMi(rawOpen) : 0;
+        const closeEntered = hasClosing ? inputToMi(rawClose) : 0;
+        const openVal = openEntered * (openPackMode ? packSize : 1);
+        const closeVal = closeEntered * (closePackMode ? packSize : 1);
+
         const added = (handoverState.refills[product.id] || []).reduce(
           (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
           0
@@ -487,12 +535,20 @@ export const ShiftBoard = {
         const consumed = hasBoth ? openVal + added - closeVal : 0;
         const isInvalid = hasBoth && consumed < 0;
         const totalMi = !isInvalid && consumed > 0 ? consumed * productPriceMi(product) : 0;
+
         return {
           product,
           stockItem,
+          packSize,
+          hasPack,
+          packLabel,
+          openPackMode,
+          closePackMode,
           hasOpening,
           hasClosing,
           hasBoth,
+          openEntered,
+          closeEntered,
           openVal,
           closeVal,
           added,
@@ -637,6 +693,8 @@ export const ShiftBoard = {
               startedAt: handoverState.startedAt,
               opening: { ...handoverState.opening },
               closing: { ...handoverState.closing },
+              openingUnitMode: { ...handoverState.openingUnitMode },
+              closingUnitMode: { ...handoverState.closingUnitMode },
               refills: JSON.parse(JSON.stringify(handoverState.refills || {})),
               coffeeOpening: handoverState.coffeeOpening,
               coffeeClosing: handoverState.coffeeClosing,
@@ -671,6 +729,8 @@ export const ShiftBoard = {
       handoverState.startedAt = "";
       handoverState.opening = {};
       handoverState.closing = {};
+      handoverState.openingUnitMode = {};
+      handoverState.closingUnitMode = {};
       handoverState.refills = {};
       handoverState.coffeeOpening = "";
       handoverState.coffeeClosing = "";
@@ -737,6 +797,8 @@ export const ShiftBoard = {
             handoverState.startedAt = d.handoverState.startedAt || "";
             handoverState.opening = { ...(d.handoverState.opening || {}) };
             handoverState.closing = { ...(d.handoverState.closing || {}) };
+            handoverState.openingUnitMode = { ...(d.handoverState.openingUnitMode || {}) };
+            handoverState.closingUnitMode = { ...(d.handoverState.closingUnitMode || {}) };
             handoverState.refills = d.handoverState.refills && typeof d.handoverState.refills === "object"
               ? d.handoverState.refills
               : {};
@@ -894,7 +956,7 @@ export const ShiftBoard = {
       emit("notify", { text: "تم البدء بوردية اليوم الجديد.", type: "ok" });
     };
 
-    // ===== إدخال المستلم والباقي =====
+    // ===== إدخال المستلم والباقي (بنّ + مواد معدودة) =====
     const onCoffeeWeightInput = (field, rawVal) => {
       handoverState[field] = formatSpacedIntInput(rawVal);
       if (field === "coffeeOpening" && !handoverState.startedAt) {
@@ -924,6 +986,12 @@ export const ShiftBoard = {
       resetTxId();
     };
 
+    const setHandoverUnitMode = (side, prodId, mode) => {
+      const mapKey = side === "opening" ? "openingUnitMode" : "closingUnitMode";
+      handoverState[mapKey][prodId] = mode === "pack" ? "pack" : "unit";
+      resetTxId();
+    };
+
     const onHandoverInput = (side, prodId, rawVal) => {
       handoverState[side][prodId] = formatSpacedIntInput(rawVal);
       if (side === "opening" && !handoverState.startedAt) {
@@ -937,11 +1005,24 @@ export const ShiftBoard = {
       onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
     };
 
-    // ===== نافذة التزويد أثناء الوردية (+ تزويد) =====
+    // ===== نافذة التزويد أثناء الوردية (+ تزويد بالقطعة أو بالستيكة) =====
     const refillModalLog = computed(() => {
       if (!refillModal.open) return [];
       if (refillModal.targetType === "coffee") return handoverState.coffeeRefills || [];
       return handoverState.refills[refillModal.productId] || [];
+    });
+
+    const refillQuickBumps = computed(() => {
+      if (refillModal.targetType === "coffee") return [250, 500, 1000, 2000];
+      if (refillModal.hasPack && refillModal.usePack) return [1, 2, 3, 5];
+      const pack = refillModal.packSize > 1 ? refillModal.packSize : 10;
+      return Array.from(new Set([1, 5, pack, pack * 2])).sort((a, b) => a - b);
+    });
+
+    const refillConvertedQty = computed(() => {
+      const entered = inputToMi(refillModal.qtyText);
+      if (entered <= 0) return 0;
+      return entered * (refillModal.hasPack && refillModal.usePack ? refillModal.packSize : 1);
     });
 
     const openCoffeeRefillModal = async () => {
@@ -950,7 +1031,10 @@ export const ShiftBoard = {
       refillModal.productId = "";
       refillModal.title = coffeeConfig.value.stockItem?.name || "بن قهوة";
       refillModal.unit = "غ";
-      refillModal.quickBumps = [250, 500, 1000, 2000];
+      refillModal.hasPack = false;
+      refillModal.packLabel = "ستيكة";
+      refillModal.packSize = 1;
+      refillModal.usePack = false;
       refillModal.qtyText = "";
       emit("modal-open");
       await nextTick();
@@ -958,14 +1042,15 @@ export const ShiftBoard = {
     };
 
     const openItemRefillModal = async (row) => {
-      const pack = Math.max(1, Number(row.stockItem.pack_size || 6));
-      const bumps = Array.from(new Set([1, 5, pack, pack * 2])).sort((a, b) => a - b);
       refillModal.open = true;
       refillModal.targetType = "item";
       refillModal.productId = row.product.id;
       refillModal.title = row.product.name;
       refillModal.unit = row.stockItem.unit;
-      refillModal.quickBumps = bumps;
+      refillModal.hasPack = row.hasPack;
+      refillModal.packLabel = row.packLabel;
+      refillModal.packSize = row.packSize;
+      refillModal.usePack = row.hasPack;
       refillModal.qtyText = "";
       emit("modal-open");
       await nextTick();
@@ -978,7 +1063,7 @@ export const ShiftBoard = {
     };
 
     const confirmRefillModal = () => {
-      const qty = inputToMi(refillModal.qtyText);
+      const qty = refillConvertedQty.value;
       if (qty <= 0) return emit("notify", { text: "أدخل كمية التزويد أولاً.", type: "err" });
       const entry = { qty, time: currentTimeHHMM() };
       if (refillModal.targetType === "coffee") {
@@ -1144,6 +1229,8 @@ export const ShiftBoard = {
               if (item.product_id) {
                 handoverState.opening[item.product_id] = formatMi(item.opening_qty);
                 handoverState.closing[item.product_id] = formatMi(item.closing_qty);
+                handoverState.openingUnitMode[item.product_id] = "unit";
+                handoverState.closingUnitMode[item.product_id] = "unit";
                 if (Array.isArray(item.refills_log) && item.refills_log.length) {
                   handoverState.refills[item.product_id] = [...item.refills_log];
                 }
@@ -1152,7 +1239,6 @@ export const ShiftBoard = {
           }
         }
 
-        // نفتح على صفحة المحاسبة مع إتاحة التبديل الحر إلى البداية والباقي من الأعلى
         currentStep.value = 3;
         emit("notify", { text: "تم تحميل اليومية المُعاد فتحها للتعديل.", type: "ok" });
         scrollTopSmooth();
@@ -1419,6 +1505,8 @@ export const ShiftBoard = {
       refillInputRef,
       refillModal,
       refillModalLog,
+      refillQuickBumps,
+      refillConvertedQty,
       dailyExpModal,
       closeModalOpen,
       resetConfirmOpen,
@@ -1440,6 +1528,7 @@ export const ShiftBoard = {
       bumpCoffeeWeight,
       changeSplitCoffeeQty,
       setSplitCoffeeQty,
+      setHandoverUnitMode,
       onHandoverInput,
       bumpHandoverVal,
       openCoffeeRefillModal,
@@ -1663,18 +1752,40 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <!-- بقية المواد المعدودة (المستلم فقط) -->
+          <!-- بقية المواد المعدودة (المستلم فقط — اختيار بالقطعة أو بالستيكة) -->
           <div
             v-for="row in handoverRows"
             :key="row.product.id"
             class="cc-sb-row"
             :class="{ 'has-consumed': row.hasOpening && row.openVal > 0 }"
           >
-            <div class="row" style="margin-bottom:6px;">
-              <strong style="font-size:0.93rem;">{{ row.product.name }}</strong>
-              <span class="muted" style="font-size:0.75rem;">
-                <bdi class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</bdi> مي / {{ row.stockItem.unit }}
-              </span>
+            <div class="row" style="margin-bottom:6px; gap:6px;">
+              <div style="min-width:0;">
+                <strong style="font-size:0.93rem;">{{ row.product.name }}</strong>
+                <div class="muted" style="font-size:0.73rem;">
+                  <bdi class="num-ltr">{{ formatMi(productPriceMi(row.product)) }}</bdi> مي / {{ row.stockItem.unit }}
+                </div>
+              </div>
+
+              <!-- تبديل قطعة / ستيكة للمواد التي لها عبوة -->
+              <div v-if="row.hasPack" class="cc-sb-unit-toggle">
+                <button
+                  type="button"
+                  class="cc-sb-unit-btn cc-tap"
+                  :class="{ active: !row.openPackMode }"
+                  @click="setHandoverUnitMode('opening', row.product.id, 'unit')"
+                >
+                  {{ row.stockItem.unit }}
+                </button>
+                <button
+                  type="button"
+                  class="cc-sb-unit-btn cc-tap"
+                  :class="{ active: row.openPackMode }"
+                  @click="setHandoverUnitMode('opening', row.product.id, 'pack')"
+                >
+                  {{ row.packLabel }} (×<bdi class="num-ltr">{{ row.packSize }}</bdi>)
+                </button>
+              </div>
             </div>
 
             <div class="cc-stepper" style="width:100%;">
@@ -1686,10 +1797,23 @@ export const ShiftBoard = {
                 style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
                 :value="handoverState.opening[row.product.id] ?? ''"
                 @input="onHandoverInput('opening', row.product.id, $event.target.value)"
-                :placeholder="'المستلم (' + row.stockItem.unit + ')'"
+                :placeholder="row.openPackMode ? ('عدد الـ ' + row.packLabel) : ('المستلم (' + row.stockItem.unit + ')')"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('opening', row.product.id, 1)">+1</button>
-              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('opening', row.product.id, 6)">+6</button>
+              <button
+                type="button"
+                class="cc-step-btn plus cc-tap"
+                @click="bumpHandoverVal('opening', row.product.id, row.openPackMode ? 5 : (row.hasPack ? row.packSize : 5))"
+              >
+                +{{ row.openPackMode ? 5 : (row.hasPack ? row.packSize : 5) }}
+              </button>
+            </div>
+
+            <div
+              v-if="row.openPackMode && row.openEntered > 0"
+              style="margin-top:5px; font-size:0.76rem; color:var(--primary-dark); font-weight:700;"
+            >
+              = <bdi class="num-ltr">{{ formatMi(row.openVal) }}</bdi> {{ row.stockItem.unit }}
             </div>
           </div>
 
@@ -1795,26 +1919,49 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <!-- بقية المواد المعدودة (الباقي + التزويد) -->
+          <!-- بقية المواد المعدودة (الباقي + التزويد — اختيار بالقطعة أو بالستيكة) -->
           <div
             v-for="row in handoverRows"
             :key="row.product.id"
             class="cc-sb-row"
             :class="{ 'has-consumed': row.consumed > 0, 'has-error': row.isInvalid }"
           >
-            <div class="row" style="margin-bottom:6px;">
+            <div class="row" style="margin-bottom:6px; gap:6px;">
               <div style="min-width:0;">
                 <strong style="font-size:0.93rem;">{{ row.product.name }}</strong>
                 <div class="muted" style="font-size:0.75rem; margin-top:2px;">
-                  المستلم: <strong class="num-ltr">{{ row.hasOpening ? row.openVal : 0 }}</strong> {{ row.stockItem.unit }}
+                  المستلم: <strong class="num-ltr">{{ row.hasOpening ? formatMi(row.openVal) : 0 }}</strong> {{ row.stockItem.unit }}
                   <span v-if="row.added > 0" style="color:var(--primary-dark);">
-                    • تزويد: <strong class="num-ltr">+{{ row.added }}</strong>
+                    • تزويد: <strong class="num-ltr">+{{ formatMi(row.added) }}</strong>
                   </span>
                 </div>
               </div>
               <button type="button" class="cc-sb-refill-btn cc-tap" @click="openItemRefillModal(row)">
                 + تزويد
               </button>
+            </div>
+
+            <!-- تبديل قطعة / ستيكة للباقي إن كانت المادة لها عبوة -->
+            <div v-if="row.hasPack" class="row" style="margin-bottom:6px; gap:6px;">
+              <span class="muted" style="font-size:0.74rem; font-weight:700;">الباقي بـ:</span>
+              <div class="cc-sb-unit-toggle">
+                <button
+                  type="button"
+                  class="cc-sb-unit-btn cc-tap"
+                  :class="{ active: !row.closePackMode }"
+                  @click="setHandoverUnitMode('closing', row.product.id, 'unit')"
+                >
+                  {{ row.stockItem.unit }}
+                </button>
+                <button
+                  type="button"
+                  class="cc-sb-unit-btn cc-tap"
+                  :class="{ active: row.closePackMode }"
+                  @click="setHandoverUnitMode('closing', row.product.id, 'pack')"
+                >
+                  {{ row.packLabel }} (×<bdi class="num-ltr">{{ row.packSize }}</bdi>)
+                </button>
+              </div>
             </div>
 
             <div class="cc-stepper" style="width:100%;">
@@ -1826,9 +1973,16 @@ export const ShiftBoard = {
                 style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
                 :value="handoverState.closing[row.product.id] ?? ''"
                 @input="onHandoverInput('closing', row.product.id, $event.target.value)"
-                :placeholder="'الباقي (' + row.stockItem.unit + ')'"
+                :placeholder="row.closePackMode ? ('الباقي بـ ' + row.packLabel) : ('الباقي (' + row.stockItem.unit + ')')"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('closing', row.product.id, 1)">+1</button>
+            </div>
+
+            <div
+              v-if="row.closePackMode && row.closeEntered > 0"
+              style="margin-top:4px; font-size:0.75rem; color:var(--primary-dark); font-weight:700;"
+            >
+              الباقي = <bdi class="num-ltr">{{ formatMi(row.closeVal) }}</bdi> {{ row.stockItem.unit }}
             </div>
 
             <div class="row" style="margin-top:6px; font-size:0.79rem;">
@@ -1841,7 +1995,7 @@ export const ShiftBoard = {
                 ⚠️ الباقي أكبر من المستلم
               </strong>
               <strong v-else-if="row.hasBoth && row.consumed > 0" style="color:var(--ok);">
-                مباع: <bdi class="num-ltr">{{ row.consumed }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
+                مباع: <bdi class="num-ltr">{{ formatMi(row.consumed) }}</bdi> ← <bdi class="num-ltr">{{ formatMi(row.totalMi) }}</bdi> مي
               </strong>
               <span v-else class="muted">{{ row.hasBoth ? 'مباع: 0' : 'أدخل الباقي' }}</span>
             </div>
@@ -2221,23 +2375,45 @@ export const ShiftBoard = {
         </div>
       </div>
 
-      <!-- 2. نافذة التزويد أثناء الوردية (+ تزويد) -->
+      <!-- 2. نافذة التزويد أثناء الوردية (+ تزويد بالقطعة أو بالستيكة) -->
       <div v-if="refillModal.open" class="modal-backdrop" style="z-index:68;" @click.self="refillModal.open = false">
         <div class="modal">
           <div class="cc-sheet-handle"></div>
           <div class="row" style="margin-bottom:8px;">
             <div>
               <h3 style="margin:0;">تزويد: {{ refillModal.title }}</h3>
-              <div class="muted" style="font-size:0.8rem;">أدخل الكمية المضافة أثناء الوردية ({{ refillModal.unit }})</div>
+              <div class="muted" style="font-size:0.8rem;">
+                أدخل الكمية المضافة أثناء الوردية ({{ refillModal.hasPack && refillModal.usePack ? refillModal.packLabel : refillModal.unit }})
+              </div>
             </div>
             <button type="button" class="btn btn-sm btn-outline" @click="refillModal.open = false">إغلاق</button>
           </div>
 
           <form @submit.prevent="confirmRefillModal">
+            <!-- اختيار قطعة / ستيكة للتزويد إن كانت المادة لها عبوة -->
+            <div v-if="refillModal.hasPack" class="cc-segment" style="margin-bottom:10px;">
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: !refillModal.usePack }"
+                @click="refillModal.usePack = false"
+              >
+                بالـ {{ refillModal.unit }}
+              </button>
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: refillModal.usePack }"
+                @click="refillModal.usePack = true"
+              >
+                بالـ {{ refillModal.packLabel }} (×<bdi class="num-ltr">{{ refillModal.packSize }}</bdi>)
+              </button>
+            </div>
+
             <div class="field">
               <div class="cc-chips">
                 <button
-                  v-for="b in refillModal.quickBumps"
+                  v-for="b in refillQuickBumps"
                   :key="b"
                   type="button"
                   class="cc-chip cc-tap num-ltr"
@@ -2257,13 +2433,19 @@ export const ShiftBoard = {
                 placeholder="0"
               />
               <div
+                v-if="refillModal.hasPack && refillModal.usePack && refillConvertedQty > 0"
+                style="text-align:center; margin-top:6px; font-size:0.84rem; color:var(--primary-dark); font-weight:800;"
+              >
+                = +<bdi class="num-ltr">{{ formatMi(refillConvertedQty) }}</bdi> {{ refillModal.unit }}
+              </div>
+              <div
                 v-if="refillModal.targetType === 'coffee' && inputToMi(refillModal.qtyText) > 0 && inputToMi(refillModal.qtyText) < 50"
                 style="margin-top:6px; padding:6px 8px; border-radius:8px; background:var(--warn-soft); color:#92400e; font-size:0.76rem; font-weight:700;"
               >
                 ⚠️ تذكير: التزويد بالغرام (مثلاً 1 كغ = <bdi class="num-ltr">1 000</bdi> غ).
               </div>
             </div>
-            <button type="submit" class="btn btn-primary btn-block" :disabled="inputToMi(refillModal.qtyText) <= 0">
+            <button type="submit" class="btn btn-primary btn-block" :disabled="refillConvertedQty <= 0">
               + إضافة التزويد الآن
             </button>
           </form>
