@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.2 — Worker Application Shell (Uses Unified ShiftBoard)
+// CassaCafe v1.3.3 — Worker Application Shell (Uses Unified ShiftBoard)
 // =====================================================================
 
 import {
@@ -25,7 +25,28 @@ import {
   logAppError,
 } from "./supabase.js?v=1.3.2";
 import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.2";
+import { ShiftBoard } from "./shift-board.js?v=1.3.3";
+
+const WORKER_CODE_KEY = "cc_last_worker_code";
+const WORKER_SLOT_KEY = "cc_last_worker_slot";
+
+function loadSavedWorkerCode() {
+  try { return localStorage.getItem(WORKER_CODE_KEY) || ""; } catch { return ""; }
+}
+function loadSavedWorkerSlot() {
+  try {
+    const s = localStorage.getItem(WORKER_SLOT_KEY);
+    return s === "w2" ? "w2" : "w1";
+  } catch {
+    return "w1";
+  }
+}
+function saveWorkerLoginHint(code, slot) {
+  try {
+    if (code) localStorage.setItem(WORKER_CODE_KEY, String(code).trim().toLowerCase());
+    if (slot === "w1" || slot === "w2") localStorage.setItem(WORKER_SLOT_KEY, slot);
+  } catch { /* ignore */ }
+}
 
 createApp({
   components: { ShiftBoard },
@@ -39,7 +60,11 @@ createApp({
     const serverDateStr = ref(new Date().toISOString().slice(0, 10));
     const serverEpochMs = ref(Date.now());
 
-    const loginForm = reactive({ code: "", slot: "w1", pin: "" });
+    const loginForm = reactive({
+      code: loadSavedWorkerCode(),
+      slot: loadSavedWorkerSlot(),
+      pin: "",
+    });
     const setupName = ref("");
 
     const activeTab = ref("daily"); // 'daily' | 'invoices' | 'account'
@@ -184,13 +209,13 @@ createApp({
       shift_reopened: { icon: "🔓", cls: "warn" },
       shift_approved: { icon: "✅", cls: "ok" },
       invoice_rejected: { icon: "⚠️", cls: "danger" },
-      invoice_reversed: { icon: "↩️", cls: "danger" },
+      invoice_reversed: { icon: "🗑️", cls: "danger" },
       worker_settled: { icon: "💰", cls: "ok" },
       wage_updated: { icon: "💵", cls: "info" },
     }[kind] || { icon: "🔔", cls: "info" });
 
     const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
-    const invoiceStatusLabel = (st) => ({ pending: "معلّقة", approved: "معتمدة", rejected: "مرفوضة", reversed: "معكوسة" }[st] || st);
+    const invoiceStatusLabel = (st) => ({ pending: "معلّقة", approved: "معتمدة", rejected: "مرفوضة", reversed: "محذوفة" }[st] || st);
 
     const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
     const canUseWorkerInvoices = computed(() =>
@@ -427,6 +452,8 @@ createApp({
       invStep.value = 1;
       thankYouInfo.value = null;
       navStack.length = 0;
+      loginForm.code = loadSavedWorkerCode();
+      loginForm.slot = loadSavedWorkerSlot();
       loginForm.pin = "";
     };
 
@@ -556,6 +583,7 @@ createApp({
 
         member.value = mRow;
         cafe.value = cRow;
+        saveWorkerLoginHint(cRow?.code, mRow?.slot);
         pushHistoryGuard(true);
 
         const t = await getServerTime().catch(() => null);
@@ -586,6 +614,7 @@ createApp({
         const password = `ccpin_${pin}`;
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        saveWorkerLoginHint(code, loginForm.slot);
         loginForm.pin = "";
         await checkSession(true);
       } catch (e) {
