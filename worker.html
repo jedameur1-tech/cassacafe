@@ -162,15 +162,16 @@
         <h2 style="margin:0 0 4px; color:var(--primary-dark);">CassaCafe — دخول العامل</h2>
         <p class="muted" style="margin:0 0 16px;">أدخل رمز المقهى والمقعد ورمز PIN الخاص بك</p>
 
-        <form @submit.prevent="loginWorker">
+        <form @submit.prevent="loginWorker" autocomplete="on">
           <div class="field">
             <label>رمز المقهى</label>
             <input
               type="text"
+              name="username"
               v-model.trim="loginForm.code"
               required
               autocapitalize="none"
-              autocomplete="off"
+              autocomplete="username"
               class="input-ltr"
               placeholder="مثال: karawan"
             />
@@ -192,6 +193,7 @@
             <label>رمز PIN (6 إلى 8 أرقام)</label>
             <input
               type="password"
+              name="password"
               inputmode="numeric"
               v-model.trim="loginForm.pin"
               required
@@ -633,6 +635,6 @@
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/worker-app.js?v=1.3.2"></script>
+  <script type="module" src="./core/worker-app.js?v=1.3.3"></script>
 </body>
 </html>
