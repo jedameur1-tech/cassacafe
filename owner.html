@@ -180,6 +180,19 @@
       z-index: 5;
     }
 
+    .cc-credit-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--warn-soft);
+      border: 1px solid #fcd34d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
     .cc-chart-wrap {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -288,14 +301,14 @@
         <h2 style="margin:0 0 6px;">CassaCafe — دخول المالك</h2>
         <p class="muted" style="margin:0 0 18px;">متابعة المحاسبة والمخزن وإعدادات المقهى</p>
 
-        <form @submit.prevent="login">
+        <form @submit.prevent="login" autocomplete="on">
           <div class="field">
             <label>البريد الإلكتروني</label>
-            <input type="email" v-model.trim="loginForm.email" required autocomplete="username" autocapitalize="none" class="ltr" />
+            <input type="email" name="email" v-model.trim="loginForm.email" required autocomplete="username" autocapitalize="none" class="ltr" />
           </div>
           <div class="field">
             <label>كلمة السر</label>
-            <input type="password" v-model="loginForm.password" required autocomplete="current-password" class="ltr" />
+            <input type="password" name="password" v-model="loginForm.password" required autocomplete="current-password" class="ltr" />
           </div>
           <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
             {{ busy ? "جارٍ الدخول..." : "تسجيل الدخول" }}
@@ -374,7 +387,7 @@
             class="cc-pill-btn cc-tap"
             @click="openFixedModal"
           >
-            + مصروف
+            + مصروف قارّ
           </button>
           <button
             v-if="tab === 'stock' && stockSubTab === 'invoices' && canWrite"
@@ -616,12 +629,12 @@
                 <span>أجور العمال</span>
                 <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.wagesMi) }}</bdi> مي</strong>
               </div>
-              <div v-if="hasFeature('stock')" class="row" style="margin-bottom:6px;">
-                <span>فواتير المخزن المعتمدة</span>
-                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.invoicesMi) }}</bdi> مي</strong>
+              <div v-if="hasFeature('stock')" class="row" style="margin-bottom:4px;">
+                <span>فواتير المخزن المدفوعة</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.invoicesPaidMi) }}</bdi> مي</strong>
               </div>
-              <div v-if="hasFeature('stock') && monthStats.supplierCreditMi > 0" class="muted" style="margin-bottom:6px; font-size:0.82rem;">
-                (منها <bdi class="num-ltr">{{ formatMi(monthStats.supplierCreditMi) }}</bdi> مي كريدي مزوّد غير مدفوع نقداً بعد)
+              <div v-if="hasFeature('stock') && monthStats.creditPaymentsInMonthMi > 0" class="muted" style="margin-bottom:6px; font-size:0.78rem;">
+                (تشمل <bdi class="num-ltr">{{ formatMi(monthStats.creditPaymentsInMonthMi) }}</bdi> مي خلاص فواتير كريدي)
               </div>
               <div class="row" style="margin-bottom:6px;">
                 <span>المصاريف القارّة المدفوعة</span>
@@ -634,7 +647,30 @@
                   <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> مي
                 </strong>
               </div>
-              <div v-if="monthStats.fixedUnpaidMi > 0" class="muted" style="margin-top:6px;">
+
+              <!-- مجموع كريدي المزوّدين غير الخالص (يظهر منفصلاً ولا يُخصم من الربح حتى يُخلّص) -->
+              <div
+                v-if="hasFeature('stock') && totalUnpaidCreditMi > 0"
+                class="cc-credit-box cc-tap"
+                @click="navigateTab('stock', 'invoices')"
+              >
+                <div>
+                  <strong style="color:#92400e; font-size:0.88rem; display:block;">
+                    مجموع كريدي المزوّدين (غير خالص)
+                  </strong>
+                  <span style="color:#92400e; font-size:0.75rem;">
+                    {{ unpaidCreditInvoices.length }} فاتورة • لا يُخصم حتى الخلاص
+                  </span>
+                </div>
+                <div style="text-align:left; flex-shrink:0;">
+                  <strong style="color:var(--danger); font-size:0.98rem; display:block;">
+                    <bdi class="num-ltr">{{ formatMi(totalUnpaidCreditMi) }}</bdi> مي
+                  </strong>
+                  <span style="color:#92400e; font-size:0.74rem; font-weight:700;">خلاص ⬅</span>
+                </div>
+              </div>
+
+              <div v-if="monthStats.fixedUnpaidMi > 0" class="muted" style="margin-top:8px; font-size:0.82rem;">
                 مصاريف قارّة غير مدفوعة بعد: <bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي
               </div>
             </div>
@@ -665,7 +701,7 @@
             </div>
           </div>
 
-          <!-- 2.3 تسويات العمال (المحاسبة المالية فقط) -->
+          <!-- 2.3 تسويات العمال -->
           <div v-if="accountingSubTab === 'settlements' && !isOwnerOnly">
             <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
               <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
@@ -729,7 +765,7 @@
             </div>
           </div>
 
-          <!-- 2.4 الأرشيف والرسوم البيانية (الشهر الحالي يومياً + الأشهر المنقضية سنوياً) -->
+          <!-- 2.4 الأرشيف والرسوم البيانية -->
           <div v-if="accountingSubTab === 'archive'">
             <div class="cc-segment" style="margin-bottom:12px;">
               <button
@@ -1272,6 +1308,18 @@
 
           <!-- 3.2 فواتير الشراء -->
           <div v-if="stockSubTab === 'invoices'">
+            <!-- ملخص مجموع الكريدي غير الخالص إن وُجد -->
+            <div v-if="totalUnpaidCreditMi > 0" class="cc-alert" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <strong style="display:block;">مجموع كريدي المزوّدين غير الخالص</strong>
+                <span style="font-size:0.78rem;">{{ unpaidCreditInvoices.length }} فاتورة تنتظر الخلاص</span>
+              </div>
+              <strong style="color:var(--danger); font-size:1rem;">
+                <bdi class="num-ltr">{{ formatMi(totalUnpaidCreditMi) }}</bdi> مي
+              </strong>
+            </div>
+
+            <!-- فواتير تنتظر الاعتماد -->
             <div v-if="pendingInvoices.length" style="margin-bottom:14px;">
               <strong style="display:block; margin-bottom:8px; color:var(--warn);">فواتير للمراجعة ({{ pendingInvoices.length }})</strong>
               <div v-for="inv in pendingInvoices" :key="inv.id" class="card" style="border-right:4px solid var(--warn);">
@@ -1297,14 +1345,55 @@
               </div>
             </div>
 
-            <div class="row" style="margin-bottom:8px;">
-              <strong>فواتير {{ currentMonthLabel }} ({{ monthInvoices.length }})</strong>
+            <!-- فواتير كريدي غير خالصة من أشهر سابقة -->
+            <div v-if="olderUnpaidCreditInvoices.length" style="margin-bottom:14px;">
+              <strong style="display:block; margin-bottom:8px; color:var(--danger);">
+                كريدي غير خالص من أشهر سابقة ({{ olderUnpaidCreditInvoices.length }})
+              </strong>
+              <div
+                v-for="inv in olderUnpaidCreditInvoices"
+                :key="inv.id"
+                class="card"
+                style="border-right:4px solid var(--danger);"
+              >
+                <div class="row" style="margin-bottom:6px;">
+                  <div>
+                    <strong>#<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> {{ inv.supplier_name }}
+                    <span class="muted num-ltr" style="margin-right:6px;">{{ inv.work_date }}</span>
+                  </div>
+                  <span class="badge" :class="invoiceCreditBadge(inv).cls">{{ invoiceCreditBadge(inv).label }}</span>
+                </div>
+                <div class="muted" style="margin-bottom:8px; font-size:0.84rem;">
+                  المبلغ: <strong><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+                  <template v-if="Number(inv.paid_amount_mi || 0) > 0">
+                    • خالص: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(inv.paid_amount_mi) }}</bdi></strong>
+                    • الباقي: <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(inv)) }}</bdi> مي</strong>
+                  </template>
+                </div>
+                <div class="row">
+                  <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
+                  <div class="row" v-if="canWrite" style="gap:6px;">
+                    <button class="btn btn-sm btn-primary" @click="openPayCreditModal(inv)" :disabled="busy">💰 خلاص</button>
+                    <button v-if="!inv.settled" class="btn btn-sm btn-danger-soft" @click="deleteInvoiceAction(inv)" :disabled="busy">حذف</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div v-if="!monthInvoices.length" class="card" style="text-align:center;">
+            <!-- فواتير الشهر الحالي -->
+            <div class="row" style="margin-bottom:8px;">
+              <strong>فواتير {{ currentMonthLabel }} ({{ visibleMonthInvoices.length }})</strong>
+            </div>
+
+            <div v-if="!visibleMonthInvoices.length" class="card" style="text-align:center;">
               <p class="muted">لا توجد فواتير شراء مسجّلة في شهر {{ currentMonthLabel }}.</p>
             </div>
-            <div v-for="inv in monthInvoices" :key="inv.id" class="card">
+            <div
+              v-for="inv in visibleMonthInvoices"
+              :key="inv.id"
+              class="card"
+              :style="isUnpaidCreditInvoice(inv) ? 'border-right:4px solid var(--danger);' : ''"
+            >
               <div class="row" style="margin-bottom:6px;">
                 <div>
                   <strong>#<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> {{ inv.supplier_name }}
@@ -1312,20 +1401,39 @@
                 </div>
                 <div class="row" style="gap:4px;">
                   <span v-if="!isOwnerOnly && inv.settled" class="badge badge-ok">مُسوّاة</span>
-                  <span v-if="!isOwnerOnly || inv.status !== 'approved'" class="badge" :class="invoiceStatusBadge(inv.status).cls">{{ invoiceStatusBadge(inv.status).label }}</span>
+                  <span v-if="inv.status === 'approved' && inv.payment_source === 'supplier_credit'" class="badge" :class="invoiceCreditBadge(inv).cls">
+                    {{ invoiceCreditBadge(inv).label }}
+                  </span>
+                  <span v-else-if="!isOwnerOnly || inv.status !== 'approved'" class="badge" :class="invoiceStatusBadge(inv.status).cls">
+                    {{ invoiceStatusBadge(inv.status).label }}
+                  </span>
                 </div>
               </div>
-              <div class="muted" style="margin-bottom:8px;">
+              <div class="muted" style="margin-bottom:8px; font-size:0.84rem;">
                 المبلغ: <strong><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
                 • {{ paymentSourceLabel(inv.payment_source) }}
                 <span v-if="!isOwnerOnly"> • {{ inv.worker_name_snapshot }}</span>
+                <div v-if="inv.status === 'approved' && inv.payment_source === 'supplier_credit' && Number(inv.paid_amount_mi || 0) > 0 && invoiceRemainingMi(inv) > 0" style="margin-top:3px;">
+                  خالص: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(inv.paid_amount_mi) }}</bdi> مي</strong>
+                  • الباقي: <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(inv)) }}</bdi> مي</strong>
+                </div>
               </div>
               <div class="row">
                 <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
-                <div class="row" v-if="canWrite && !inv.settled">
-                  <button v-if="inv.status === 'pending'" class="btn btn-sm btn-primary" @click="approveInvoiceAction(inv)" :disabled="busy">اعتماد</button>
-                  <button v-if="inv.status === 'pending'" class="btn btn-sm btn-danger-soft" @click="rejectInvoiceAction(inv)" :disabled="busy">رفض</button>
-                  <button v-if="inv.status === 'approved'" class="btn btn-sm btn-warn" @click="reverseInvoiceAction(inv)" :disabled="busy">عكس</button>
+                <div class="row" v-if="canWrite" style="gap:6px;">
+                  <button
+                    v-if="isUnpaidCreditInvoice(inv)"
+                    class="btn btn-sm btn-primary"
+                    @click="openPayCreditModal(inv)"
+                    :disabled="busy"
+                  >
+                    💰 خلاص
+                  </button>
+                  <template v-if="!inv.settled">
+                    <button v-if="inv.status === 'pending'" class="btn btn-sm btn-primary" @click="approveInvoiceAction(inv)" :disabled="busy">اعتماد</button>
+                    <button v-if="inv.status === 'pending'" class="btn btn-sm btn-danger-soft" @click="rejectInvoiceAction(inv)" :disabled="busy">رفض</button>
+                    <button v-if="inv.status === 'approved'" class="btn btn-sm btn-danger-soft" @click="deleteInvoiceAction(inv)" :disabled="busy">حذف</button>
+                  </template>
                 </div>
               </div>
             </div>
@@ -1373,7 +1481,7 @@
             ></cafe-setup>
           </div>
 
-          <!-- 4.2 إعدادات العمال (الاسم، الأجر، PIN، تصفير المقعد) -->
+          <!-- 4.2 إعدادات العمال -->
           <div v-if="settingsSubTab === 'workers' && !isOwnerOnly">
             <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
               <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
@@ -1491,6 +1599,97 @@
 
     <!-- ==================== النوافذ السفلية المنبثقة (Modals) ==================== -->
 
+    <!-- نافذة خلاص فاتورة كريدي مزوّد -->
+    <div v-if="payCreditModal.inv" class="modal-backdrop" style="z-index:66;" @click.self="payCreditModal.inv = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">💰 خلاص كريدي — فاتورة #<bdi class="num-ltr">{{ payCreditModal.inv.invoice_number }}</bdi></h3>
+          <button class="btn btn-sm btn-outline" @click="payCreditModal.inv = null">إغلاق</button>
+        </div>
+
+        <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:10px;">
+          <div class="row" style="margin-bottom:4px;">
+            <span>المزوّد:</span>
+            <strong>{{ payCreditModal.inv.supplier_name }}</strong>
+          </div>
+          <div class="row" style="margin-bottom:4px;">
+            <span>إجمالي الفاتورة:</span>
+            <strong><bdi class="num-ltr">{{ formatMi(payCreditModal.inv.total_amount_mi) }}</bdi> مي</strong>
+          </div>
+          <div v-if="Number(payCreditModal.inv.paid_amount_mi || 0) > 0" class="row" style="margin-bottom:4px;">
+            <span>الخالص سابقاً:</span>
+            <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(payCreditModal.inv.paid_amount_mi) }}</bdi> مي</strong>
+          </div>
+          <div class="row">
+            <span>الباقي للخلاص:</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(payCreditModal.inv)) }}</bdi> مي</strong>
+          </div>
+        </div>
+
+        <form @submit.prevent="submitPayCredit">
+          <div class="field">
+            <div class="row" style="margin-bottom:4px;">
+              <label style="margin:0;">المبلغ المدفوع الآن (مي) *</label>
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                style="padding:3px 8px; font-size:0.74rem;"
+                @click="payCreditModal.amount_mi_text = formatMi(invoiceRemainingMi(payCreditModal.inv))"
+              >
+                المبلغ كامل
+              </button>
+            </div>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="payCreditModal.amount_mi_text"
+              @input="payCreditModal.amount_mi_text = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800; font-size:1.05rem;"
+              placeholder="0"
+            />
+          </div>
+
+          <!-- اختيار الشهر الذي يُحسب فيه هذا المصروف -->
+          <div class="field">
+            <label>في أي شهر يُحسب هذا المصروف؟</label>
+            <div v-if="payCreditModal.inv.month_key !== currentServerMonth" class="cc-segment" style="margin-bottom:0;">
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: payCreditModal.month_key === currentServerMonth }"
+                @click="payCreditModal.month_key = currentServerMonth"
+              >
+                شهر اليوم ({{ formatMonthArabic(currentServerMonth) }})
+              </button>
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: payCreditModal.month_key === payCreditModal.inv.month_key }"
+                @click="payCreditModal.month_key = payCreditModal.inv.month_key"
+              >
+                شهر الفاتورة ({{ formatMonthArabic(payCreditModal.inv.month_key) }})
+              </button>
+            </div>
+            <div v-else class="muted" style="font-size:0.82rem; background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:8px 10px;">
+              سيُحسب تلقائياً في مصاريف شهر <strong>{{ currentMonthLabel }}</strong>.
+            </div>
+          </div>
+
+          <div class="field">
+            <label>ملاحظة (اختياري)</label>
+            <input type="text" v-model.trim="payCreditModal.note" maxlength="250" placeholder="مثلاً: دفعة أولى / خلاص نهائي" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy || inputToMi(payCreditModal.amount_mi_text) <= 0">
+            {{ busy ? "جارٍ التسجيل..." : "تأكيد الخلاص" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
     <!-- نافذة تفاصيل شهر من الأرشيف -->
     <div v-if="archiveDetail.month" class="modal-backdrop" style="z-index:58;" @click.self="archiveDetail.month = null">
       <div class="modal">
@@ -1522,7 +1721,7 @@
             <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.wagesMi) }}</bdi> مي</strong>
           </div>
           <div v-if="hasFeature('stock')" class="row" style="margin-bottom:6px;">
-            <span>فواتير المخزن</span>
+            <span>فواتير المخزن المدفوعة</span>
             <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.invoicesMi) }}</bdi> مي</strong>
           </div>
           <div class="row" style="margin-bottom:6px;">
@@ -1578,7 +1777,12 @@
                 <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
               </div>
               <div class="row">
-                <span class="muted" style="font-size:0.78rem;">{{ paymentSourceLabel(inv.payment_source) }}</span>
+                <span class="muted" style="font-size:0.78rem;">
+                  {{ paymentSourceLabel(inv.payment_source) }}
+                  <span v-if="inv.payment_source === 'supplier_credit'" class="badge" :class="invoiceCreditBadge(inv).cls" style="margin-right:4px;">
+                    {{ invoiceCreditBadge(inv).label }}
+                  </span>
+                </span>
                 <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
               </div>
             </div>
@@ -2335,6 +2539,47 @@
             <strong>الإجمالي</strong>
             <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(detailInvoice.inv.total_amount_mi) }}</bdi> مي</strong>
           </div>
+
+          <!-- تفاصيل الخلاص لفواتير الكريدي -->
+          <template v-if="detailInvoice.inv.status === 'approved' && detailInvoice.inv.payment_source === 'supplier_credit'">
+            <div class="card" style="background:#f9fafb; padding:10px; margin-top:10px; margin-bottom:8px;">
+              <div class="row" style="margin-bottom:4px;">
+                <span>الحالة:</span>
+                <span class="badge" :class="invoiceCreditBadge(detailInvoice.inv).cls">{{ invoiceCreditBadge(detailInvoice.inv).label }}</span>
+              </div>
+              <div class="row" style="margin-bottom:4px; font-size:0.86rem;">
+                <span>الخالص:</span>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(detailInvoice.inv.paid_amount_mi || 0) }}</bdi> مي</strong>
+              </div>
+              <div class="row" style="font-size:0.86rem;">
+                <span>المتبقّي:</span>
+                <strong :style="{ color: invoiceRemainingMi(detailInvoice.inv) > 0 ? 'var(--danger)' : 'var(--ok)' }">
+                  <bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(detailInvoice.inv)) }}</bdi> مي
+                </strong>
+              </div>
+            </div>
+
+            <div v-if="detailInvoice.payments.length" style="margin-bottom:10px;">
+              <strong style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:4px;">سجل دفعات الخلاص</strong>
+              <div v-for="pm in detailInvoice.payments" :key="pm.id" class="row" style="padding:5px 0; border-bottom:1px solid var(--border); font-size:0.84rem;">
+                <div>
+                  <span class="num-ltr">{{ pm.paid_date }}</span>
+                  <span class="muted" style="font-size:0.74rem; margin-right:6px;">• احتُسب في {{ formatMonthArabic(pm.month_key) }}</span>
+                  <div v-if="pm.note" class="muted" style="font-size:0.74rem;">{{ pm.note }}</div>
+                </div>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(pm.amount_mi) }}</bdi> مي</strong>
+              </div>
+            </div>
+
+            <button
+              v-if="canWrite && isUnpaidCreditInvoice(detailInvoice.inv)"
+              type="button"
+              class="btn btn-primary btn-block"
+              @click="openPayCreditModal(detailInvoice.inv)"
+            >
+              💰 خلاص هذه الفاتورة
+            </button>
+          </template>
         </template>
       </div>
     </div>
@@ -2391,7 +2636,7 @@
             <input type="checkbox" v-model="fixedModal.is_paid" />
             تم دفعه بالفعل
           </label>
-          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ المصروف</button>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ المصروف القارّ</button>
         </form>
       </div>
     </div>
@@ -2453,6 +2698,6 @@
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/owner-app.js?v=1.3.2"></script>
+  <script type="module" src="./core/owner-app.js?v=1.3.3"></script>
 </body>
 </html>
