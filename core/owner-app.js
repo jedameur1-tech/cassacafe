@@ -1,7 +1,7 @@
 // =====================================================================
-// CassaCafe v1.3.2 — Owner Dashboard Application Module
+// CassaCafe v1.3.3 — Owner Dashboard Application Module
 // 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
-//              Stock (Qty & Invoices) | Settings (CafeSetup/Workers/Cafe)
+//              Stock (Qty & Invoices + Supplier Credit) | Settings
 // =====================================================================
 
 import {
@@ -29,8 +29,19 @@ import {
   WORK_PATTERNS,
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.2";
-import { CafeSetup } from "./cafe-setup.js?v=1.3.2";
+import { ShiftBoard } from "./shift-board.js?v=1.3.3";
+import { CafeSetup } from "./cafe-setup.js?v=1.3.3";
+
+const OWNER_EMAIL_KEY = "cc_last_owner_email";
+
+function loadSavedOwnerEmail() {
+  try { return localStorage.getItem(OWNER_EMAIL_KEY) || ""; } catch { return ""; }
+}
+function saveOwnerEmail(email) {
+  try {
+    if (email) localStorage.setItem(OWNER_EMAIL_KEY, String(email).trim());
+  } catch { /* ignore */ }
+}
 
 createApp({
   components: { ShiftBoard, CafeSetup },
@@ -81,10 +92,12 @@ createApp({
     const unsettledShifts = ref([]);
     const monthInvoices = ref([]);
     const unsettledInvoices = ref([]);
+    const creditInvoices = ref([]);
+    const monthCreditPayments = ref([]);
     const fixedExpenses = ref([]);
     const recentSettlements = ref([]);
 
-    const loginForm = reactive({ email: "", password: "" });
+    const loginForm = reactive({ email: loadSavedOwnerEmail(), password: "" });
     const toast = reactive({ text: "", type: "" });
     let toastTimer = null;
 
@@ -424,14 +437,53 @@ createApp({
       pending: { label: "للمراجعة", cls: "badge-warn" },
       approved: { label: "معتمدة", cls: "badge-ok" },
       rejected: { label: "مرفوضة", cls: "badge-danger" },
-      reversed: { label: "معكوسة", cls: "badge-danger" },
+      reversed: { label: "محذوفة", cls: "badge-danger" },
     }[st] || { label: st, cls: "badge-info" });
+
+    // ==================== دوال كريدي المزوّدين ====================
+    const invoiceRemainingMi = (inv) => {
+      if (!inv || inv.payment_source !== "supplier_credit") return 0;
+      return Math.max(0, Number(inv.total_amount_mi || 0) - Number(inv.paid_amount_mi || 0));
+    };
+
+    const isUnpaidCreditInvoice = (inv) =>
+      Boolean(
+        inv &&
+        inv.status === "approved" &&
+        inv.payment_source === "supplier_credit" &&
+        invoiceRemainingMi(inv) > 0
+      );
+
+    const invoiceCreditBadge = (inv) => {
+      if (!inv || inv.payment_source !== "supplier_credit") return { label: "معتمدة", cls: "badge-ok" };
+      const paid = Number(inv.paid_amount_mi || 0);
+      const rem = invoiceRemainingMi(inv);
+      if (rem <= 0) return { label: "كريدي خالص", cls: "badge-ok" };
+      if (paid > 0) return { label: "خالص جزئياً", cls: "badge-warn" };
+      return { label: "كريدي غير خالص", cls: "badge-danger" };
+    };
+
+    const unpaidCreditInvoices = computed(() =>
+      creditInvoices.value.filter((inv) => isUnpaidCreditInvoice(inv))
+    );
+
+    const totalUnpaidCreditMi = computed(() =>
+      unpaidCreditInvoices.value.reduce((sum, inv) => sum + invoiceRemainingMi(inv), 0)
+    );
+
+    const olderUnpaidCreditInvoices = computed(() =>
+      unpaidCreditInvoices.value.filter((inv) => inv.month_key !== currentServerMonth.value)
+    );
+
+    const visibleMonthInvoices = computed(() =>
+      monthInvoices.value.filter((inv) => inv.status !== "reversed")
+    );
 
     const moveTypeLabel = (t, refType) => {
       if (t === "reversal") {
-        if (refType === "daily_shift" || refType === "shift") return "عكس يومية";
-        if (refType === "stock_invoice" || refType === "invoice") return "عكس فاتورة";
-        return "عكس حركة";
+        if (refType === "daily_shift" || refType === "shift") return "حذف يومية";
+        if (refType === "stock_invoice" || refType === "invoice") return "حذف فاتورة";
+        return "إلغاء حركة";
       }
       const labels = {
         sale: "بيع (يومية)",
@@ -443,8 +495,8 @@ createApp({
         purchase: "شراء (فاتورة)",
         invoice_in: "شراء (فاتورة)",
         stock_invoice: "شراء (فاتورة)",
-        invoice_reverse: "عكس فاتورة",
-        reverse: "عكس فاتورة",
+        invoice_reverse: "حذف فاتورة",
+        reverse: "حذف فاتورة",
         inventory_count: "جرد مخزن",
         waste: "تالف / ضياع",
         manual: "تعديل يدوي",
@@ -494,13 +546,17 @@ createApp({
       const expensesMi = approvedShifts.reduce((a, s) => a + Number(s.expenses_total_mi || 0), 0);
       const wagesMi = approvedShifts.reduce((a, s) => a + Number(s.wage_mi || 0), 0);
 
-      const approvedInvs = hasFeature("stock")
-        ? monthInvoices.value.filter((i) => i.status === "approved")
-        : [];
-      const invoicesMi = approvedInvs.reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
-      const supplierCreditMi = approvedInvs
-        .filter((i) => i.payment_source === "supplier_credit")
-        .reduce((a, i) => a + Number(i.total_amount_mi || 0), 0);
+      const approvedCashInvsMi = hasFeature("stock")
+        ? monthInvoices.value
+            .filter((i) => i.status === "approved" && i.payment_source !== "supplier_credit")
+            .reduce((a, i) => a + Number(i.total_amount_mi || 0), 0)
+        : 0;
+
+      const creditPaymentsInMonthMi = hasFeature("stock")
+        ? monthCreditPayments.value.reduce((a, pm) => a + Number(pm.amount_mi || 0), 0)
+        : 0;
+
+      const invoicesPaidMi = approvedCashInvsMi + creditPaymentsInMonthMi;
 
       const fixedPaidMi = fixedExpenses.value
         .filter((fe) => Boolean(fe.paid_at))
@@ -509,14 +565,14 @@ createApp({
         .filter((fe) => !fe.paid_at)
         .reduce((a, fe) => a + Number(fe.amount_mi || 0), 0);
 
-      const totalExpensesMi = expensesMi + wagesMi + invoicesMi + fixedPaidMi;
+      const totalExpensesMi = expensesMi + wagesMi + invoicesPaidMi + fixedPaidMi;
 
       return {
         salesMi,
         expensesMi,
         wagesMi,
-        invoicesMi,
-        supplierCreditMi,
+        invoicesPaidMi,
+        creditPaymentsInMonthMi,
         fixedPaidMi,
         fixedUnpaidMi,
         totalExpensesMi,
@@ -703,7 +759,7 @@ createApp({
         const startMk = `${year}-01`;
         const endMk = `${year}-12`;
 
-        const [shRes, invRes, feRes] = await Promise.all([
+        const [shRes, invRes, scpRes, feRes] = await Promise.all([
           supabase
             .from("daily_shifts")
             .select("month_key, sales_total_mi, expenses_total_mi, wage_mi")
@@ -714,9 +770,17 @@ createApp({
           hasFeature("stock")
             ? supabase
                 .from("stock_invoices")
-                .select("month_key, total_amount_mi")
+                .select("month_key, total_amount_mi, payment_source")
                 .eq("cafe_id", cid)
                 .eq("status", "approved")
+                .gte("month_key", startMk)
+                .lte("month_key", endMk)
+            : Promise.resolve({ data: [], error: null }),
+          hasFeature("stock")
+            ? supabase
+                .from("supplier_credit_payments")
+                .select("month_key, amount_mi")
+                .eq("cafe_id", cid)
                 .gte("month_key", startMk)
                 .lte("month_key", endMk)
             : Promise.resolve({ data: [], error: null }),
@@ -764,7 +828,16 @@ createApp({
         for (const inv of invRes.data || []) {
           const b = byKey.get(inv.month_key);
           if (!b) continue;
-          b.invoicesMi += Number(inv.total_amount_mi || 0);
+          if (inv.payment_source !== "supplier_credit") {
+            b.invoicesMi += Number(inv.total_amount_mi || 0);
+          }
+          b.hasData = true;
+        }
+
+        for (const pm of scpRes.data || []) {
+          const b = byKey.get(pm.month_key);
+          if (!b) continue;
+          b.invoicesMi += Number(pm.amount_mi || 0);
           b.hasData = true;
         }
 
@@ -918,7 +991,7 @@ createApp({
           supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
         ]);
         archiveDetail.shifts = msRes.error ? [] : (msRes.data || []);
-        archiveDetail.invoices = miRes.error ? [] : (miRes.data || []);
+        archiveDetail.invoices = miRes.error ? [] : (miRes.data || []).filter((i) => i.status !== "reversed");
         archiveDetail.fixed = feRes.error ? [] : (feRes.data || []);
       } catch (e) {
         notify(translateError(e), "err");
@@ -1161,6 +1234,8 @@ createApp({
       unsettledShifts.value = [];
       monthInvoices.value = [];
       unsettledInvoices.value = [];
+      creditInvoices.value = [];
+      monthCreditPayments.value = [];
       fixedExpenses.value = [];
       recentSettlements.value = [];
       detailShift.shift = null;
@@ -1172,8 +1247,11 @@ createApp({
       archiveDetail.month = null;
       archiveMonths.value = [];
       archiveLoadedYear.value = null;
+      payCreditModal.inv = null;
+      detailInvoice.inv = null;
       shareCard.value = null;
       navStack.length = 0;
+      loginForm.email = loadSavedOwnerEmail();
       loginForm.password = "";
       onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
     };
@@ -1203,6 +1281,7 @@ createApp({
 
         currentUserId.value = session.user.id;
         isSuperAdmin.value = adminOrOwner.some((r) => r.role === "super_admin");
+        if (session.user.email) saveOwnerEmail(session.user.email);
         loginForm.password = "";
 
         const t = await getServerTime().catch(() => null);
@@ -1272,7 +1351,7 @@ createApp({
       refreshing.value = true;
       try {
         const cid = cafe.value.id;
-        const [t, cRes, mRes, pRes, stRes, usRes, uiRes, setRes] = await Promise.all([
+        const [t, cRes, mRes, pRes, stRes, usRes, uiRes, credRes, setRes] = await Promise.all([
           getServerTime().catch(() => null),
           supabase.from("cafes").select("*").eq("id", cid).single(),
           supabase.from("cafe_members").select("*").eq("cafe_id", cid).order("slot", { ascending: true }),
@@ -1280,6 +1359,7 @@ createApp({
           supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
           supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "reopened", "approved"]).order("work_date", { ascending: false }),
           supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "approved"]).order("work_date", { ascending: false }),
+          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("status", "approved").eq("payment_source", "supplier_credit").order("work_date", { ascending: false }).limit(500),
           supabase.from("worker_settlements").select("*").eq("cafe_id", cid).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200),
         ]);
 
@@ -1300,6 +1380,7 @@ createApp({
         syncCassaDraftPreview();
         unsettledShifts.value = usRes.error ? [] : (usRes.data || []);
         unsettledInvoices.value = uiRes.error ? [] : (uiRes.data || []);
+        creditInvoices.value = credRes.error ? [] : (credRes.data || []);
         recentSettlements.value = setRes.error ? [] : (setRes.data || []);
 
         if (stockDetail.item) {
@@ -1329,16 +1410,20 @@ createApp({
       try {
         const cid = cafe.value.id;
         const mk = currentServerMonth.value;
-        const [msRes, miRes, feRes] = await Promise.all([
+        const [msRes, miRes, scpRes, feRes] = await Promise.all([
           supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("created_at", { ascending: false }),
           hasFeature("stock")
             ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("invoice_number", { ascending: false })
+            : Promise.resolve({ data: [], error: null }),
+          hasFeature("stock")
+            ? supabase.from("supplier_credit_payments").select("*").eq("cafe_id", cid).eq("month_key", mk).order("created_at", { ascending: false })
             : Promise.resolve({ data: [], error: null }),
           supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
         ]);
         if (msRes.error) throw msRes.error;
         monthShifts.value = msRes.data || [];
         monthInvoices.value = miRes.error ? [] : (miRes.data || []);
+        monthCreditPayments.value = scpRes.error ? [] : (scpRes.data || []);
         fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
         syncDefaultDailySelection();
       } catch (e) {
@@ -1356,6 +1441,7 @@ createApp({
           password: loginForm.password,
         });
         if (error) throw error;
+        saveOwnerEmail(loginForm.email);
         await checkSession(true);
       } catch (e) {
         notify(translateError(e), "err");
@@ -1826,7 +1912,7 @@ createApp({
       }
     };
 
-    // ==================== 3. منطق الجرد وفواتير الشراء ====================
+    // ==================== 3. الجرد وفواتير الشراء وخلاص الكريدي ====================
     const adjustModal = reactive({ item: null, move_type: "inventory_count", qty_delta: 0, note: "" });
     const openAdjustStockModal = (st, moveType = "inventory_count", defaultDelta = 0) => {
       adjustModal.item = st;
@@ -1873,7 +1959,7 @@ createApp({
 
     const recentSuppliers = computed(() => {
       const seen = [];
-      for (const inv of [...monthInvoices.value, ...unsettledInvoices.value]) {
+      for (const inv of [...monthInvoices.value, ...unsettledInvoices.value, ...creditInvoices.value]) {
         const name = String(inv.supplier_name || "").trim();
         if (name && !seen.includes(name)) seen.push(name);
         if (seen.length >= 6) break;
@@ -1969,19 +2055,84 @@ createApp({
       }
     };
 
-    const detailInvoice = reactive({ inv: null, loading: false, items: [] });
-    const openInvoiceDetail = async (inv) => {
+    const detailInvoice = reactive({ inv: null, loading: false, items: [], payments: [] });
+    const openInvoiceDetail = async (inv, pushGuard = true) => {
       detailInvoice.inv = inv;
       detailInvoice.loading = true;
       detailInvoice.items = [];
-      pushHistoryGuard();
+      detailInvoice.payments = [];
+      if (pushGuard) pushHistoryGuard();
       try {
-        const { data } = await supabase.from("stock_invoice_items").select("*").eq("invoice_id", inv.id);
-        detailInvoice.items = data || [];
+        const [itemsRes, paysRes] = await Promise.all([
+          supabase.from("stock_invoice_items").select("*").eq("invoice_id", inv.id),
+          inv.payment_source === "supplier_credit"
+            ? supabase
+                .from("supplier_credit_payments")
+                .select("*")
+                .eq("invoice_id", inv.id)
+                .order("created_at", { ascending: false })
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+        detailInvoice.items = itemsRes.data || [];
+        detailInvoice.payments = paysRes.error ? [] : (paysRes.data || []);
       } catch (e) {
         notify(translateError(e), "err");
       } finally {
         detailInvoice.loading = false;
+      }
+    };
+
+    const payCreditModal = reactive({
+      inv: null,
+      amount_mi_text: "",
+      month_key: "",
+      note: "",
+    });
+
+    const openPayCreditModal = (inv) => {
+      if (!isUnpaidCreditInvoice(inv)) return;
+      payCreditModal.inv = inv;
+      payCreditModal.amount_mi_text = formatMi(invoiceRemainingMi(inv));
+      payCreditModal.month_key = currentServerMonth.value;
+      payCreditModal.note = "";
+      pushHistoryGuard();
+    };
+
+    const submitPayCredit = async () => {
+      if (!payCreditModal.inv) return;
+      const amountMi = inputToMi(payCreditModal.amount_mi_text);
+      const remaining = invoiceRemainingMi(payCreditModal.inv);
+      if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
+      if (amountMi > remaining) {
+        return notify(`المبلغ يتجاوز الباقي للخلاص (${formatMi(remaining)} مي).`, "err");
+      }
+
+      busy.value = true;
+      try {
+        const paidInvId = payCreditModal.inv.id;
+        const { error } = await supabase.rpc("pay_supplier_credit_invoice", {
+          p_invoice_id: paidInvId,
+          p_amount_mi: amountMi,
+          p_month_key: payCreditModal.month_key || currentServerMonth.value,
+          p_paid_date: serverDateStr.value,
+          p_note: payCreditModal.note,
+        });
+        if (error) throw error;
+        payCreditModal.inv = null;
+        notify(amountMi === remaining ? "تم خلاص الفاتورة بالكامل واحتسابها في المصاريف." : "تم تسجيل دفعة الخلاص بنجاح.");
+        await refreshAll(false);
+        if (detailInvoice.inv && detailInvoice.inv.id === paidInvId) {
+          const freshInv =
+            monthInvoices.value.find((x) => x.id === paidInvId) ||
+            creditInvoices.value.find((x) => x.id === paidInvId) ||
+            null;
+          if (freshInv) await openInvoiceDetail(freshInv, false);
+          else detailInvoice.inv = null;
+        }
+      } catch (e) {
+        notify(translateError(e), "err");
+      } finally {
+        busy.value = false;
       }
     };
 
@@ -2028,20 +2179,23 @@ createApp({
       }
     };
 
-    const reverseInvoiceAction = async (inv) => {
-      const reason = await openPromptDialog({
-        title: "عكس الفاتورة",
-        message: `سبب عكس فاتورة #${inv.invoice_number} وخصم كمياتها من المخزون:`,
-        placeholder: "سبب العكس (اختياري)...",
-        confirmText: "عكس الفاتورة",
-        confirmClass: "btn-warn",
+    const deleteInvoiceAction = async (inv) => {
+      const ok = await openConfirmDialog({
+        title: "حذف الفاتورة",
+        message: `تأكيد حذف فاتورة #${inv.invoice_number} (${inv.supplier_name}) وإرجاع كمياتها من المخزون نهائياً؟`,
+        confirmText: "حذف الفاتورة",
+        confirmClass: "btn-danger",
       });
-      if (reason === null) return;
+      if (!ok) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("reverse_stock_invoice", { p_invoice_id: inv.id, p_reason: reason });
+        const { error } = await supabase.rpc("reverse_stock_invoice", {
+          p_invoice_id: inv.id,
+          p_reason: "حذف من لوحة المالك",
+        });
         if (error) throw error;
-        notify("تم عكس الفاتورة.");
+        if (detailInvoice.inv?.id === inv.id) detailInvoice.inv = null;
+        notify("تم حذف الفاتورة وإرجاع المخزون بنجاح.");
         await refreshAll(false);
       } catch (e) {
         notify(translateError(e), "err");
@@ -2129,7 +2283,7 @@ createApp({
     };
     const deleteFixedExpense = async (fe) => {
       const ok = await openConfirmDialog({
-        title: "حذف المصروف",
+        title: "حذف المصروف القارّ",
         message: `حذف مصروف «${fe.title}»؟`,
         confirmText: "حذف",
         confirmClass: "btn-danger",
@@ -2143,7 +2297,7 @@ createApp({
           .eq("id", fe.id)
           .eq("cafe_id", cafe.value.id);
         if (error) throw error;
-        notify("تم حذف المصروف.");
+        notify("تم حذف المصروف القارّ.");
         await refreshMonthData(false);
       } catch (e) {
         notify(translateError(e), "err");
@@ -2178,6 +2332,7 @@ createApp({
       if (shareCard.value) { shareCard.value = null; return true; }
       if (tab.value === "cassa" && ownerCassaRef.value?.closeTopModal?.()) return true;
       if (tab.value === "settings" && settingsSubTab.value === "catalog" && cafeSetupRef.value?.closeTopModal?.()) return true;
+      if (payCreditModal.inv) { payCreditModal.inv = null; return true; }
       if (adjustModal.item) { adjustModal.item = null; return true; }
       if (detailInvoice.inv) { detailInvoice.inv = null; return true; }
       if (approveShiftModal.shift) { approveShiftModal.shift = null; return true; }
@@ -2258,7 +2413,7 @@ createApp({
     return {
       QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS,
       booting, busy, refreshing, currentUserId, isSuperAdmin, availableCafes, cafe,
-      formatCafeTitle, cafeDisplayTitle, formatWorkDateAr,
+      formatCafeTitle, cafeDisplayTitle, formatWorkDateAr, formatMonthArabic,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
       tab, accountingSubTab, stockSubTab, settingsSubTab, stockFilter,
       feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef, cafeSetupRef,
@@ -2267,7 +2422,8 @@ createApp({
       products, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
       activeBottomNav, headerInfo,
       monthShifts, groupedMonthShifts, dayShiftTypesLabel,
-      attentionShifts, pendingShifts, monthInvoices, pendingInvoices,
+      attentionShifts, pendingShifts, monthInvoices, visibleMonthInvoices, pendingInvoices,
+      unpaidCreditInvoices, olderUnpaidCreditInvoices, totalUnpaidCreditMi,
       fixedExpenses, dueFixedAlerts, recentSettlements,
       subDaysLeft, canWrite, isOwnerOnly, ownerWorksInShift, cassaDraft, onCassaDraftChange, onCassaSaved,
       pendingCount, monthStats,
@@ -2279,11 +2435,12 @@ createApp({
       stockDetail, stockDetailSummary,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, fixedModal,
+      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal, fixedModal,
       WORK_PATTERNS, FEATURE_LABELS,
       hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime,
       shiftNetMi, shiftTypeLabel, shiftStatusBadge,
-      paymentSourceLabel, invoiceStatusBadge, moveTypeLabel, stockItemById, memberNameById, actorNameByUserId,
+      paymentSourceLabel, invoiceStatusBadge, invoiceRemainingMi, isUnpaidCreditInvoice, invoiceCreditBadge,
+      moveTypeLabel, stockItemById, memberNameById, actorNameByUserId,
       workerSummary, generateRandomPin,
       login, logout, selectCafe, refreshAll, refreshMonthData, copyShareCard,
       openStockDetail,
@@ -2294,7 +2451,8 @@ createApp({
       openEditWorkerModal, submitEditWorker, openPinModal, submitWorkerPin, openResetModal, submitResetWorker,
       openAdjustStockModal, bumpAdjustDelta, submitAdjustStock,
       openInvoiceModal, resetInvoiceTxId, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
-      quickPickInvoiceItem, submitInvoiceForm, openInvoiceDetail, approveInvoiceAction, rejectInvoiceAction, reverseInvoiceAction,
+      quickPickInvoiceItem, submitInvoiceForm, openInvoiceDetail, openPayCreditModal, submitPayCredit,
+      approveInvoiceAction, rejectInvoiceAction, deleteInvoiceAction,
       openFixedModal, saveFixedExpense, markFixedPaid, markFixedUnpaid, deleteFixedExpense, sendFeedback,
     };
   },
