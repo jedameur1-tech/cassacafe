@@ -1,11 +1,16 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 
-export const APP_VERSION = "1.3.1";
+export const APP_VERSION = "1.3.3";
 export const SUPABASE_URL = "https://xdbnwvbxgrfquetysrmc.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_FDMJB3p2nOFQcRrZTeznyQ_J3744hCd";
 
+const isWorkerPage =
+  typeof window !== "undefined" &&
+  window.location.pathname.toLowerCase().includes("worker");
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
+    storageKey: isWorkerPage ? "cc_auth_worker" : "cc_auth_admin",
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
@@ -92,6 +97,7 @@ const ERROR_MAP = {
   INVALID_WAGE: "قيمة الأجر غير صالحة.",
   INVALID_QTY: "الكمية غير صالحة.",
   INVALID_AMOUNT: "المبلغ غير صالح.",
+  INVALID_MONTH: "الشهر المحدّد غير صالح.",
   INVALID_MOVE_TYPE: "نوع حركة المخزن غير صالح.",
   INVALID_PRODUCT: "السلعة غير موجودة أو غير مفعّلة في هذا المقهى.",
   INVALID_STOCK_ITEM: "مادة المخزن غير موجودة أو غير مفعّلة.",
@@ -118,11 +124,15 @@ const ERROR_MAP = {
   SHIFT_MUST_BE_REOPENED_FIRST: "أعد فتح اليومية المعتمدة أولاً لعكس المخزون قبل حذفها.",
   INVOICE_NOT_FOUND: "الفاتورة غير موجودة.",
   INVOICE_NOT_PENDING: "الفاتورة ليست في حالة انتظار.",
-  INVOICE_NOT_APPROVED: "الفاتورة ليست معتمدة لعكسها.",
-  INVOICE_ALREADY_SETTLED: "تمّت تسوية هذه الفاتورة ولا يمكن عكسها.",
+  INVOICE_NOT_APPROVED: "الفاتورة ليست معتمدة لحذفها.",
+  INVOICE_ALREADY_SETTLED: "تمّت تسوية هذه الفاتورة ولا يمكن حذفها.",
+  NOT_A_CREDIT_INVOICE: "هذه الفاتورة ليست فاتورة كريدي مزوّد معتمدة.",
+  ALREADY_PAID: "هذه الفاتورة خالصة بالكامل بالفعل.",
+  AMOUNT_EXCEEDS_REMAINING: "المبلغ المدخل يتجاوز الباقي للخلاص.",
   NOTHING_TO_SETTLE: "لا توجد تسوية أو يوميات وفواتير معتمدة للتسوية.",
   SETUP_ALREADY_DONE: "تم إكمال إعداد اسم العامل مسبقاً.",
   SUBSCRIPTION_INACTIVE: "اشتراك المقهى متوقّف أو منتهٍ.",
+  SUBSCRIPTION_EXPIRED: "انتهت مدة اشتراك المقهى أو أن المقهى موقوف.",
   SESSION_RESET: "تم تصفير جلسة العامل أو تغيير رمزه، أعد تسجيل الدخول.",
 };
 
