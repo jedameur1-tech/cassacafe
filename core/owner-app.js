@@ -25,6 +25,7 @@ import {
   formatDate,
   translateError,
   logAppError,
+  logLoginFailure,
   isStrongPin,
   generateRandomPin,
   WORK_PATTERNS,
@@ -1491,24 +1492,117 @@ createApp({
 
     // ==================== سجل الحركات والرقابة (Audit Log) ====================
     const auditModal = reactive({ open: false, loading: false, logs: [] });
+
+    const AUDIT_ACTION_LABELS = {
+      insert: "إضافة",
+      create: "إنشاء",
+      update: "تعديل",
+      delete: "حذف",
+      submit_shift: "تسجيل يومية",
+      approve_shift: "اعتماد يومية",
+      reopen_shift: "إرجاع يومية للتعديل",
+      delete_shift: "حذف يومية",
+      settle_worker: "تسوية حساب عامل",
+      submit_stock_invoice: "تسجيل فاتورة شراء",
+      approve_stock_invoice: "اعتماد فاتورة شراء",
+      reject_stock_invoice: "رفض فاتورة شراء",
+      reverse_stock_invoice: "حذف فاتورة شراء",
+      pay_supplier_credit: "خلاص كريدي مزوّد",
+      pay_supplier_credit_invoice: "خلاص كريدي مزوّد",
+      adjust_stock: "تعديل مخزون",
+      update_worker_wage_name: "تعديل بيانات عامل",
+      reset_worker_slot: "تصفير مقعد عامل",
+      set_worker_pin: "تغيير رمز PIN عامل",
+    };
+
+    const AUDIT_ENTITY_LABELS = {
+      daily_shift: "يومية",
+      daily_shifts: "يومية",
+      stock_invoice: "فاتورة شراء",
+      stock_invoices: "فاتورة شراء",
+      stock_item: "مادة مخزن",
+      stock_items: "مادة مخزن",
+      stock_movement: "حركة مخزن",
+      stock_movements: "حركة مخزن",
+      worker_settlement: "تسوية عامل",
+      worker_settlements: "تسوية عامل",
+      cafe_member: "حساب عامل",
+      cafe_members: "حساب عامل",
+      fixed_expense: "مصروف قارّ",
+      fixed_expenses: "مصروف قارّ",
+      product: "سلعة",
+      products: "سلعة",
+      cafe: "إعدادات المقهى",
+      cafes: "إعدادات المقهى",
+      supplier_credit_payment: "دفعة كريدي مزوّد",
+      supplier_credit_payments: "دفعة كريدي مزوّد",
+    };
+
+    const formatAuditSummary = (row) => {
+      const after = row.after_data && typeof row.after_data === "object" ? row.after_data : {};
+      const before = row.before_data && typeof row.before_data === "object" ? row.before_data : {};
+      const d = Object.keys(after).length ? after : before;
+
+      if (typeof d.summary === "string" && d.summary.trim()) {
+        return d.summary.trim();
+      }
+
+      const actKey = String(row.action || "").trim().toLowerCase();
+      const entKey = String(row.entity_type || "").trim().toLowerCase();
+      const actLbl = AUDIT_ACTION_LABELS[actKey] || row.action || "عملية";
+      const entLbl = AUDIT_ENTITY_LABELS[entKey] || "";
+
+      const parts = [actLbl];
+      if (entLbl && !actLbl.includes(entLbl)) parts.push(entLbl);
+
+      const details = [];
+      if (d.invoice_number) details.push(`#${d.invoice_number}`);
+      if (d.supplier_name) details.push(d.supplier_name);
+      if (d.work_date) details.push(d.work_date);
+      if (d.display_name || d.worker_name_snapshot || d.name || d.title) {
+        details.push(d.display_name || d.worker_name_snapshot || d.name || d.title);
+      }
+      const amt = d.amount_mi ?? d.paid_amount_mi ?? d.total_amount_mi ?? d.sales_total_mi;
+      if (amt !== undefined && amt !== null && Number(amt) !== 0) {
+        details.push(`${formatMi(amt)} مي`);
+      }
+      if (d.qty_delta !== undefined && d.qty_delta !== null && Number(d.qty_delta) !== 0) {
+        const qd = Number(d.qty_delta);
+        details.push(`الفرق ${qd > 0 ? `+${qd}` : qd}`);
+      }
+      if (d.reason) details.push(`(${d.reason})`);
+
+      return details.length ? `${parts.join(" ")} — ${details.join(" • ")}` : parts.join(" ");
+    };
+
     const loadAuditLogs = async () => {
       if (!cafe.value) return;
       auditModal.loading = true;
       try {
         const { data, error } = await supabase
           .from("audit_logs")
-          .select("id, actor_name, action, summary, created_at")
+          .select("id, actor_id, action, entity_type, entity_id, before_data, after_data, created_at")
           .eq("cafe_id", cafe.value.id)
           .order("created_at", { ascending: false })
           .limit(80);
         if (error) throw error;
-        auditModal.logs = data || [];
+        auditModal.logs = (data || []).map((row) => ({
+          id: row.id,
+          created_at: row.created_at,
+          actor_name:
+            actorNameByUserId(row.actor_id) ||
+            row.after_data?.actor_name ||
+            row.before_data?.actor_name ||
+            "النظام",
+          summary: formatAuditSummary(row),
+        }));
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(translateError(e, { screen: "owner:audit_logs", cafeId: cafe.value?.id }), "err");
       } finally {
         auditModal.loading = false;
       }
     };
+
     const openAuditLogModal = async () => {
       auditModal.open = true;
       pushHistoryGuard();
@@ -1571,8 +1665,15 @@ createApp({
 
         const adminOrOwner = (rows || []).filter((r) => r.role === "super_admin" || r.role === "owner");
         if (!adminOrOwner.length) {
+          const triedEmail = session.user.email || "";
           await supabase.auth.signOut();
           clearState();
+          logLoginFailure({
+            role: "owner",
+            identifier: triedEmail || "حساب عامل",
+            email: triedEmail,
+            reason: "محاولة دخول بحساب عامل في لوحة المالك",
+          });
           notify("هذا الحساب خاص بالعامل ولا يملك صلاحية لوحة المالك.", "err");
           return;
         }
@@ -1743,16 +1844,23 @@ createApp({
 
     const login = async () => {
       busy.value = true;
+      const email = String(loginForm.email || "").trim().toLowerCase();
       try {
         const { error } = await supabase.auth.signInWithPassword({
-          email: loginForm.email,
+          email,
           password: loginForm.password,
         });
         if (error) throw error;
-        saveOwnerEmail(loginForm.email);
+        saveOwnerEmail(email);
         await checkSession(true);
       } catch (e) {
-        notify(translateError(e), "err");
+        logLoginFailure({
+          role: "owner",
+          identifier: email || "بريد فارغ",
+          email,
+          reason: e?.message || "Invalid login credentials",
+        });
+        notify(translateError(e, { silentLog: true }), "err");
       } finally {
         busy.value = false;
       }
