@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0f766e" />
     <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <title>CassaCafe — لوحة المشرف العام</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1910,12 +1911,2947 @@
       },
     }).mount("#app");
   </script>
-    <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" /> 
+  <title>CassaCafe — لوحة المالك</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
+  <style>
+    .num-ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate !important;
+      display: inline-block;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
-  </script>
+
+    .cc-segment.four {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .cc-segment.four .cc-seg-btn {
+      font-size: 0.77rem;
+      padding: 8px 2px;
+      white-space: nowrap;
+    }
+
+    .cc-year-switcher {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px;
+      margin-bottom: 12px;
+    }
+    .cc-year-nav {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      font-family: inherit;
+      touch-action: manipulation;
+    }
+    .cc-year-label {
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cc-day-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .cc-day-head {
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .cc-detail-hero {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+      color: #fff;
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.18);
+    }
+    .cc-detail-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      margin-top: 10px;
+      padding-top: 9px;
+      text-align: center;
+    }
+    .cc-detail-metrics span.lbl {
+      display: block;
+      font-size: 0.7rem;
+      opacity: 0.88;
+    }
+    .cc-detail-metrics strong {
+      font-size: 0.86rem;
+      font-weight: 800;
+    }
+    .cc-detail-actions {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .cc-detail-actions.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cc-detail-actions.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    @keyframes cc-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .cc-spinning {
+      display: inline-block;
+      animation: cc-spin 0.85s linear infinite;
+    }
+
+    .cc-chip.exists {
+      border-style: dashed;
+      color: var(--muted);
+    }
+
+    .cc-inv-top-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .cc-inv-line {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .cc-inv-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .cc-unit-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e5e7eb;
+      padding: 3px;
+      border-radius: 9px;
+      min-width: 122px;
+    }
+    .cc-unit-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      font-family: inherit;
+      padding: 6px 6px;
+      border-radius: 7px;
+      touch-action: manipulation;
+    }
+    .cc-unit-btn.active {
+      background: var(--surface);
+      color: var(--primary-dark);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .cc-sticky-footer {
+      position: sticky;
+      bottom: -18px;
+      margin: 12px -16px -18px;
+      padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
+      z-index: 5;
+    }
+
+    .cc-credit-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--warn-soft);
+      border: 1px solid #fcd34d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .cc-chart-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .cc-chart-svg {
+      width: 100%;
+      height: 170px;
+      display: block;
+      user-select: none;
+    }
+    .cc-chart-focus {
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+    }
+    .cc-archive-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 14px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cc-prod-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .cc-prod-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-top-width: 4px;
+      border-radius: 14px;
+      padding: 10px 8px 8px;
+      min-height: 102px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      width: 100%;
+      font-family: inherit;
+      color: var(--text);
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .cc-prod-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cc-prod-price { font-size: 0.82rem; font-weight: 700; color: var(--primary-dark); margin: 4px 0; }
+    .cc-prod-sold {
+      width: 100%;
+      padding: 3px 6px;
+      border-radius: 8px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-size: 0.76rem;
+      font-weight: 800;
+    }
+    .cc-prod-foot {
+      width: 100%;
+      padding: 3px 6px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .cc-prod-foot.warn { background: var(--warn-soft); color: #92400e; }
+    .cc-prod-foot.danger { background: var(--danger-soft); color: var(--danger); }
+    .cat-hot { border-top-color: #e11d48; }
+    .cat-cold { border-top-color: #0284c7; }
+    .cat-food { border-top-color: #d97706; }
+    .cat-fun { border-top-color: #7c3aed; }
+    .cc-prod-card.registered { border-color: var(--ok); background: #f0fdf4; }
+
+    .cc-help-card {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+    }
+    .cc-help-card.highlighted {
+      background: #f0fdfa;
+      border-color: #5eead4;
+    }
+    .cc-help-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+      margin-bottom: 6px;
+    }
+    .cc-help-list {
+      margin: 0;
+      padding-right: 16px;
+      font-size: 0.83rem;
+      line-height: 1.65;
+      color: var(--text);
+    }
+    .cc-help-list li {
+      margin-bottom: 4px;
+    }
+    .cc-help-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .cc-help-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.84rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" v-cloak>
+    <!-- شاشة التحميل -->
+    <div v-if="booting" class="container" style="text-align:center; padding-top:80px;">
+      <p class="muted">جارٍ التحقق من الجلسة...</p>
+    </div>
+
+    <!-- شاشة تسجيل الدخول -->
+    <div v-else-if="!currentUserId" class="container">
+      <div class="card login-box">
+        <h2 style="margin:0 0 6px;">CassaCafe — دخول المالك</h2>
+        <p class="muted" style="margin:0 0 18px;">متابعة المحاسبة والمخزن وإعدادات المقهى</p>
+
+        <form @submit.prevent="login" autocomplete="on">
+          <div class="field">
+            <label>البريد الإلكتروني</label>
+            <input type="email" name="email" v-model.trim="loginForm.email" required autocomplete="username" autocapitalize="none" class="ltr" />
+          </div>
+          <div class="field">
+            <label>كلمة السر</label>
+            <input type="password" name="password" v-model="loginForm.password" required autocomplete="current-password" class="ltr" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+            {{ busy ? "جارٍ الدخول..." : "تسجيل الدخول" }}
+          </button>
+        </form>
+
+        <div style="text-align:center; margin-top:14px;">
+          <a href="./index.html" class="muted" style="text-decoration:none;">العودة لبوابة الدخول</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- شاشة اختيار مقهى -->
+    <div v-else-if="!cafe" class="container">
+      <div class="card login-box" style="max-width:480px;">
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">اختر المقهى</h3>
+          <div class="row">
+            <a v-if="isSuperAdmin" href="./super-admin.html" class="btn btn-sm btn-outline">لوحة المشرف</a>
+            <button class="btn btn-sm btn-danger" @click="logout">خروج</button>
+          </div>
+        </div>
+        <div v-if="!availableCafes.length" class="muted">لا يوجد مقهى مرتبط بهذا الحساب حالياً.</div>
+        <div v-for="c in availableCafes" :key="c.id" class="card" style="background:#f9fafb; padding:10px;">
+          <div class="row">
+            <div>
+              <strong>{{ formatCafeTitle(c.name) }}</strong>
+              <span class="badge badge-info ltr" style="margin-right:6px;">{{ c.code }}</span>
+            </div>
+            <button class="btn btn-sm btn-primary" @click="selectCafe(c.id)">فتح</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- لوحة تسيير المقهى -->
+    <div v-else class="cc-shell">
+      <header class="cc-topbar">
+        <div class="cc-brand">
+          <h1>{{ headerInfo.title }}</h1>
+          <div class="cc-brand-sub">{{ headerInfo.sub }}</div>
+        </div>
+
+        <div class="cc-top-actions">
+          <button
+            v-if="tab === 'cassa' || tab === 'shift_detail'"
+            class="cc-back-btn cc-tap"
+            @click="goBackInApp"
+          >
+            رجوع ⬅
+          </button>
+
+          <template v-if="tab === 'home'">
+            <select
+              v-if="availableCafes.length > 1"
+              :value="cafe.id"
+              @change="selectCafe($event.target.value)"
+              style="width:auto; padding:6px 8px; font-size:0.8rem; border-radius:10px;"
+            >
+              <option v-for="c in availableCafes" :key="c.id" :value="c.id">{{ formatCafeTitle(c.name) }}</option>
+            </select>
+            <button class="cc-icon-btn cc-tap" @click="refreshAll(true)" :disabled="busy" title="تحديث البيانات">
+              <span :class="{ 'cc-spinning': refreshing }">🔄</span>
+            </button>
+          </template>
+
+          <button
+            v-if="tab === 'accounting' && accountingSubTab === 'shifts' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openShiftModal(null)"
+          >
+            + يومية
+          </button>
+          <button
+            v-if="tab === 'accounting' && accountingSubTab === 'fixed' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openFixedModal"
+          >
+            + مصروف قارّ
+          </button>
+          <button
+            v-if="tab === 'stock' && stockSubTab === 'invoices' && canWrite"
+            class="cc-pill-btn cc-tap"
+            @click="openInvoiceModal"
+          >
+            + فاتورة شراء
+          </button>
+
+          <!-- زر المساعدة الذكية حسب الصفحة -->
+          <button
+            type="button"
+            class="cc-icon-btn cc-tap"
+            @click="openHelpModal"
+            title="مساعدة وشرح الصفحة"
+            style="font-weight:800; font-size:0.95rem; color:var(--primary-dark);"
+          >
+            ؟
+          </button>
+        </div>
+      </header>
+
+      <main class="cc-main">
+        <!-- ==================== 1. الرئيسية ==================== -->
+        <section v-if="tab === 'home'">
+          <div v-if="!canWrite" class="cc-alert danger">
+            <strong>وضع القراءة فقط:</strong>
+            {{ !cafe.active ? "هذا المقهى موقوف مؤقتاً." : "انتهت مدة اشتراك هذا المقهى." }}
+          </div>
+          <div v-else-if="subDaysLeft <= 5" class="cc-alert">
+            تنبيه: يتبقّى <strong>{{ subDaysLeft }}</strong> يوم على نهاية الاشتراك ({{ formatDate(cafe.subscription_until) }}).
+          </div>
+
+          <div
+            v-if="pendingCount > 0"
+            class="cc-alert cc-alert-click cc-tap"
+            @click="pendingShifts.length ? navigateTab('accounting', 'shifts') : navigateTab('stock', 'invoices')"
+          >
+            <span>🔔 يوجد {{ pendingCount }} عملية للمراجعة والاعتماد</span>
+            <span>عرض ⬅</span>
+          </div>
+
+          <div v-if="dueFixedAlerts.length" class="cc-alert">
+            <strong style="display:block; margin-bottom:6px;">تذكير مصاريف قارّة مستحقّة:</strong>
+            <div v-for="fe in dueFixedAlerts" :key="fe.id" class="row" style="margin-bottom:6px;">
+              <span style="font-size:0.84rem;">
+                • <strong>{{ fe.title }}</strong> — <bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي
+              </span>
+              <button v-if="canWrite" class="btn btn-sm btn-primary" @click="markFixedPaid(fe)" :disabled="busy">تم الدفع</button>
+            </div>
+          </div>
+
+          <div class="cc-hero">
+            <div class="cc-hero-lbl">ربح شهر {{ currentMonthLabel }}</div>
+            <div class="cc-hero-val">
+              <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> <small>مي</small>
+            </div>
+            <div class="cc-hero-split">
+              <div class="cc-hero-cell cc-tap" @click="navigateTab('accounting', 'shifts')">
+                <span>المداخيل ▲</span>
+                <strong><bdi class="num-ltr">{{ formatMi(monthStats.salesMi) }}</bdi> مي</strong>
+              </div>
+              <div class="cc-hero-cell cc-tap" @click="navigateTab('accounting', 'fixed')">
+                <span>كل المصاريف ▼</span>
+                <strong><bdi class="num-ltr">{{ formatMi(monthStats.totalExpensesMi) }}</bdi> مي</strong>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="canWrite && ownerWorksInShift" style="margin-bottom:12px;">
+            <button
+              class="btn btn-primary btn-block cc-tap"
+              style="min-height:48px; font-size:0.98rem;"
+              @click="navigateTab('cassa')"
+            >
+              <template v-if="cassaDraft.hasData">
+                ☕ متابعة الكاسة<span v-if="cassaDraft.salesMi > 0"> (<bdi class="num-ltr">{{ formatMi(cassaDraft.salesMi) }}</bdi> مي)</span>
+              </template>
+              <template v-else>
+                ☕ فتح الكاسة
+              </template>
+            </button>
+          </div>
+
+          <div v-if="monthStats.fixedUnpaidMi > 0" class="cc-summary-row cc-tap" @click="navigateTab('accounting', 'fixed')">
+            <div class="cc-summary-right">
+              <div class="cc-summary-ico" style="background:var(--warn-soft); color:#92400e;">🧾</div>
+              <div>
+                <div class="muted" style="font-size:0.78rem;">مصاريف قارّة لم تُدفع بعد</div>
+                <strong style="font-size:1rem;"><bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي</strong>
+              </div>
+            </div>
+            <span class="muted" style="font-weight:700;">عرض ⬅</span>
+          </div>
+        </section>
+
+        <!-- ==================== 1.5 الكاسة الحية للمالك ==================== -->
+        <section v-if="tab === 'cassa'">
+          <div v-if="!ownerWorksInShift" class="cc-alert" style="font-size:0.84rem;">
+            <strong>كاسة المالك (طوارئ):</strong> يمكنك تسجيل هذه الوردية بنفسك (بدون أجر) لتغطية غياب عامل.
+          </div>
+          <shift-board
+            ref="ownerCassaRef"
+            role="owner"
+            :cafe="cafe"
+            :products="products"
+            :stock-items="stockItems"
+            :month-shifts="monthShifts"
+            :active-workers="activeWorkers"
+            :server-date="serverDateStr"
+            :can-write="canWrite"
+            @saved="onCassaSaved"
+            @notify="notify($event.text, $event.type)"
+            @open-menu="navigateTab('settings', 'catalog')"
+            @draft-change="onCassaDraftChange"
+            @modal-open="pushHistoryGuard()"
+          ></shift-board>
+        </section>
+
+        <!-- ==================== 2. المحاسبة (اليوميات | القارّة | التسويات | الأرشيف) ==================== -->
+        <section v-if="tab === 'accounting'">
+          <div class="cc-segment" :class="isOwnerOnly ? 'three' : 'four'">
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'shifts' }"
+              @click="navigateTab('accounting', 'shifts')"
+            >
+              اليوميات<span v-if="pendingShifts.length" class="badge badge-warn" style="margin-right:3px;">{{ pendingShifts.length }}</span>
+            </button>
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'fixed' }"
+              @click="navigateTab('accounting', 'fixed')"
+            >
+              القارّة
+            </button>
+            <button
+              v-if="!isOwnerOnly"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'settlements' }"
+              @click="navigateTab('accounting', 'settlements')"
+            >
+              التسويات
+            </button>
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: accountingSubTab === 'archive' }"
+              @click="navigateTab('accounting', 'archive')"
+            >
+              الأرشيف
+            </button>
+          </div>
+
+          <!-- 2.1 اليوميات (الشهر الحالي) -->
+          <div v-if="accountingSubTab === 'shifts'">
+            <div v-if="attentionShifts.length" style="margin-bottom:14px;">
+              <strong style="display:block; margin-bottom:8px; color:var(--warn);">
+                يوميات للمراجعة ({{ attentionShifts.length }})
+              </strong>
+              <div
+                v-for="s in attentionShifts"
+                :key="s.id"
+                class="card cc-tap"
+                style="border-right:4px solid var(--warn);"
+                @click="openShiftDetail(s)"
+              >
+                <div class="row" style="margin-bottom:6px;">
+                  <div>
+                    <strong class="num-ltr">{{ s.work_date }}</strong>
+                    <span v-if="!isOwnerOnly" class="badge badge-info" style="margin-right:6px;">{{ shiftTypeLabel(s.shift_type) }}</span>
+                    <span v-if="!isOwnerOnly" class="muted" style="margin-right:6px;">{{ s.worker_name_snapshot }}</span>
+                  </div>
+                  <span class="badge" :class="shiftStatusBadge(s.status).cls">{{ shiftStatusBadge(s.status).label }}</span>
+                </div>
+
+                <div class="muted" style="margin-bottom:8px; font-size:0.84rem;">
+                  مبيعات: <strong><bdi class="num-ltr">{{ formatMi(s.sales_total_mi) }}</bdi></strong>
+                  • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(s.expenses_total_mi) }}</bdi></strong>
+                  <span v-if="!isOwnerOnly && !s.is_owner_shift"> • أجر: <strong><bdi class="num-ltr">{{ formatMi(s.wage_mi) }}</bdi></strong></span>
+                  <br />
+                  الصافي: <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(shiftNetMi(s)) }}</bdi> مي</strong>
+                  <span v-if="s.reopen_reason" style="display:block; color:var(--danger);">سبب الفتح: {{ s.reopen_reason }}</span>
+                </div>
+
+                <div class="row" @click.stop>
+                  <button class="btn btn-sm btn-outline" @click="openShiftDetail(s)">التفاصيل ⬅</button>
+                  <div class="row" v-if="canWrite" style="gap:6px;">
+                    <button v-if="s.status === 'pending'" class="btn btn-sm btn-primary" @click="openApproveShiftModal(s)" :disabled="busy">اعتماد</button>
+                    <button v-if="s.status === 'pending' && !isOwnerOnly && !s.is_owner_shift" class="btn btn-sm btn-warn" @click="reopenShiftAction(s)" :disabled="busy">إرجاع</button>
+                    <button v-if="s.status === 'reopened'" class="btn btn-sm btn-primary" @click="openShiftModal(s)" :disabled="busy">تعديل</button>
+                    <button class="btn btn-sm btn-danger-soft" @click="deleteShiftAction(s)" :disabled="busy">حذف</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row" style="margin-bottom:8px;">
+              <strong>يوميات {{ currentMonthLabel }} ({{ groupedMonthShifts.length }} يوم)</strong>
+            </div>
+
+            <div v-if="!groupedMonthShifts.length" class="card" style="text-align:center;">
+              <p class="muted">لا توجد يوميات مسجّلة في شهر {{ currentMonthLabel }} بعد.</p>
+            </div>
+
+            <div
+              v-for="day in groupedMonthShifts"
+              :key="day.work_date"
+              class="cc-day-card cc-tap"
+              @click="openDayDetail(day)"
+            >
+              <div class="cc-day-head">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong class="num-ltr" style="font-size:0.96rem;">{{ day.work_date }}</strong>
+                    <span v-if="!isOwnerOnly" class="badge badge-info">{{ dayShiftTypesLabel(day.shifts) }}</span>
+                    <span v-if="day.pendingCount > 0" class="badge badge-warn">{{ day.pendingCount }} للمراجعة</span>
+                    <span v-else-if="day.reopenedCount > 0" class="badge badge-danger">مفتوحة</span>
+                    <span v-else-if="!isOwnerOnly && day.allSettled" class="badge badge-ok">مُسوّى</span>
+                    <span v-else class="badge badge-ok">معتمدة</span>
+                  </div>
+                  <div class="muted" style="font-size:0.78rem; margin-top:4px;">
+                    مبيعات: <strong><bdi class="num-ltr">{{ formatMi(day.salesMi) }}</bdi></strong>
+                    • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(day.expensesMi) }}</bdi></strong>
+                    <span v-if="day.wagesMi > 0"> • أجور: <strong><bdi class="num-ltr">{{ formatMi(day.wagesMi) }}</bdi></strong></span>
+                  </div>
+                </div>
+                <div style="text-align:left; flex-shrink:0;">
+                  <strong style="color:var(--primary); font-size:0.98rem; display:block;">
+                    <bdi class="num-ltr">{{ formatMi(day.netMi) }}</bdi> مي
+                  </strong>
+                  <span class="muted" style="font-size:0.75rem; font-weight:700;">التفاصيل ⬅</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.2 المصاريف القارّة وتفصيل الشهر -->
+          <div v-if="accountingSubTab === 'fixed'">
+            <div class="card">
+              <h3 style="margin:0 0 10px;">تفصيل شهر {{ currentMonthLabel }}</h3>
+              <div class="row" style="margin-bottom:6px;">
+                <span>إجمالي المبيعات</span>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">+{{ formatMi(monthStats.salesMi) }}</bdi> مي</strong>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <span>المصاريف اليومية</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.expensesMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="!isOwnerOnly || monthStats.wagesMi > 0" class="row" style="margin-bottom:6px;">
+                <span>أجور العمال</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.wagesMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="hasFeature('stock')" class="row" style="margin-bottom:4px;">
+                <span>فواتير المخزن المدفوعة</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.invoicesPaidMi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="hasFeature('stock') && monthStats.creditPaymentsInMonthMi > 0" class="muted" style="margin-bottom:6px; font-size:0.78rem;">
+                (تشمل <bdi class="num-ltr">{{ formatMi(monthStats.creditPaymentsInMonthMi) }}</bdi> مي خلاص فواتير كريدي)
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <span>المصاريف القارّة المدفوعة</span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(monthStats.fixedPaidMi) }}</bdi> مي</strong>
+              </div>
+              <hr class="divider" />
+              <div class="row" style="font-size:1.05rem;">
+                <strong>ربح الشهر</strong>
+                <strong :style="{ color: monthStats.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                  <bdi class="num-ltr">{{ formatMi(monthStats.netMi) }}</bdi> مي
+                </strong>
+              </div>
+
+              <!-- مجموع كريدي المزوّدين غير الخالص -->
+              <div
+                v-if="hasFeature('stock') && totalUnpaidCreditMi > 0"
+                class="cc-credit-box cc-tap"
+                @click="navigateTab('stock', 'invoices')"
+              >
+                <div>
+                  <strong style="color:#92400e; font-size:0.88rem; display:block;">
+                    مجموع كريدي المزوّدين (غير خالص)
+                  </strong>
+                  <span style="color:#92400e; font-size:0.75rem;">
+                    {{ unpaidCreditInvoices.length }} فاتورة • لا يُخصم حتى الخلاص
+                  </span>
+                </div>
+                <div style="text-align:left; flex-shrink:0;">
+                  <strong style="color:var(--danger); font-size:0.98rem; display:block;">
+                    <bdi class="num-ltr">{{ formatMi(totalUnpaidCreditMi) }}</bdi> مي
+                  </strong>
+                  <span style="color:#92400e; font-size:0.74rem; font-weight:700;">خلاص ⬅</span>
+                </div>
+              </div>
+
+              <div v-if="monthStats.fixedUnpaidMi > 0" class="muted" style="margin-top:8px; font-size:0.82rem;">
+                مصاريف قارّة غير مدفوعة بعد: <bdi class="num-ltr">{{ formatMi(monthStats.fixedUnpaidMi) }}</bdi> مي
+              </div>
+            </div>
+
+            <strong style="display:block; margin:14px 0 8px;">المصاريف القارّة ({{ fixedExpenses.length }})</strong>
+            <div v-if="!fixedExpenses.length" class="card" style="text-align:center;">
+              <p class="muted">لا توجد مصاريف قارّة مسجّلة لشهر {{ currentMonthLabel }}.</p>
+            </div>
+
+            <div v-for="fe in fixedExpenses" :key="fe.id" class="card">
+              <div class="row" style="margin-bottom:6px;">
+                <div>
+                  <strong>{{ fe.title }}</strong>
+                  <span v-if="fe.due_date" class="muted num-ltr" style="margin-right:6px;">{{ fe.due_date }}</span>
+                </div>
+                <span class="badge" :class="fe.paid_at ? 'badge-ok' : 'badge-warn'">
+                  {{ fe.paid_at ? "مدفوع" : "غير مدفوع" }}
+                </span>
+              </div>
+              <div class="row">
+                <strong><bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي</strong>
+                <div class="row" v-if="canWrite">
+                  <button v-if="!fe.paid_at" class="btn btn-sm btn-primary" @click="markFixedPaid(fe)" :disabled="busy">تم الدفع</button>
+                  <button v-else class="btn btn-sm btn-outline" @click="markFixedUnpaid(fe)" :disabled="busy">إلغاء الدفع</button>
+                  <button class="btn btn-sm btn-danger-soft" @click="deleteFixedExpense(fe)" :disabled="busy">حذف</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.3 تسويات العمال -->
+          <div v-if="accountingSubTab === 'settlements' && !isOwnerOnly">
+            <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
+              <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
+            </div>
+
+            <div v-for="w in activeWorkers" :key="w.id" class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div>
+                  <strong style="font-size:1.02rem;">{{ w.display_name }}</strong>
+                  <span class="badge badge-info ltr" style="margin-right:6px;">{{ w.slot }}</span>
+                </div>
+                <span class="muted" style="font-size:0.82rem;">الأجر: <strong><bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي</strong></span>
+              </div>
+
+              <div class="grid-3-inline" style="margin-bottom:10px;">
+                <div class="stat" style="padding:8px 4px;">
+                  <div class="stat-val">{{ workerSummary(w).shiftsCount }}</div>
+                  <div class="stat-lbl">غير مُسوّاة</div>
+                </div>
+                <div class="stat" style="padding:8px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.95rem;">{{ formatMi(workerSummary(w).prevCarryMi) }}</div>
+                  <div class="stat-lbl">المرحّل (مي)</div>
+                </div>
+                <div class="stat" style="padding:8px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.95rem;" :style="{ color: workerSummary(w).grossDueMi >= 0 ? 'var(--primary)' : 'var(--danger)' }">
+                    {{ formatMi(workerSummary(w).grossDueMi) }}
+                  </div>
+                  <div class="stat-lbl">الذمّة (مي)</div>
+                </div>
+              </div>
+
+              <div class="muted" style="margin-bottom:10px; font-size:0.82rem;">
+                صافي اليوميات: <bdi class="num-ltr">{{ formatMi(workerSummary(w).shiftsNetMi) }}</bdi> مي
+                <span v-if="workerSummary(w).invsCount > 0">
+                  • فواتير من الكاسة ({{ workerSummary(w).invsCount }}): <bdi class="num-ltr">-{{ formatMi(workerSummary(w).invsPaidMi) }}</bdi> مي
+                </span>
+                <span v-if="workerSummary(w).grossDueMi < 0" style="color:var(--danger); display:block;">
+                  المالك مدين للعامل بـ <bdi class="num-ltr">{{ formatMi(Math.abs(workerSummary(w).grossDueMi)) }}</bdi> مي.
+                </span>
+              </div>
+
+              <button v-if="canWrite" class="btn btn-primary btn-block" @click="openSettleModal(w)" :disabled="busy">
+                💰 تسوية الحساب الآن
+              </button>
+            </div>
+
+            <div v-if="recentSettlements.length" style="margin-top:14px;">
+              <strong style="display:block; margin-bottom:8px;">سجل آخر التسويات</strong>
+              <div v-for="st in recentSettlements.slice(0, 15)" :key="st.id" class="card" style="padding:10px;">
+                <div class="row" style="margin-bottom:4px;">
+                  <strong>{{ memberNameById(st.worker_member_id) }}</strong>
+                  <div class="row" style="gap:6px;">
+                    <span class="muted">{{ formatDate(st.created_at) }} • {{ st.days_count }} يومية</span>
+                    <button type="button" class="btn btn-sm btn-outline" style="padding:2px 7px; font-size:0.74rem;" @click="shareSettlementCard(st)">📤 واتساب</button>
+                  </div>
+                </div>
+                <div class="muted" style="font-size:0.84rem;">
+                  المستحق: <strong><bdi class="num-ltr">{{ formatMi(st.gross_due_mi) }}</bdi></strong>
+                  • المدفوع: <strong><bdi class="num-ltr">{{ formatMi(st.paid_amount_mi) }}</bdi></strong>
+                  • المرحّل: <strong :style="{ color: st.carry_over_mi === 0 ? 'var(--ok)' : 'var(--warn)' }"><bdi class="num-ltr">{{ formatMi(st.carry_over_mi) }}</bdi> مي</strong>
+                  <span v-if="st.note" style="display:block;">ملاحظة: {{ st.note }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.4 الأرشيف والرسوم البيانية -->
+          <div v-if="accountingSubTab === 'archive'">
+            <div class="cc-segment" style="margin-bottom:12px;">
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: archiveView === 'daily' }"
+                @click="archiveView = 'daily'"
+              >
+                📅 الشهر الحالي (يومي)
+              </button>
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: archiveView === 'yearly' }"
+                @click="openYearlyArchiveView"
+              >
+                📊 الأشهر المنقضية (سنوي)
+              </button>
+            </div>
+
+            <!-- أ) الرسم البياني اليومي للشهر الحالي -->
+            <template v-if="archiveView === 'daily'">
+              <div class="cc-chart-wrap">
+                <div class="row" style="margin-bottom:8px;">
+                  <strong style="font-size:0.92rem;">تطوّر {{ currentMonthLabel }} (يوم بيوم)</strong>
+                  <span class="muted" style="font-size:0.76rem;">{{ dailyChart.activeDaysCount }} يوم مسجّل</span>
+                </div>
+
+                <div class="cc-segment three" style="margin-bottom:10px;">
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'net' }" @click="dailyChartMetric = 'net'">الصافي</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'sales' }" @click="dailyChartMetric = 'sales'">المداخيل</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: dailyChartMetric === 'expenses' }" @click="dailyChartMetric = 'expenses'">المصاريف</button>
+                </div>
+
+                <svg viewBox="0 0 360 165" class="cc-chart-svg" role="img" aria-label="رسم بياني يومي للشهر الحالي">
+                  <line x1="6" :y1="dailyChart.zeroY" x2="354" :y2="dailyChart.zeroY" stroke="#e5e7eb" stroke-width="1.2" />
+                  <g
+                    v-for="bar in dailyChart.bars"
+                    :key="bar.work_date"
+                    style="cursor:pointer;"
+                    @click="dailySelectedDate = bar.work_date"
+                  >
+                    <rect :x="bar.slotX" y="4" :width="bar.slotW" height="156" fill="transparent" />
+                    <rect
+                      v-if="dailySelectedDate === bar.work_date"
+                      :x="bar.slotX"
+                      y="6"
+                      :width="bar.slotW"
+                      height="152"
+                      rx="4"
+                      fill="#f0fdfa"
+                    />
+                    <rect
+                      :x="bar.x"
+                      :y="bar.y"
+                      :width="bar.w"
+                      :height="bar.h"
+                      rx="2.5"
+                      :fill="bar.color"
+                      :opacity="dailySelectedDate === bar.work_date ? 1 : (bar.hasData ? 0.8 : 0.22)"
+                    />
+                    <text
+                      v-if="bar.showLabel || dailySelectedDate === bar.work_date"
+                      :x="bar.cx"
+                      y="153"
+                      text-anchor="middle"
+                      font-size="8"
+                      :font-weight="dailySelectedDate === bar.work_date ? '800' : '600'"
+                      :fill="dailySelectedDate === bar.work_date ? '#0a544e' : '#6b7280'"
+                    >
+                      {{ bar.dayNum }}
+                    </text>
+                  </g>
+                </svg>
+
+                <div v-if="dailyFocusDay" class="cc-chart-focus">
+                  <div>
+                    <strong class="num-ltr">{{ dailyFocusDay.work_date }}</strong>
+                    <div class="muted" style="font-size:0.76rem;">
+                      مداخيل: <bdi class="num-ltr">{{ formatMi(dailyFocusDay.salesMi) }}</bdi>
+                      • مصاريف+أجور: <bdi class="num-ltr">{{ formatMi(dailyFocusDay.expensesMi + dailyFocusDay.wagesMi) }}</bdi>
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <strong :style="{ color: dailyFocusDay.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                      <bdi class="num-ltr">{{ formatMi(dailyFocusDay.netMi) }}</bdi> مي
+                    </strong>
+                    <button
+                      v-if="dailyFocusDay.shifts.length"
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      @click="openShiftDetail(dailyFocusDay.shifts[0], dailyFocusDay.shifts)"
+                    >
+                      تفاصيل
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <!-- ب) الأرشيف السنوي والرسم البياني للأشهر -->
+            <template v-else>
+              <div class="cc-year-switcher">
+                <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(-1)" :disabled="archiveLoading">السنة السابقة</button>
+                <div class="cc-year-label">{{ archiveYear }}</div>
+                <button type="button" class="cc-year-nav cc-tap" @click="changeArchiveYear(1)" :disabled="archiveLoading">السنة التالية</button>
+              </div>
+
+              <div class="grid-3-inline" style="margin-bottom:12px;">
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem;" :style="{ color: archiveYearTotals.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                    {{ formatMi(archiveYearTotals.netMi) }}
+                  </div>
+                  <div class="stat-lbl">ربح {{ archiveYear }} (مي)</div>
+                </div>
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--primary);">{{ formatMi(archiveYearTotals.salesMi) }}</div>
+                  <div class="stat-lbl">المداخيل (مي)</div>
+                </div>
+                <div class="stat" style="padding:10px 4px;">
+                  <div class="stat-val num-ltr" style="font-size:0.9rem; color:var(--danger);">{{ formatMi(archiveYearTotals.expensesMi) }}</div>
+                  <div class="stat-lbl">المصاريف (مي)</div>
+                </div>
+              </div>
+
+              <div class="cc-chart-wrap">
+                <div class="cc-segment three" style="margin-bottom:10px;">
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'net' }" @click="archiveMetric = 'net'">الربح</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'sales' }" @click="archiveMetric = 'sales'">المداخيل</button>
+                  <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveMetric === 'expenses' }" @click="archiveMetric = 'expenses'">المصاريف</button>
+                </div>
+
+                <div v-if="archiveLoading" class="muted" style="text-align:center; padding:45px 0;">جارٍ تحميل بيانات {{ archiveYear }}...</div>
+                <template v-else>
+                  <svg viewBox="0 0 360 165" class="cc-chart-svg" role="img" aria-label="رسم بياني للأشهر">
+                    <line x1="6" :y1="archiveChart.zeroY" x2="354" :y2="archiveChart.zeroY" stroke="#e5e7eb" stroke-width="1.2" />
+                    <g
+                      v-for="bar in archiveChart.bars"
+                      :key="bar.monthKey"
+                      style="cursor:pointer;"
+                      @click="archiveSelectedMonth = bar.monthKey"
+                    >
+                      <rect :x="bar.slotX" y="4" :width="bar.slotW" height="156" fill="transparent" />
+                      <rect
+                        v-if="archiveSelectedMonth === bar.monthKey"
+                        :x="bar.slotX + 1"
+                        y="6"
+                        :width="bar.slotW - 2"
+                        height="152"
+                        rx="6"
+                        fill="#f0fdfa"
+                      />
+                      <rect
+                        :x="bar.x"
+                        :y="bar.y"
+                        :width="bar.w"
+                        :height="bar.h"
+                        rx="4"
+                        :fill="bar.color"
+                        :opacity="archiveSelectedMonth === bar.monthKey ? 1 : (bar.hasData ? 0.78 : 0.22)"
+                      />
+                      <text
+                        :x="bar.cx"
+                        y="153"
+                        text-anchor="middle"
+                        font-size="8.5"
+                        :font-weight="archiveSelectedMonth === bar.monthKey ? '800' : '600'"
+                        :fill="archiveSelectedMonth === bar.monthKey ? '#0a544e' : '#6b7280'"
+                      >
+                        {{ bar.shortName }}
+                      </text>
+                    </g>
+                  </svg>
+
+                  <div v-if="archiveFocusMonth" class="cc-chart-focus">
+                    <div>
+                      <strong>{{ archiveFocusMonth.label }}</strong>
+                      <div class="muted" style="font-size:0.76rem;">
+                        مداخيل: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.salesMi) }}</bdi>
+                        • مصاريف: <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.expensesMi) }}</bdi>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <strong :style="{ color: archiveFocusMonth.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                        <bdi class="num-ltr">{{ formatMi(archiveFocusMonth.netMi) }}</bdi> مي
+                      </strong>
+                      <button
+                        v-if="archiveFocusMonth.hasData"
+                        type="button"
+                        class="btn btn-sm btn-primary"
+                        @click="openArchiveMonthDetail(archiveFocusMonth)"
+                      >
+                        تفاصيل
+                      </button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+
+              <strong style="display:block; margin-bottom:8px;">الأشهر المسجّلة في {{ archiveYear }} ({{ archiveActiveMonths.length }})</strong>
+              <div v-if="!archiveLoading && !archiveActiveMonths.length" class="card" style="text-align:center;">
+                <p class="muted">لا توجد بيانات مسجّلة في سنة {{ archiveYear }}.</p>
+              </div>
+
+              <div
+                v-for="m in archiveActiveMonths"
+                :key="m.monthKey"
+                class="cc-archive-row cc-tap"
+                @click="openArchiveMonthDetail(m)"
+              >
+                <div>
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <strong style="font-size:0.95rem;">{{ m.label }}</strong>
+                    <span v-if="m.monthKey === currentServerMonth" class="badge badge-info">الشهر الحالي</span>
+                  </div>
+                  <div class="muted" style="font-size:0.78rem; margin-top:3px;">
+                    مداخيل: <strong><bdi class="num-ltr">{{ formatMi(m.salesMi) }}</bdi></strong>
+                    • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(m.expensesMi) }}</bdi></strong>
+                  </div>
+                </div>
+                <div style="text-align:left; flex-shrink:0;">
+                  <strong :style="{ color: m.netMi >= 0 ? 'var(--ok)' : 'var(--danger)', display: 'block' }">
+                    <bdi class="num-ltr">{{ formatMi(m.netMi) }}</bdi> مي
+                  </strong>
+                  <span class="muted" style="font-size:0.74rem; font-weight:700;">عرض ⬅</span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- ==================== 2.5 صفحة تفاصيل اليومية المستقلة ==================== -->
+        <section v-if="tab === 'shift_detail' && detailShift.shift">
+          <div v-if="detailShift.dayShifts.length > 1" class="cc-segment" style="margin-bottom:10px;">
+            <button
+              v-for="ds in detailShift.dayShifts"
+              :key="ds.id"
+              type="button"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: detailShift.shift.id === ds.id }"
+              @click="selectDetailDayShift(ds)"
+            >
+              {{ shiftTypeLabel(ds.shift_type) }}<span v-if="!isOwnerOnly && ds.worker_name_snapshot"> • {{ ds.worker_name_snapshot }}</span>
+            </button>
+          </div>
+
+          <div class="cc-detail-hero">
+            <div class="row" style="margin-bottom:8px;">
+              <div>
+                <div style="font-size:0.95rem; font-weight:800;">
+                  📅 {{ formatWorkDateAr(detailShift.shift.work_date) }}
+                </div>
+                <div style="font-size:0.78rem; opacity:0.9; margin-top:2px;">
+                  <bdi class="num-ltr">{{ detailShift.shift.work_date }}</bdi>
+                  <template v-if="!isOwnerOnly">
+                    • {{ shiftTypeLabel(detailShift.shift.shift_type) }}
+                    • {{ detailShift.shift.worker_name_snapshot }}
+                  </template>
+                </div>
+              </div>
+              <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+                <span v-if="detailShift.shift.settled" class="badge badge-ok" style="background:#fff; color:var(--ok);">مُسوّاة</span>
+                <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff;">
+                  {{ shiftStatusBadge(detailShift.shift.status).label }}
+                </span>
+              </div>
+            </div>
+
+            <div style="text-align:center; padding:4px 0;">
+              <div style="font-size:0.76rem; opacity:0.88;">الصافي المودع</div>
+              <div style="font-size:1.65rem; font-weight:800;">
+                <bdi class="num-ltr">{{ formatMi(shiftNetMi(detailShift.shift)) }}</bdi>
+                <small style="font-size:0.85rem; opacity:0.9;">مي</small>
+              </div>
+            </div>
+
+            <div class="cc-detail-metrics">
+              <div>
+                <span class="lbl">المبيعات</span>
+                <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.sales_total_mi) }}</bdi></strong>
+              </div>
+              <div>
+                <span class="lbl">المصاريف</span>
+                <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.expenses_total_mi) }}</bdi></strong>
+              </div>
+              <div>
+                <span class="lbl">الأجر</span>
+                <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.wage_mi || 0) }}</bdi></strong>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="detailShift.shift.reopen_reason" class="cc-alert danger" style="font-size:0.84rem;">
+            <strong>سبب إعادة الفتح:</strong> {{ detailShift.shift.reopen_reason }}
+          </div>
+          <div v-if="detailShift.shift.note" class="card" style="padding:10px 12px; background:#f9fafb; font-size:0.86rem;">
+            <strong class="muted">ملاحظة:</strong> {{ detailShift.shift.note }}
+          </div>
+
+          <div v-if="detailShift.loading" class="card" style="text-align:center; padding:24px;">
+            <span class="muted">جارٍ تحميل تفاصيل اليومية...</span>
+          </div>
+
+          <template v-else>
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <strong>المبيعات ({{ detailShift.sales.length }})</strong>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(detailShift.shift.sales_total_mi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="!detailShift.sales.length" class="muted" style="font-size:0.84rem;">لا توجد مبيعات مسجّلة.</div>
+              <div
+                v-for="ln in detailShift.sales"
+                :key="ln.id"
+                class="row"
+                style="padding:7px 0; border-bottom:1px solid var(--border); font-size:0.9rem;"
+              >
+                <div>
+                  <strong>{{ ln.product_name_snapshot }}</strong>
+                  <div class="muted" style="font-size:0.75rem;">
+                    <bdi class="num-ltr">{{ ln.qty }}</bdi> {{ ln.sale_unit_snapshot || "وحدة" }} × <bdi class="num-ltr">{{ formatMi(ln.unit_price_mi) }}</bdi> مي
+                  </div>
+                </div>
+                <strong style="color:var(--primary-dark);"><bdi class="num-ltr">{{ formatMi(ln.line_total_mi) }}</bdi> مي</strong>
+              </div>
+            </div>
+
+            <div
+              v-if="detailShift.shift.handover_data && (detailShift.shift.handover_data.coffee || detailShift.shift.handover_data.items?.length)"
+              class="card"
+            >
+              <strong style="display:block; margin-bottom:8px;">📦 جرد الوردية (المستلم ← الباقي)</strong>
+
+              <div
+                v-if="detailShift.shift.handover_data.coffee"
+                style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:11px; padding:10px; margin-bottom:10px; font-size:0.84rem;"
+              >
+                <div class="row" style="margin-bottom:4px;">
+                  <strong>☕ {{ detailShift.shift.handover_data.coffee.stock_item_name || "بن قهوة" }}</strong>
+                  <span class="badge badge-info">
+                    الدوزة <bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.yield_per_kg }}</bdi> / كغ
+                  </span>
+                </div>
+                <div class="muted" style="font-size:0.78rem; line-height:1.7;">
+                  المستلم: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.opening_grams) }}</bdi> غ</strong>
+                  <span v-if="detailShift.shift.handover_data.coffee.refills_grams > 0">
+                    • تزويد: <strong style="color:var(--primary-dark);"><bdi class="num-ltr">+{{ formatMi(detailShift.shift.handover_data.coffee.refills_grams) }}</bdi> غ</strong>
+                  </span>
+                  • الباقي: <strong><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.closing_grams) }}</bdi> غ</strong>
+                  <br />
+                  المستهلك: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(detailShift.shift.handover_data.coffee.consumed_grams) }}</bdi> غ</strong>
+                  ← <strong style="color:var(--primary-dark);"><bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.total_cups }}</bdi> قهوة</strong>
+                  <span v-if="detailShift.shift.handover_data.coffee.mode === 'weight_split'">
+                    ({{ detailShift.shift.handover_data.coffee.base_product_name || "أساسي" }}: <bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.base_cups }}</bdi> • أخرى: <bdi class="num-ltr">{{ detailShift.shift.handover_data.coffee.other_cups }}</bdi>)
+                  </span>
+                </div>
+                <div
+                  v-if="Number(detailShift.shift.handover_data.coffee.opening_diff_grams || 0) !== 0"
+                  style="margin-top:5px; padding:4px 8px; border-radius:7px; background:var(--warn-soft); color:#92400e; font-size:0.75rem; font-weight:700;"
+                >
+                  ⚠️ فارق استلام عن الوردية السابقة:
+                  <bdi class="num-ltr">{{ Number(detailShift.shift.handover_data.coffee.opening_diff_grams) > 0 ? '+' : '' }}{{ formatMi(detailShift.shift.handover_data.coffee.opening_diff_grams) }} غ</bdi>
+                </div>
+                <div
+                  v-if="detailShift.shift.handover_data.coffee.refills_log?.length"
+                  class="muted"
+                  style="font-size:0.73rem; margin-top:4px; padding-top:4px; border-top:1px dashed #99f6e4;"
+                >
+                  سجل التزويد:
+                  <span v-for="(rf, rIdx) in detailShift.shift.handover_data.coffee.refills_log" :key="rIdx" style="margin-left:8px;">
+                    +<bdi class="num-ltr">{{ formatMi(rf.qty) }}</bdi> غ (<bdi class="num-ltr">{{ rf.time }}</bdi>)
+                  </span>
+                </div>
+              </div>
+
+              <div
+                v-for="(it, idx) in (detailShift.shift.handover_data.items || [])"
+                :key="idx"
+                style="padding:7px 0; border-bottom:1px solid var(--border); font-size:0.84rem;"
+              >
+                <div class="row" style="margin-bottom:3px;">
+                  <strong>{{ it.name }}</strong>
+                  <strong style="color:var(--ok);">مباع: <bdi class="num-ltr">{{ it.consumed_qty }}</bdi> {{ it.unit }}</strong>
+                </div>
+                <div class="muted" style="font-size:0.76rem;">
+                  المستلم: <bdi class="num-ltr">{{ it.opening_qty }}</bdi>
+                  <span v-if="it.added_qty > 0"> • تزويد: <strong style="color:var(--primary-dark);"><bdi class="num-ltr">+{{ it.added_qty }}</bdi></strong></span>
+                  • الباقي: <bdi class="num-ltr">{{ it.closing_qty }}</bdi>
+                </div>
+                <div
+                  v-if="Number(it.opening_diff || 0) !== 0"
+                  style="margin-top:3px; font-size:0.74rem; color:#92400e; font-weight:700;"
+                >
+                  ⚠️ فارق استلام عن الوردية السابقة:
+                  <bdi class="num-ltr">{{ Number(it.opening_diff) > 0 ? '+' : '' }}{{ it.opening_diff }}</bdi> {{ it.unit }}
+                </div>
+                <div v-if="it.refills_log?.length" class="muted" style="font-size:0.72rem; margin-top:2px;">
+                  تفصيل التزويد:
+                  <span v-for="(rf, rIdx) in it.refills_log" :key="rIdx" style="margin-left:6px;">
+                    +<bdi class="num-ltr">{{ rf.qty }}</bdi> (<bdi class="num-ltr">{{ rf.time }}</bdi>)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <strong>المصاريف اليومية ({{ detailShift.expenses.length }})</strong>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(detailShift.shift.expenses_total_mi) }}</bdi> مي</strong>
+              </div>
+              <div v-if="!detailShift.expenses.length" class="muted" style="font-size:0.84rem;">لا توجد مصاريف مسجّلة.</div>
+              <div
+                v-for="ex in detailShift.expenses"
+                :key="ex.id"
+                class="row"
+                style="padding:7px 0; border-bottom:1px solid var(--border); font-size:0.9rem;"
+              >
+                <span>
+                  {{ ex.label }}
+                  <span v-if="ex.expense_time" class="muted num-ltr" style="font-size:0.76rem;">({{ ex.expense_time }})</span>
+                </span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(ex.amount_mi) }}</bdi> مي</strong>
+              </div>
+            </div>
+
+            <div v-if="detailShift.shift.settled" class="cc-alert" style="text-align:center; font-size:0.84rem;">
+              🔒 هذه اليومية مُسوّاة في حساب العامل ولا يمكن تعديلها أو حذفها.
+            </div>
+            <div v-else-if="canWrite" class="card" style="padding:12px;">
+              <div
+                v-if="detailShift.shift.status === 'pending'"
+                class="cc-detail-actions"
+                :class="!isOwnerOnly && !detailShift.shift.is_owner_shift ? 'cols-3' : 'cols-2'"
+              >
+                <button class="btn btn-primary" @click="openApproveShiftModal(detailShift.shift)" :disabled="busy">✓ اعتماد</button>
+                <button
+                  v-if="!isOwnerOnly && !detailShift.shift.is_owner_shift"
+                  class="btn btn-warn"
+                  @click="reopenShiftAction(detailShift.shift)"
+                  :disabled="busy"
+                >
+                  ↩️ إرجاع للعامل
+                </button>
+                <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
+              </div>
+
+              <div
+                v-else-if="detailShift.shift.status === 'approved'"
+                class="cc-detail-actions"
+                :class="!isOwnerOnly && !detailShift.shift.is_owner_shift ? 'cols-3' : 'cols-2'"
+              >
+                <button class="btn btn-primary" @click="openShiftModal(detailShift.shift)" :disabled="busy">✏️ تعديل</button>
+                <button
+                  v-if="!isOwnerOnly && !detailShift.shift.is_owner_shift"
+                  class="btn btn-warn"
+                  @click="reopenShiftAction(detailShift.shift)"
+                  :disabled="busy"
+                >
+                  ↩️ إرجاع للعامل
+                </button>
+                <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
+              </div>
+
+              <div v-else class="cc-detail-actions cols-2">
+                <button class="btn btn-primary" @click="openShiftModal(detailShift.shift)" :disabled="busy">✏️ تعديل وحفظ</button>
+                <button class="btn btn-danger-soft" @click="deleteShiftAction(detailShift.shift)" :disabled="busy">🗑️ حذف</button>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <!-- ==================== 3. المخزن (الكميات والجرد | فواتير الشراء) ==================== -->
+        <section v-if="tab === 'stock' && hasFeature('stock')">
+          <div
+            class="cc-summary-row cc-tap"
+            style="margin-bottom:10px;"
+            @click="stockSubTab = 'items'; stockFilter = stockSummary.lowCount > 0 ? 'low' : 'all'"
+          >
+            <div class="cc-summary-right">
+              <div class="cc-summary-ico">📦</div>
+              <div>
+                <div class="muted" style="font-size:0.78rem;">المخزون الموجود ({{ stockSummary.count }} مادة)</div>
+                <strong style="font-size:1.02rem;"><bdi class="num-ltr">{{ formatMi(stockSummary.totalValueMi) }}</bdi> مي</strong>
+              </div>
+            </div>
+            <span
+              class="badge"
+              :class="stockSummary.count === 0 ? '' : (stockSummary.lowCount > 0 ? 'badge-warn' : 'badge-ok')"
+              :style="stockSummary.count === 0 ? 'background:#f3f4f6; color:var(--muted);' : ''"
+            >
+              {{ stockSummary.count === 0 ? "المخزن فارغ" : (stockSummary.lowCount > 0 ? `${stockSummary.lowCount} نواقص` : "المخزون جيد") }}
+            </span>
+          </div>
+
+          <div class="cc-segment">
+            <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'items' }" @click="navigateTab('stock', 'items')">
+              الكميات والجرد ({{ stockItems.length }})
+            </button>
+            <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'invoices' }" @click="navigateTab('stock', 'invoices')">
+              فواتير الشراء
+              <span v-if="pendingInvoices.length" class="badge badge-warn">{{ pendingInvoices.length }}</span>
+            </button>
+          </div>
+
+          <!-- 3.1 الكميات والجرد فقط -->
+          <div v-if="stockSubTab === 'items'">
+            <div class="cc-chips" style="margin-bottom:10px;">
+              <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'all' }" @click="stockFilter = 'all'">
+                الكل ({{ stockItems.length }})
+              </button>
+              <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'low' }" @click="stockFilter = 'low'">
+                النواقص ({{ stockSummary.lowCount }})
+              </button>
+            </div>
+
+            <div v-if="!filteredStockItems.length" class="card" style="text-align:center; padding:18px 12px;">
+              <p class="muted" style="margin:0 0 12px;">
+                {{ stockFilter === 'low' ? "لا توجد نواقص حالياً." : "المخزن فارغ — أضف المواد من «الإعدادات ← القهوة والسلع» لتظهر هنا." }}
+              </p>
+              <button
+                v-if="canWrite && stockFilter === 'all' && !stockItems.length"
+                type="button"
+                class="btn btn-primary"
+                @click="navigateTab('settings', 'catalog')"
+              >
+                ⚙️ فتح إعدادات القهوة والسلع
+              </button>
+            </div>
+
+            <div
+              v-for="st in filteredStockItems"
+              :key="st.id"
+              class="cc-stock-row cc-tap"
+              :class="{ inactive: !st.active }"
+              @click="openStockDetail(st)"
+            >
+              <div>
+                <div style="font-weight:700; font-size:0.95rem;">
+                  {{ st.name }}
+                  <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
+                </div>
+                <div class="muted" style="font-size:0.76rem;">اضغط للجرد والتالف وسجل التحركات</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span
+                  class="badge"
+                  :class="(st.low_threshold > 0 && st.current_qty <= st.low_threshold) ? 'badge-danger' : 'badge-ok'"
+                >
+                  <bdi class="num-ltr">{{ st.current_qty }}</bdi> {{ st.unit }}
+                </span>
+                <span class="muted" style="font-weight:700;">⬅</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3.2 فواتير الشراء -->
+          <div v-if="stockSubTab === 'invoices'">
+            <div v-if="totalUnpaidCreditMi > 0" class="cc-alert" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <strong style="display:block;">مجموع كريدي المزوّدين غير الخالص</strong>
+                <span style="font-size:0.78rem;">{{ unpaidCreditInvoices.length }} فاتورة تنتظر الخلاص</span>
+              </div>
+              <strong style="color:var(--danger); font-size:1rem;">
+                <bdi class="num-ltr">{{ formatMi(totalUnpaidCreditMi) }}</bdi> مي
+              </strong>
+            </div>
+
+            <!-- فواتير تنتظر الاعتماد -->
+            <div v-if="pendingInvoices.length" style="margin-bottom:14px;">
+              <strong style="display:block; margin-bottom:8px; color:var(--warn);">فواتير للمراجعة ({{ pendingInvoices.length }})</strong>
+              <div v-for="inv in pendingInvoices" :key="inv.id" class="card" style="border-right:4px solid var(--warn);">
+                <div class="row" style="margin-bottom:6px;">
+                  <div>
+                    <strong>فاتورة #<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> — {{ inv.supplier_name }}
+                    <span class="muted num-ltr" style="margin-right:6px;">{{ inv.work_date }}</span>
+                  </div>
+                  <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+                </div>
+                <div class="muted" style="margin-bottom:8px;">
+                  الدفع: <strong>{{ paymentSourceLabel(inv.payment_source) }}</strong>
+                  <span v-if="!isOwnerOnly"> • {{ inv.worker_name_snapshot }}</span>
+                  <span v-if="inv.note" style="display:block;">ملاحظة: {{ inv.note }}</span>
+                </div>
+                <div class="row">
+                  <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
+                  <div class="row" v-if="canWrite">
+                    <button class="btn btn-sm btn-primary" @click="approveInvoiceAction(inv)" :disabled="busy">اعتماد</button>
+                    <button class="btn btn-sm btn-danger-soft" @click="rejectInvoiceAction(inv)" :disabled="busy">رفض</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- فواتير كريدي غير خالصة من أشهر سابقة -->
+            <div v-if="olderUnpaidCreditInvoices.length" style="margin-bottom:14px;">
+              <strong style="display:block; margin-bottom:8px; color:var(--danger);">
+                كريدي غير خالص من أشهر سابقة ({{ olderUnpaidCreditInvoices.length }})
+              </strong>
+              <div
+                v-for="inv in olderUnpaidCreditInvoices"
+                :key="inv.id"
+                class="card"
+                style="border-right:4px solid var(--danger);"
+              >
+                <div class="row" style="margin-bottom:6px;">
+                  <div>
+                    <strong>#<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> {{ inv.supplier_name }}
+                    <span class="muted num-ltr" style="margin-right:6px;">{{ inv.work_date }}</span>
+                  </div>
+                  <span class="badge" :class="invoiceCreditBadge(inv).cls">{{ invoiceCreditBadge(inv).label }}</span>
+                </div>
+                <div class="muted" style="margin-bottom:8px; font-size:0.84rem;">
+                  المبلغ: <strong><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+                  <template v-if="Number(inv.paid_amount_mi || 0) > 0">
+                    • خالص: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(inv.paid_amount_mi) }}</bdi></strong>
+                    • الباقي: <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(inv)) }}</bdi> مي</strong>
+                  </template>
+                </div>
+                <div class="row">
+                  <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
+                  <div class="row" v-if="canWrite" style="gap:6px;">
+                    <button class="btn btn-sm btn-primary" @click="openPayCreditModal(inv)" :disabled="busy">💰 خلاص</button>
+                    <button v-if="!inv.settled" class="btn btn-sm btn-danger-soft" @click="deleteInvoiceAction(inv)" :disabled="busy">حذف</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- فواتير الشهر الحالي -->
+            <div class="row" style="margin-bottom:8px;">
+              <strong>فواتير {{ currentMonthLabel }} ({{ visibleMonthInvoices.length }})</strong>
+            </div>
+
+            <div v-if="!visibleMonthInvoices.length" class="card" style="text-align:center;">
+              <p class="muted">لا توجد فواتير شراء مسجّلة في شهر {{ currentMonthLabel }}.</p>
+            </div>
+            <div
+              v-for="inv in visibleMonthInvoices"
+              :key="inv.id"
+              class="card"
+              :style="isUnpaidCreditInvoice(inv) ? 'border-right:4px solid var(--danger);' : ''"
+            >
+              <div class="row" style="margin-bottom:6px;">
+                <div>
+                  <strong>#<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> {{ inv.supplier_name }}
+                  <span class="muted num-ltr" style="margin-right:6px;">{{ inv.work_date }}</span>
+                </div>
+                <div class="row" style="gap:4px;">
+                  <span v-if="!isOwnerOnly && inv.settled" class="badge badge-ok">مُسوّاة</span>
+                  <span v-if="inv.status === 'approved' && inv.payment_source === 'supplier_credit'" class="badge" :class="invoiceCreditBadge(inv).cls">
+                    {{ invoiceCreditBadge(inv).label }}
+                  </span>
+                  <span v-else-if="!isOwnerOnly || inv.status !== 'approved'" class="badge" :class="invoiceStatusBadge(inv.status).cls">
+                    {{ invoiceStatusBadge(inv.status).label }}
+                  </span>
+                </div>
+              </div>
+              <div class="muted" style="margin-bottom:8px; font-size:0.84rem;">
+                المبلغ: <strong><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+                • {{ paymentSourceLabel(inv.payment_source) }}
+                <span v-if="!isOwnerOnly"> • {{ inv.worker_name_snapshot }}</span>
+                <div v-if="inv.status === 'approved' && inv.payment_source === 'supplier_credit' && Number(inv.paid_amount_mi || 0) > 0 && invoiceRemainingMi(inv) > 0" style="margin-top:3px;">
+                  خالص: <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(inv.paid_amount_mi) }}</bdi> مي</strong>
+                  • الباقي: <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(inv)) }}</bdi> مي</strong>
+                </div>
+              </div>
+              <div class="row">
+                <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
+                <div class="row" v-if="canWrite" style="gap:6px;">
+                  <button
+                    v-if="isUnpaidCreditInvoice(inv)"
+                    class="btn btn-sm btn-primary"
+                    @click="openPayCreditModal(inv)"
+                    :disabled="busy"
+                  >
+                    💰 خلاص
+                  </button>
+                  <template v-if="!inv.settled">
+                    <button v-if="inv.status === 'pending'" class="btn btn-sm btn-primary" @click="approveInvoiceAction(inv)" :disabled="busy">اعتماد</button>
+                    <button v-if="inv.status === 'pending'" class="btn btn-sm btn-danger-soft" @click="rejectInvoiceAction(inv)" :disabled="busy">رفض</button>
+                    <button v-if="inv.status === 'approved'" class="btn btn-sm btn-danger-soft" @click="deleteInvoiceAction(inv)" :disabled="busy">حذف</button>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 4. الإعدادات (القهوة والسلع | العمال | المقهى) ==================== -->
+        <section v-if="tab === 'settings'">
+          <div class="cc-segment" :class="{ three: !isOwnerOnly }">
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'catalog' }"
+              @click="navigateTab('settings', 'catalog')"
+            >
+              القهوة والسلع
+            </button>
+            <button
+              v-if="!isOwnerOnly"
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'workers' }"
+              @click="navigateTab('settings', 'workers')"
+            >
+              العمال ({{ activeWorkers.length }})
+            </button>
+            <button
+              class="cc-seg-btn cc-tap"
+              :class="{ active: settingsSubTab === 'cafe' }"
+              @click="navigateTab('settings', 'cafe')"
+            >
+              المقهى
+            </button>
+          </div>
+
+          <!-- 4.1 إعدادات القهوة والسلع والمخزن الموحّدة -->
+          <div v-if="settingsSubTab === 'catalog'">
+            <cafe-setup
+              ref="cafeSetupRef"
+              :cafe="cafe"
+              :products="products"
+              :stock-items="stockItems"
+              :can-write="canWrite"
+              @saved="refreshAll(false)"
+              @notify="notify($event.text, $event.type)"
+              @modal-open="pushHistoryGuard()"
+            ></cafe-setup>
+          </div>
+
+          <!-- 4.2 إعدادات العمال -->
+          <div v-if="settingsSubTab === 'workers' && !isOwnerOnly">
+            <div v-if="!activeWorkers.length" class="card" style="text-align:center;">
+              <p class="muted">لا يوجد عمال نشطون في النمط الحالي.</p>
+            </div>
+
+            <div v-for="w in activeWorkers" :key="w.id" class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div>
+                  <strong style="font-size:1.05rem;">{{ w.display_name }}</strong>
+                  <span class="badge badge-info ltr" style="margin-right:6px;">{{ w.slot }}</span>
+                  <span v-if="!w.user_id" class="badge" style="background:#f3f4f6; color:var(--muted); margin-right:4px;">دون حساب</span>
+                </div>
+                <span class="muted">الأجر: <strong><bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي</strong></span>
+              </div>
+
+              <div class="muted" style="font-size:0.8rem; margin-bottom:10px;">
+                رمز دخول المقهى: <strong class="ltr">{{ cafe.code }}</strong>
+                • المقعد: <strong class="ltr">{{ w.slot }}</strong>
+              </div>
+
+              <div class="row" v-if="canWrite" style="gap:6px;">
+                <button class="btn btn-sm btn-primary" style="flex:1;" @click="openEditWorkerModal(w)" :disabled="busy">الاسم والأجر</button>
+                <button v-if="w.user_id" class="btn btn-sm btn-outline" style="flex:1;" @click="openPinModal(w)" :disabled="busy">تغيير PIN</button>
+                <button class="btn btn-sm btn-warn" style="flex:1;" @click="openResetModal(w)" :disabled="busy">تصفير لعامل جديد</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4.3 معلومات المقهى والحساب -->
+          <div v-if="settingsSubTab === 'cafe'">
+            <div v-if="canWrite && !ownerWorksInShift" class="card" style="padding:12px;">
+              <button class="btn btn-primary btn-block cc-tap" @click="navigateTab('cassa')">
+                ☕ {{ cassaDraft.hasData ? "متابعة كاسة الطوارئ" : "فتح كاسة المالك (طوارئ)" }}
+              </button>
+            </div>
+
+            <div class="card">
+              <h3 style="margin:0 0 10px;">معلومات المقهى</h3>
+              <div class="muted" style="line-height:1.95;">
+                الاسم: <strong>{{ cafeDisplayTitle }}</strong><br />
+                <template v-if="!isOwnerOnly">
+                  رمز الدخول للعمال: <strong class="ltr">{{ cafe.code }}</strong><br />
+                </template>
+                نمط العمل: <strong>{{ WORK_PATTERNS[cafe.work_pattern] || cafe.work_pattern }}</strong><br />
+                <template v-if="!isOwnerOnly && hasFeature('stock')">
+                  فواتير المخزن للعمال:
+                  <strong>{{ cafe.settings?.worker_invoices_enabled ? "مفعّلة (من المشرف)" : "غير مفعّلة" }}</strong><br />
+                </template>
+                نهاية الاشتراك: <strong>{{ formatDate(cafe.subscription_until) }}</strong>
+                ({{ subDaysLeft > 0 ? `متبقي ${subDaysLeft} يوم` : "منتهي" }})
+              </div>
+              <div class="chip-grid" style="margin-top:10px;">
+                <span
+                  v-for="[key, lbl] in visibleFeatureEntries"
+                  :key="key"
+                  class="badge"
+                  :class="hasFeature(key) ? 'badge-ok' : ''"
+                  :style="hasFeature(key) ? '' : 'background:#f3f4f6;color:#9ca3af;'"
+                >
+                  {{ lbl }}
+                </span>
+              </div>
+            </div>
+
+            <div v-if="hasFeature('trial_feedback') && canWrite" class="card">
+              <h3 style="margin:0 0 8px;">إرسال ملاحظة للمشرف العام</h3>
+              <form @submit.prevent="sendFeedback">
+                <div class="field">
+                  <textarea v-model.trim="feedbackNote" rows="3" maxlength="500" required placeholder="اكتب أي اقتراح أو مشكلة واجهتك..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" :disabled="busy || feedbackNote.length < 3">إرسال الملاحظة</button>
+              </form>
+            </div>
+
+            <div class="card" style="display:grid; gap:8px;">
+              <a v-if="isSuperAdmin" href="./super-admin.html" class="btn btn-outline btn-block" style="text-align:center;">
+                🛡️ العودة إلى لوحة المشرف العام
+              </a>
+              <button class="btn btn-outline btn-block" @click="openAuditLogModal" :disabled="busy">
+                🛡️ سجل الحركات والرقابة
+              </button>
+              <button class="btn btn-outline btn-block" @click="refreshAll(true)" :disabled="busy">
+                <span :class="{ 'cc-spinning': refreshing }">🔄</span> {{ refreshing ? "جارٍ التحديث..." : "تحديث البيانات" }}
+              </button>
+              <button class="btn btn-danger-soft btn-block" @click="logout">🚪 تسجيل الخروج</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- الشريط السفلي الثابت (4 أبواب منطقية) -->
+      <nav class="cc-bottom-nav" :class="{ 'cols-3': !hasFeature('stock') }">
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'home' }" @click="navigateTab('home')">
+          <span class="ico">🏠</span>
+          <span>الرئيسية</span>
+        </button>
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'accounting' }" @click="navigateTab('accounting')">
+          <span v-if="pendingShifts.length" class="cc-nav-dot">{{ pendingShifts.length }}</span>
+          <span class="ico">📊</span>
+          <span>المحاسبة</span>
+        </button>
+        <button
+          v-if="hasFeature('stock')"
+          class="cc-nav-btn cc-tap"
+          :class="{ active: activeBottomNav === 'stock' }"
+          @click="navigateTab('stock')"
+        >
+          <span v-if="pendingInvoices.length" class="cc-nav-dot">{{ pendingInvoices.length }}</span>
+          <span class="ico">📦</span>
+          <span>المخزن</span>
+        </button>
+        <button class="cc-nav-btn cc-tap" :class="{ active: activeBottomNav === 'settings' }" @click="navigateTab('settings')">
+          <span class="ico">⚙️</span>
+          <span>الإعدادات</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== النوافذ السفلية المنبثقة (Modals) ==================== -->
+
+    <!-- نافذة المساعدة الذكية حسب الصفحة (Aide) -->
+    <div v-if="helpModal.open" class="modal-backdrop" style="z-index:75;" @click.self="helpModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">💡 دليل الاستخدام والمساعدة</h3>
+          <button type="button" class="btn btn-sm btn-outline" @click="helpModal.open = false">إغلاق</button>
+        </div>
+
+        <div class="cc-segment" style="margin-bottom:10px;">
+          <button
+            type="button"
+            class="cc-seg-btn cc-tap"
+            :class="{ active: helpModal.view === 'current' }"
+            @click="helpModal.view = 'current'"
+          >
+            📖 شرح الصفحات
+          </button>
+          <button
+            type="button"
+            class="cc-seg-btn cc-tap"
+            :class="{ active: helpModal.view === 'quickstart' }"
+            @click="helpModal.view = 'quickstart'"
+          >
+            🚀 البداية لأول مرّة
+          </button>
+        </div>
+
+        <!-- أ) شرح حسب الصفحة -->
+        <template v-if="helpModal.view === 'current'">
+          <div class="cc-chips" style="margin-bottom:10px;">
+            <button
+              v-for="tp in HELP_TOPICS"
+              :key="tp.id"
+              type="button"
+              class="cc-chip cc-tap"
+              :class="{ active: helpModal.topic === tp.id }"
+              @click="selectHelpTopic(tp.id)"
+            >
+              {{ tp.label }}
+            </button>
+          </div>
+
+          <div style="max-height:56vh; overflow-y:auto;">
+            <div
+              v-for="(blk, idx) in currentHelpData.blocks"
+              :key="idx"
+              class="cc-help-card"
+              :class="{ highlighted: blk.highlight }"
+            >
+              <div class="cc-help-title">
+                <span>{{ blk.heading }}</span>
+                <span v-if="blk.highlight" class="badge badge-ok" style="font-size:0.68rem;">صفحتك الحالية</span>
+              </div>
+              <ul class="cc-help-list">
+                <li v-for="(line, lIdx) in blk.items" :key="lIdx" v-html="line"></li>
+              </ul>
+            </div>
+          </div>
+
+          <button
+            v-if="currentHelpData.actionTab"
+            type="button"
+            class="btn btn-primary btn-block"
+            style="margin-top:8px;"
+            @click="goFromHelp"
+          >
+            {{ currentHelpData.actionLabel }}
+          </button>
+        </template>
+
+        <!-- ب) خطوات البداية لأول مرّة -->
+        <template v-else>
+          <div style="max-height:58vh; overflow-y:auto;">
+            <div v-for="(st, idx) in QUICKSTART_STEPS" :key="idx" class="cc-help-step">
+              <div class="cc-help-num">{{ idx + 1 }}</div>
+              <div style="min-width:0; flex:1;">
+                <strong style="display:block; font-size:0.9rem; margin-bottom:2px;">{{ st.title }}</strong>
+                <div class="muted" style="font-size:0.81rem; line-height:1.55;">{{ st.desc }}</div>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            style="margin-top:8px;"
+            @click="helpModal.open = false; navigateTab('settings', 'catalog')"
+          >
+            ⚙️ ابدأ بضبط القهوة والسلع الآن ⬅
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- نافذة خلاص فاتورة كريدي مزوّد -->
+    <div v-if="payCreditModal.inv" class="modal-backdrop" style="z-index:66;" @click.self="payCreditModal.inv = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">💰 خلاص كريدي — فاتورة #<bdi class="num-ltr">{{ payCreditModal.inv.invoice_number }}</bdi></h3>
+          <button class="btn btn-sm btn-outline" @click="payCreditModal.inv = null">إغلاق</button>
+        </div>
+
+        <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:10px;">
+          <div class="row" style="margin-bottom:4px;">
+            <span>المزوّد:</span>
+            <strong>{{ payCreditModal.inv.supplier_name }}</strong>
+          </div>
+          <div class="row" style="margin-bottom:4px;">
+            <span>إجمالي الفاتورة:</span>
+            <strong><bdi class="num-ltr">{{ formatMi(payCreditModal.inv.total_amount_mi) }}</bdi> مي</strong>
+          </div>
+          <div v-if="Number(payCreditModal.inv.paid_amount_mi || 0) > 0" class="row" style="margin-bottom:4px;">
+            <span>الخالص سابقاً:</span>
+            <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(payCreditModal.inv.paid_amount_mi) }}</bdi> مي</strong>
+          </div>
+          <div class="row">
+            <span>الباقي للخلاص:</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(payCreditModal.inv)) }}</bdi> مي</strong>
+          </div>
+        </div>
+
+        <form @submit.prevent="submitPayCredit">
+          <div class="field">
+            <div class="row" style="margin-bottom:4px;">
+              <label style="margin:0;">المبلغ المدفوع الآن (مي) *</label>
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                style="padding:3px 8px; font-size:0.74rem;"
+                @click="payCreditModal.amount_mi_text = formatMi(invoiceRemainingMi(payCreditModal.inv))"
+              >
+                المبلغ كامل
+              </button>
+            </div>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="payCreditModal.amount_mi_text"
+              @input="payCreditModal.amount_mi_text = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800; font-size:1.05rem;"
+              placeholder="0"
+            />
+          </div>
+
+          <div class="field">
+            <label>في أي شهر يُحسب هذا المصروف؟</label>
+            <div v-if="payCreditModal.inv.month_key !== currentServerMonth" class="cc-segment" style="margin-bottom:0;">
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: payCreditModal.month_key === currentServerMonth }"
+                @click="payCreditModal.month_key = currentServerMonth"
+              >
+                شهر اليوم ({{ formatMonthArabic(currentServerMonth) }})
+              </button>
+              <button
+                type="button"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: payCreditModal.month_key === payCreditModal.inv.month_key }"
+                @click="payCreditModal.month_key = payCreditModal.inv.month_key"
+              >
+                شهر الفاتورة ({{ formatMonthArabic(payCreditModal.inv.month_key) }})
+              </button>
+            </div>
+            <div v-else class="muted" style="font-size:0.82rem; background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:8px 10px;">
+              سيُحسب تلقائياً في مصاريف شهر <strong>{{ currentMonthLabel }}</strong>.
+            </div>
+          </div>
+
+          <div class="field">
+            <label>ملاحظة (اختياري)</label>
+            <input type="text" v-model.trim="payCreditModal.note" maxlength="250" placeholder="مثلاً: دفعة أولى / خلاص نهائي" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy || inputToMi(payCreditModal.amount_mi_text) <= 0">
+            {{ busy ? "جارٍ التسجيل..." : "تأكيد الخلاص" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تفاصيل شهر من الأرشيف -->
+    <div v-if="archiveDetail.month" class="modal-backdrop" style="z-index:58;" @click.self="archiveDetail.month = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">أرشيف {{ archiveDetail.month.label }}</h3>
+          <button class="btn btn-sm btn-outline" @click="archiveDetail.month = null">إغلاق</button>
+        </div>
+
+        <div class="cc-segment three" style="margin-bottom:12px;">
+          <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'summary' }" @click="archiveDetail.subTab = 'summary'">الملخص</button>
+          <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'shifts' }" @click="archiveDetail.subTab = 'shifts'">اليوميات ({{ archiveDetail.shifts.length }})</button>
+          <button type="button" class="cc-seg-btn cc-tap" :class="{ active: archiveDetail.subTab === 'expenses' }" @click="archiveDetail.subTab = 'expenses'">الفواتير والقارّة</button>
+        </div>
+
+        <div v-if="archiveDetail.loading" class="muted" style="text-align:center; padding:24px 0;">جارٍ تحميل سجل الشهر...</div>
+
+        <div v-else-if="archiveDetail.subTab === 'summary'">
+          <div class="row" style="margin-bottom:6px;">
+            <span>إجمالي المبيعات</span>
+            <strong style="color:var(--ok);"><bdi class="num-ltr">+{{ formatMi(archiveDetail.month.salesMi) }}</bdi> مي</strong>
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <span>المصاريف اليومية</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.dailyExpensesMi) }}</bdi> مي</strong>
+          </div>
+          <div v-if="!isOwnerOnly || archiveDetail.month.wagesMi > 0" class="row" style="margin-bottom:6px;">
+            <span>أجور العمال</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.wagesMi) }}</bdi> مي</strong>
+          </div>
+          <div v-if="hasFeature('stock')" class="row" style="margin-bottom:6px;">
+            <span>فواتير المخزن المدفوعة</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.invoicesMi) }}</bdi> مي</strong>
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <span>المصاريف القارّة المدفوعة</span>
+            <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(archiveDetail.month.fixedPaidMi) }}</bdi> مي</strong>
+          </div>
+          <hr class="divider" />
+          <div class="row" style="font-size:1.05rem;">
+            <strong>صافي ربح الشهر</strong>
+            <strong :style="{ color: archiveDetail.month.netMi >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+              <bdi class="num-ltr">{{ formatMi(archiveDetail.month.netMi) }}</bdi> مي
+            </strong>
+          </div>
+          <div v-if="archiveDetail.month.fixedUnpaidMi > 0" class="muted" style="margin-top:6px;">
+            مصاريف قارّة غير مدفوعة: <bdi class="num-ltr">{{ formatMi(archiveDetail.month.fixedUnpaidMi) }}</bdi> مي
+          </div>
+        </div>
+
+        <div v-else-if="archiveDetail.subTab === 'shifts'">
+          <div v-if="!archiveDetail.shifts.length" class="muted" style="text-align:center; padding:16px 0;">لا توجد يوميات في هذا الشهر.</div>
+          <div
+            v-for="s in archiveDetail.shifts"
+            :key="s.id"
+            class="card cc-tap"
+            style="padding:10px; margin-bottom:8px;"
+            @click="openShiftDetail(s, archiveDetail.shifts)"
+          >
+            <div class="row" style="margin-bottom:4px;">
+              <div>
+                <strong class="num-ltr">{{ s.work_date }}</strong>
+                <span v-if="!isOwnerOnly" class="badge badge-info" style="margin-right:6px;">{{ shiftTypeLabel(s.shift_type) }}</span>
+                <span v-if="!isOwnerOnly" class="muted" style="margin-right:6px;">{{ s.worker_name_snapshot }}</span>
+              </div>
+              <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(shiftNetMi(s)) }}</bdi> مي</strong>
+            </div>
+            <div class="row">
+              <span class="muted" style="font-size:0.78rem;">
+                مبيعات: <bdi class="num-ltr">{{ formatMi(s.sales_total_mi) }}</bdi>
+                • مصاريف: <bdi class="num-ltr">{{ formatMi(s.expenses_total_mi) }}</bdi>
+              </span>
+              <span class="muted" style="font-size:0.75rem; font-weight:700;">التفاصيل ⬅</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-else>
+          <template v-if="hasFeature('stock')">
+            <strong style="display:block; margin-bottom:6px; font-size:0.86rem; color:var(--muted);">فواتير المخزن ({{ archiveDetail.invoices.length }})</strong>
+            <div v-if="!archiveDetail.invoices.length" class="muted" style="margin-bottom:12px;">لا توجد فواتير مخزن.</div>
+            <div v-for="inv in archiveDetail.invoices" :key="inv.id" class="card" style="padding:10px; margin-bottom:8px;">
+              <div class="row" style="margin-bottom:4px;">
+                <div><strong>#<bdi class="num-ltr">{{ inv.invoice_number }}</bdi></strong> {{ inv.supplier_name }} <span class="muted num-ltr">{{ inv.work_date }}</span></div>
+                <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+              </div>
+              <div class="row">
+                <span class="muted" style="font-size:0.78rem;">
+                  {{ paymentSourceLabel(inv.payment_source) }}
+                  <span v-if="inv.payment_source === 'supplier_credit'" class="badge" :class="invoiceCreditBadge(inv).cls" style="margin-right:4px;">
+                    {{ invoiceCreditBadge(inv).label }}
+                  </span>
+                </span>
+                <button class="btn btn-sm btn-outline" @click="openInvoiceDetail(inv)">التفاصيل</button>
+              </div>
+            </div>
+          </template>
+
+          <strong style="display:block; margin:10px 0 6px; font-size:0.86rem; color:var(--muted);">المصاريف القارّة ({{ archiveDetail.fixed.length }})</strong>
+          <div v-if="!archiveDetail.fixed.length" class="muted">لا توجد مصاريف قارّة مسجّلة.</div>
+          <div v-for="fe in archiveDetail.fixed" :key="fe.id" class="row" style="padding:7px 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
+            <div>
+              <strong>{{ fe.title }}</strong>
+              <span class="badge" :class="fe.paid_at ? 'badge-ok' : 'badge-warn'" style="margin-right:6px;">{{ fe.paid_at ? "مدفوع" : "غير مدفوع" }}</span>
+            </div>
+            <strong><bdi class="num-ltr">{{ formatMi(fe.amount_mi) }}</bdi> مي</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- نافذة مفصل تحركات مادة المخزن (الجرد والتالف فقط) -->
+    <div v-if="stockDetail.item" class="modal-backdrop" style="z-index:55;" @click.self="stockDetail.item = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">{{ stockDetail.item.name }}</h3>
+            <div class="muted" style="font-size:0.8rem;">
+              {{ stockDetail.item.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ stockDetail.item.pack_size }}</bdi> {{ stockDetail.item.unit }}
+              • التكلفة: <bdi class="num-ltr">{{ formatMi(stockDetail.item.unit_cost_mi) }}</bdi> مي
+            </div>
+          </div>
+          <button class="btn btn-sm btn-outline" @click="stockDetail.item = null">إغلاق</button>
+        </div>
+
+        <div class="grid-3-inline" style="margin-bottom:10px;">
+          <div class="stat" style="padding:8px 4px;">
+            <div class="stat-val num-ltr" style="font-size:1.05rem;" :style="{ color: stockDetail.item.current_qty <= stockDetail.item.low_threshold ? 'var(--danger)' : 'var(--primary)' }">
+              {{ stockDetail.item.current_qty }}
+            </div>
+            <div class="stat-lbl">الرصيد ({{ stockDetail.item.unit }})</div>
+          </div>
+          <div class="stat" style="padding:8px 4px;">
+            <div class="stat-val num-ltr" style="font-size:1.05rem;">{{ stockDetail.item.low_threshold }}</div>
+            <div class="stat-lbl">حد النقص</div>
+          </div>
+          <div class="stat" style="padding:8px 4px;">
+            <div class="stat-val num-ltr" style="font-size:0.92rem;">
+              {{ formatMi(Math.max(0, Number(stockDetail.item.current_qty || 0)) * Number(stockDetail.item.unit_cost_mi || 0)) }}
+            </div>
+            <div class="stat-lbl">القيمة (مي)</div>
+          </div>
+        </div>
+
+        <div v-if="canWrite" class="cc-chips" style="margin-bottom:12px;">
+          <button class="btn btn-sm btn-primary" style="flex:1;" @click="openAdjustStockModal(stockDetail.item, 'inventory_count', 0)">جرد / تعديل الكمية</button>
+          <button class="btn btn-sm btn-danger-soft" style="flex:1;" @click="openAdjustStockModal(stockDetail.item, 'waste', -1)">⚠️ تالف (-1)</button>
+        </div>
+
+        <div
+          v-if="stockDetail.moves.length"
+          style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; margin-bottom:12px;"
+        >
+          <div class="stat" style="padding:6px 4px; background:var(--bg); border:none;">
+            <div class="stat-lbl">دخول</div>
+            <strong class="num-ltr" style="color:var(--ok); font-size:0.9rem;">+{{ stockDetailSummary.inQty }}</strong>
+          </div>
+          <div class="stat" style="padding:6px 4px; background:var(--bg); border:none;">
+            <div class="stat-lbl">بيع</div>
+            <strong class="num-ltr" style="color:var(--text); font-size:0.9rem;">-{{ stockDetailSummary.saleQty }}</strong>
+          </div>
+          <div class="stat" style="padding:6px 4px; background:var(--bg); border:none;">
+            <div class="stat-lbl">تالف</div>
+            <strong class="num-ltr" style="color:var(--danger); font-size:0.9rem;">-{{ stockDetailSummary.wasteQty }}</strong>
+          </div>
+          <div class="stat" style="padding:6px 4px; background:var(--bg); border:none;">
+            <div class="stat-lbl">أخرى</div>
+            <strong class="num-ltr" style="color:var(--warn); font-size:0.9rem;">-{{ stockDetailSummary.otherOutQty }}</strong>
+          </div>
+        </div>
+
+        <strong style="display:block; margin-bottom:6px; font-size:0.86rem; color:var(--muted);">
+          مفصل التحركات (آخر {{ stockDetail.moves.length }} حركة)
+        </strong>
+        <div v-if="stockDetail.loading" class="muted" style="padding:10px 0;">جارٍ تحميل التحركات...</div>
+        <div v-else-if="!stockDetail.moves.length" class="muted" style="font-size:0.84rem; padding:8px 0;">
+          لا توجد تحركات مسجّلة لهذه المادة بعد.
+        </div>
+        <div v-else style="max-height:260px; overflow-y:auto;">
+          <div v-for="mv in stockDetail.moves" :key="mv.id" class="cc-log-item">
+            <div style="min-width:0;">
+              <strong>{{ moveTypeLabel(mv.move_type, mv.ref_type) }}</strong>
+              <div class="muted" style="font-size:0.75rem;">
+                <bdi class="num-ltr">{{ formatDateTime(mv.created_at) }}</bdi>
+                <span v-if="actorNameByUserId(mv.created_by)"> • {{ actorNameByUserId(mv.created_by) }}</span>
+              </div>
+              <div v-if="mv.note" class="muted" style="font-size:0.75rem;">{{ mv.note }}</div>
+            </div>
+            <div style="text-align:left; flex-shrink:0;">
+              <strong :style="{ color: Number(mv.qty_delta) >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                <bdi class="num-ltr">{{ Number(mv.qty_delta) > 0 ? `+${mv.qty_delta}` : mv.qty_delta }}</bdi> {{ stockDetail.item.unit }}
+              </strong>
+              <div class="muted" style="font-size:0.72rem;">الرصيد: <bdi class="num-ltr">{{ mv.qty_after }}</bdi></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل / تعديل يومية -->
+    <div v-if="shiftModal.open" class="modal-backdrop" style="z-index:50;" @click.self="shiftModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">{{ shiftModal.reopenShiftId ? "تعديل يومية" : "تسجيل يومية جديدة" }}</h3>
+          <button class="btn btn-sm btn-outline" @click="shiftModal.open = false">إغلاق</button>
+        </div>
+
+        <form @submit.prevent="submitShiftForm">
+          <div class="field">
+            <label>تاريخ العمل *</label>
+            <input type="date" v-model="shiftModal.work_date" required class="ltr" @change="resetShiftTxId" />
+          </div>
+
+          <div class="field" v-if="['two_workers', 'worker_owner'].includes(cafe.work_pattern)">
+            <label>نوع الحصة *</label>
+            <div v-if="cafe.work_pattern === 'worker_owner'" class="cc-segment" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'half' }" @click="shiftModal.shift_type = 'half'; resetShiftTxId()">نصف يوم</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'full' }" @click="shiftModal.shift_type = 'full'; resetShiftTxId()">يوم كامل</button>
+            </div>
+            <div v-else class="cc-segment three" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'morning' }" @click="shiftModal.shift_type = 'morning'; resetShiftTxId()">صباحي</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'evening' }" @click="shiftModal.shift_type = 'evening'; resetShiftTxId()">مسائي</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'full' }" @click="shiftModal.shift_type = 'full'; resetShiftTxId()">يوم كامل</button>
+            </div>
+          </div>
+
+          <div class="field" v-if="!isOwnerOnly && activeWorkers.length && !shiftModal.reopenShiftId">
+            <label>صاحب الحصة</label>
+            <div class="cc-chips">
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: shiftModal.worker_member_id === '' }"
+                @click="shiftModal.worker_member_id = ''; resetShiftTxId()"
+              >
+                المالك (بلا أجر)
+              </button>
+              <button
+                type="button"
+                v-for="w in activeWorkers"
+                :key="w.id"
+                class="cc-chip cc-tap"
+                :class="{ active: shiftModal.worker_member_id === w.id }"
+                @click="shiftModal.worker_member_id = w.id; resetShiftTxId()"
+              >
+                {{ w.display_name }} (<bdi class="num-ltr">{{ formatMi(w.default_wage_mi) }}</bdi> مي)
+              </button>
+            </div>
+            <div
+              v-if="shiftModal.worker_member_id && shiftModal.shift_type === 'full' && ['two_workers', 'worker_owner'].includes(cafe.work_pattern)"
+              class="muted"
+              style="font-size:0.76rem; color:var(--primary-dark); font-weight:700;"
+            >
+              ℹ️ يوم كامل للعامل: يُحتسب الأجر التلقائي بضعف أجر الحصّة (×2).
+            </div>
+          </div>
+
+          <div class="field">
+            <label>المبيعات (اضغط للإضافة السريعة أو أدخل العدد)</label>
+            <div v-if="!shiftModalProducts.length" class="muted">
+              أضف سلعاً من «الإعدادات ← القهوة والسلع» أولاً.
+              <button type="button" class="btn btn-sm btn-outline" style="margin-right:6px;" @click="shiftModal.open = false; navigateTab('settings', 'catalog')">فتح الإعدادات</button>
+            </div>
+            <div v-for="p in shiftModalProducts" :key="p.id" class="row" style="padding:7px 0; border-bottom:1px solid var(--border); flex-wrap:nowrap; gap:6px;">
+              <div style="flex:1; min-width:0;">
+                <strong style="font-size:0.9rem;">{{ p.name }}</strong>
+                <div class="muted" style="font-size:0.76rem;"><bdi class="num-ltr">{{ formatMi(p.price_mi) }}</bdi> مي</div>
+              </div>
+              <div class="cc-stepper">
+                <button type="button" class="cc-step-btn cc-tap" @click="changeShiftProductQty(p.id, -1)">-</button>
+                <input
+                  type="number"
+                  min="0"
+                  max="100000"
+                  step="1"
+                  inputmode="numeric"
+                  v-model.number="shiftModal.qtyByProduct[p.id]"
+                  @input="resetShiftTxId"
+                  class="ltr cc-step-input"
+                  placeholder="0"
+                />
+                <button type="button" class="cc-step-btn plus cc-tap" @click="changeShiftProductQty(p.id, 1)">+1</button>
+                <button type="button" class="cc-step-btn plus cc-tap" @click="changeShiftProductQty(p.id, 5)">+5</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="row" style="margin-bottom:6px;">
+              <label style="margin:0;">المصاريف اليومية (بالمليم)</label>
+              <button type="button" class="btn btn-sm btn-outline" @click="addShiftExpenseRow">+ سطر</button>
+            </div>
+            <div class="cc-chips">
+              <button
+                type="button"
+                v-for="preset in QUICK_EXPENSE_LABELS"
+                :key="preset"
+                class="cc-chip cc-tap"
+                @click="addQuickShiftExpense(preset)"
+              >
+                + {{ preset }}
+              </button>
+            </div>
+            <div v-for="(ex, idx) in shiftModal.expenses" :key="idx" style="margin-bottom:8px; background:#f9fafb; padding:8px; border-radius:10px; border:1px solid var(--border);">
+              <div class="row" style="margin-bottom:6px; flex-wrap:nowrap;">
+                <input type="text" v-model.trim="ex.label" placeholder="البيان" maxlength="120" style="flex:2;" @input="resetShiftTxId" />
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  :value="ex.amount_mi_text"
+                  @input="ex.amount_mi_text = formatSpacedIntInput($event.target.value); resetShiftTxId()"
+                  placeholder="مي"
+                  class="ltr"
+                  style="flex:1; text-align:center; font-weight:700;"
+                />
+                <button type="button" class="btn btn-sm btn-danger-soft" @click="removeShiftExpenseRow(idx)">×</button>
+              </div>
+              <div class="cc-chips" style="margin-bottom:0;">
+                <button
+                  type="button"
+                  v-for="amt in QUICK_EXPENSE_BUMPS"
+                  :key="amt"
+                  class="cc-chip cc-tap num-ltr"
+                  style="padding:4px 8px; font-size:0.75rem;"
+                  @click="bumpExpenseAmount(ex, amt)"
+                >
+                  +{{ formatMi(amt) }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>ملاحظة</label>
+            <input type="text" v-model.trim="shiftModal.note" maxlength="500" placeholder="اختياري" @input="resetShiftTxId" />
+          </div>
+
+          <label v-if="!isOwnerOnly" style="display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:0.9rem;">
+            <input type="checkbox" v-model="shiftModal.auto_approve" />
+            اعتماد اليومية وخصم المخزون مباشرةً عند الحفظ
+          </label>
+
+          <div class="cc-sticky-footer">
+            <div class="row" style="margin-bottom:8px; font-size:0.86rem;">
+              <span>
+                مبيعات: <strong><bdi class="num-ltr">{{ formatMi(shiftFormTotals.salesMi) }}</bdi></strong>
+                • مصاريف: <strong><bdi class="num-ltr">{{ formatMi(shiftFormTotals.expensesMi) }}</bdi></strong>
+              </span>
+              <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(shiftFormTotals.salesMi - shiftFormTotals.expensesMi) }}</bdi> مي</strong>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+              {{ busy ? "جارٍ الحفظ..." : "حفظ اليومية" }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة اعتماد يومية -->
+    <div v-if="approveShiftModal.shift" class="modal-backdrop" style="z-index:60;" @click.self="approveShiftModal.shift = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">اعتماد يومية <bdi class="num-ltr">{{ approveShiftModal.shift.work_date }}</bdi></h3>
+          <button class="btn btn-sm btn-outline" @click="approveShiftModal.shift = null">إلغاء</button>
+        </div>
+        <form @submit.prevent="confirmApproveShift">
+          <div class="muted" style="margin-bottom:10px;">
+            {{ approveShiftModal.shift.worker_name_snapshot }} • مبيعات: <bdi class="num-ltr">{{ formatMi(approveShiftModal.shift.sales_total_mi) }}</bdi> مي
+            • مصاريف: <bdi class="num-ltr">{{ formatMi(approveShiftModal.shift.expenses_total_mi) }}</bdi> مي
+          </div>
+          <div class="field" v-if="!approveShiftModal.shift.is_owner_shift">
+            <label>أجر العامل لهذه الحصة (مي)</label>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="approveShiftModal.wage_mi_text"
+              @input="approveShiftModal.wage_mi_text = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800;"
+              placeholder="25 000"
+            />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+            {{ busy ? "جارٍ الاعتماد..." : "تأكيد الاعتماد وخصم المخزون" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تسوية حساب عامل -->
+    <div v-if="settleModal.worker" class="modal-backdrop" style="z-index:50;" @click.self="settleModal.worker = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تسوية حساب: {{ settleModal.worker.display_name }}</h3>
+          <button class="btn btn-sm btn-outline" @click="settleModal.worker = null">إغلاق</button>
+        </div>
+
+        <form @submit.prevent="submitSettleWorker">
+          <div class="muted" style="margin-bottom:10px;">
+            الباقي المرحّل من التسوية السابقة: <strong><bdi class="num-ltr">{{ formatMi(settleModal.prevCarryMi) }}</bdi> مي</strong>
+          </div>
+
+          <div class="field" v-if="settleModal.shifts.length">
+            <label>اليوميات غير المُسوّاة ({{ settleModal.selectedShiftIds.length }}/{{ settleModal.shifts.length }})</label>
+            <div style="max-height:170px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:6px;">
+              <label v-for="s in settleModal.shifts" :key="s.id" class="row" style="padding:5px 4px; border-bottom:1px solid var(--border); cursor:pointer;">
+                <span style="display:flex; align-items:center; gap:6px;">
+                  <input type="checkbox" :value="s.id" v-model="settleModal.selectedShiftIds" @change="onSettleSelectionChange" />
+                  <bdi class="num-ltr">{{ s.work_date }}</bdi> ({{ shiftTypeLabel(s.shift_type) }})
+                </span>
+                <strong><bdi class="num-ltr">{{ formatMi(shiftNetMi(s)) }}</bdi> مي</strong>
+              </label>
+            </div>
+          </div>
+
+          <div class="field" v-if="settleModal.invoices.length">
+            <label>فواتير المخزن من كاسة العامل ({{ settleModal.selectedInvoiceIds.length }}/{{ settleModal.invoices.length }})</label>
+            <div style="max-height:130px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:6px;">
+              <label v-for="inv in settleModal.invoices" :key="inv.id" class="row" style="padding:5px 4px; border-bottom:1px solid var(--border); cursor:pointer;">
+                <span style="display:flex; align-items:center; gap:6px;">
+                  <input type="checkbox" :value="inv.id" v-model="settleModal.selectedInvoiceIds" @change="onSettleSelectionChange" />
+                  #<bdi class="num-ltr">{{ inv.invoice_number }}</bdi> {{ inv.supplier_name }}
+                </span>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
+              </label>
+            </div>
+          </div>
+
+          <div class="card" style="background:#f9fafb; padding:10px; margin-bottom:10px;">
+            <div class="row">
+              <span>{{ settleComputed.grossDueMi >= 0 ? "إجمالي المطلوب من العامل:" : "إجمالي المطلوب للعامل:" }}</span>
+              <strong :style="{ color: settleComputed.grossDueMi >= 0 ? 'var(--primary)' : 'var(--danger)' }">
+                <bdi class="num-ltr">{{ formatMi(Math.abs(settleComputed.grossDueMi)) }}</bdi> مي
+              </strong>
+            </div>
+            <div class="row" style="margin-top:4px;">
+              <span>الباقي المرحّل بعد التسوية:</span>
+              <strong><bdi class="num-ltr">{{ formatMi(settleComputed.nextCarryMi) }}</bdi> مي</strong>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="row" style="margin-bottom:4px;">
+              <label style="margin:0;">
+                {{ settleComputed.grossDueMi >= 0 ? "المبلغ الذي سلّمه العامل نقداً (مي)" : "المبلغ الذي دفعه المالك للعامل (مي)" }}
+              </label>
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                style="padding:3px 8px; font-size:0.74rem;"
+                @click="settleModal.paid_mi_text = formatMi(Math.abs(settleComputed.grossDueMi)); resetSettleTxId()"
+              >
+                المبلغ كامل
+              </button>
+            </div>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="settleModal.paid_mi_text"
+              @input="settleModal.paid_mi_text = formatSpacedIntInput($event.target.value); resetSettleTxId()"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800;"
+              placeholder="0"
+            />
+          </div>
+
+          <div class="field">
+            <label>ملاحظة</label>
+            <input type="text" v-model.trim="settleModal.note" maxlength="500" placeholder="اختياري" @input="resetSettleTxId" />
+          </div>
+
+          <button
+            type="submit"
+            class="btn btn-primary btn-block"
+            :disabled="busy || (!settleModal.selectedShiftIds.length && !settleModal.selectedInvoiceIds.length && settleModal.prevCarryMi === 0)"
+          >
+            {{ busy ? "جارٍ التسوية..." : "تأكيد التسوية" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تعديل اسم وأجر عامل -->
+    <div v-if="workerEditModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="workerEditModal.worker = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تعديل بيانات العامل ({{ workerEditModal.worker.slot }})</h3>
+          <button class="btn btn-sm btn-outline" @click="workerEditModal.worker = null">إغلاق</button>
+        </div>
+        <form @submit.prevent="submitEditWorker">
+          <div class="field">
+            <label>الاسم</label>
+            <input type="text" v-model.trim="workerEditModal.display_name" required minlength="2" maxlength="60" />
+          </div>
+          <div class="field">
+            <label>الأجر اليومي الافتراضي (مي)</label>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="workerEditModal.wage_mi_text"
+              @input="workerEditModal.wage_mi_text = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800;"
+              placeholder="25 000"
+            />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تغيير PIN عامل -->
+    <div v-if="pinModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="pinModal.worker = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تغيير PIN: {{ pinModal.worker.display_name }}</h3>
+          <button class="btn btn-sm btn-outline" @click="pinModal.worker = null">إغلاق</button>
+        </div>
+        <form @submit.prevent="submitWorkerPin">
+          <div class="field">
+            <label>رمز PIN الجديد (6-8 أرقام)</label>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input type="text" inputmode="numeric" v-model.trim="pinModal.pin" required pattern="\d{6,8}" class="ltr" />
+              <button type="button" class="btn btn-sm btn-outline" @click="pinModal.pin = generateRandomPin()">توليد</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ PIN</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تصفير مقعد لعامل جديد -->
+    <div v-if="resetModal.worker" class="modal-backdrop" style="z-index:60;" @click.self="resetModal.worker = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تصفير المقعد ({{ resetModal.worker.slot }})</h3>
+          <button class="btn btn-sm btn-outline" @click="resetModal.worker = null">إغلاق</button>
+        </div>
+        <p class="muted" style="margin-top:0;">سيُطرد العامل السابق فوراً ولن يرى العامل الجديد أي سجلات سابقة.</p>
+        <form @submit.prevent="submitResetWorker">
+          <div class="field">
+            <label>اسم العامل الجديد (اختياري)</label>
+            <input type="text" v-model.trim="resetModal.new_name" minlength="2" maxlength="60" placeholder="اتركه فارغاً ليكتبه عند الدخول" />
+          </div>
+          <div class="field">
+            <label>الأجر اليومي الجديد (مي)</label>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="resetModal.new_wage_mi_text"
+              @input="resetModal.new_wage_mi_text = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800;"
+              placeholder="25 000"
+            />
+          </div>
+          <div class="field" v-if="resetModal.worker.user_id">
+            <label>رمز PIN الجديد (6-8 أرقام) *</label>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input type="text" inputmode="numeric" v-model.trim="resetModal.new_pin" required pattern="\d{6,8}" class="ltr" />
+              <button type="button" class="btn btn-sm btn-outline" @click="resetModal.new_pin = generateRandomPin()">توليد</button>
+            </div>
+          </div>
+          <div v-if="resetModal.warning" class="card" style="background:var(--danger-soft); color:var(--danger); padding:10px;">
+            <div style="font-weight:700; margin-bottom:6px;">{{ resetModal.warning }}</div>
+            <label v-if="resetModal.canForce" style="display:flex; align-items:center; gap:6px; font-size:0.85rem;">
+              <input type="checkbox" v-model="resetModal.force" />
+              تأكيد التصفير الإجباري مع إبقاء الباقي المرحّل موثّقاً
+            </label>
+          </div>
+          <button
+            type="submit"
+            class="btn btn-warn btn-block"
+            :disabled="busy || (Boolean(resetModal.warning) && (!resetModal.canForce || !resetModal.force))"
+          >
+            {{ busy ? "جارٍ التصفير..." : "تنفيذ التصفير" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة جرد / تعديل كمية مخزن -->
+    <div v-if="adjustModal.item" class="modal-backdrop" style="z-index:65;" @click.self="adjustModal.item = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تعديل مخزون: {{ adjustModal.item.name }}</h3>
+          <button class="btn btn-sm btn-outline" @click="adjustModal.item = null">إغلاق</button>
+        </div>
+        <p class="muted" style="margin-top:0;">الكمية الحالية: <strong><bdi class="num-ltr">{{ adjustModal.item.current_qty }}</bdi> {{ adjustModal.item.unit }}</strong></p>
+        <form @submit.prevent="submitAdjustStock">
+          <div class="field">
+            <label>نوع الحركة</label>
+            <div class="cc-segment three" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'inventory_count' }" @click="adjustModal.move_type = 'inventory_count'">جرد</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'waste' }" @click="adjustModal.move_type = 'waste'">تالف / ضياع</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'manual' }" @click="adjustModal.move_type = 'manual'">تعديل الكمية</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>الفرق بالوحدة الأساسية (موجب للإضافة، سالب للنقصان)</label>
+            <div class="cc-chips">
+              <button type="button" v-for="d in [-10, -5, -1, 1, 5, 10]" :key="d" class="cc-chip cc-tap ltr" @click="bumpAdjustDelta(d)">
+                {{ d > 0 ? `+${d}` : d }}
+              </button>
+            </div>
+            <input type="number" step="1" v-model.number="adjustModal.qty_delta" required class="ltr" placeholder="مثال: -5 أو 12" />
+          </div>
+          <div class="field">
+            <label>السبب / ملاحظة</label>
+            <input type="text" v-model.trim="adjustModal.note" maxlength="300" placeholder="توضيح التعديل" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !adjustModal.qty_delta">تنفيذ التعديل</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل فاتورة شراء -->
+    <div v-if="invoiceModal.open" class="modal-backdrop" style="z-index:50;" @click.self="invoiceModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">تسجيل فاتورة شراء</h3>
+          <button class="btn btn-sm btn-outline" @click="invoiceModal.open = false">إغلاق</button>
+        </div>
+
+        <form @submit.prevent="submitInvoiceForm">
+          <div class="cc-inv-top-grid">
+            <div class="field" style="margin:0;">
+              <label>التاريخ *</label>
+              <input type="date" v-model="invoiceModal.work_date" required class="ltr" @change="resetInvoiceTxId" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label>المزوّد *</label>
+              <input type="text" v-model.trim="invoiceModal.supplier_name" required maxlength="120" placeholder="اسم المزوّد" @input="resetInvoiceTxId" />
+            </div>
+          </div>
+
+          <div class="cc-chips" v-if="recentSuppliers.length" style="margin-bottom:10px;">
+            <button
+              type="button"
+              v-for="sup in recentSuppliers"
+              :key="sup"
+              class="cc-chip cc-tap"
+              :class="{ active: invoiceModal.supplier_name === sup }"
+              style="padding:5px 9px; font-size:0.76rem;"
+              @click="invoiceModal.supplier_name = sup; resetInvoiceTxId()"
+            >
+              {{ sup }}
+            </button>
+          </div>
+
+          <div class="field">
+            <label>طريقة الدفع</label>
+            <div class="cc-chips" style="margin-bottom:0;">
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: invoiceModal.payment_source === 'owner_cash' }"
+                @click="invoiceModal.payment_source = 'owner_cash'; resetInvoiceTxId()"
+              >
+                {{ isOwnerOnly ? "نقداً (كاش)" : "مال المالك" }}
+              </button>
+              <button
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: invoiceModal.payment_source === 'supplier_credit' }"
+                @click="invoiceModal.payment_source = 'supplier_credit'; resetInvoiceTxId()"
+              >
+                كريدي مزوّد
+              </button>
+              <button
+                v-if="!isOwnerOnly && activeWorkers.length"
+                type="button"
+                class="cc-chip cc-tap"
+                :class="{ active: invoiceModal.payment_source === 'worker_cash' }"
+                @click="invoiceModal.payment_source = 'worker_cash'; resetInvoiceTxId()"
+              >
+                كاسة العامل
+              </button>
+            </div>
+          </div>
+
+          <div class="field" v-if="!isOwnerOnly && invoiceModal.payment_source === 'worker_cash'">
+            <label>العامل الذي دفع *</label>
+            <div class="cc-chips">
+              <button
+                type="button"
+                v-for="w in activeWorkers"
+                :key="w.id"
+                class="cc-chip cc-tap"
+                :class="{ active: invoiceModal.worker_member_id === w.id }"
+                @click="invoiceModal.worker_member_id = w.id; resetInvoiceTxId()"
+              >
+                {{ w.display_name }}
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>اختر المواد المشتراة ({{ invoiceModal.items.length }})</label>
+
+            <div v-if="activeStockItems.length" class="cc-chips" style="margin-bottom:8px;">
+              <button
+                type="button"
+                v-for="st in activeStockItems"
+                :key="st.id"
+                class="cc-chip cc-tap"
+                :class="{ active: invoiceModal.items.some(ln => ln.stock_item_id === st.id) }"
+                @click="quickPickInvoiceItem(st)"
+              >
+                + {{ st.name }}
+              </button>
+            </div>
+
+            <div v-else class="card" style="text-align:center; padding:12px; background:#f9fafb; margin-bottom:8px;">
+              <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">
+                لا توجد مواد مخزن معرّفة بعد. أضفها أولاً من الإعدادات.
+              </div>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                @click="invoiceModal.open = false; navigateTab('settings', 'catalog')"
+              >
+                ⚙️ فتح إعدادات القهوة والسلع
+              </button>
+            </div>
+
+            <div v-if="activeStockItems.length && !invoiceModal.items.length" class="card" style="text-align:center; padding:10px; background:#f9fafb;">
+              <span class="muted" style="font-size:0.82rem;">اضغط على المواد بالأعلى لإضافتها إلى هذه الفاتورة.</span>
+            </div>
+
+            <div v-for="(ln, idx) in invoiceModal.items" :key="ln.stock_item_id + '_' + idx" class="cc-inv-line">
+              <div class="row" style="flex-wrap:nowrap;">
+                <div style="min-width:0;">
+                  <strong style="font-size:0.92rem;">{{ stockItemById(ln.stock_item_id)?.name || "مادة" }}</strong>
+                  <div class="muted" style="font-size:0.74rem;">
+                    {{ stockItemById(ln.stock_item_id)?.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ stockItemById(ln.stock_item_id)?.pack_size || 1 }}</bdi> {{ stockItemById(ln.stock_item_id)?.unit || "وحدة" }}
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-danger-soft" @click="removeInvoiceLine(idx)">×</button>
+              </div>
+
+              <div class="cc-inv-controls">
+                <div class="cc-stepper">
+                  <button type="button" class="cc-step-btn cc-tap" @click="bumpInvoiceQty(ln, -1)">-</button>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100000"
+                    step="1"
+                    v-model.number="ln.pack_qty"
+                    required
+                    class="ltr cc-step-input"
+                    @input="onInvoiceQtyChange(ln)"
+                  />
+                  <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvoiceQty(ln, 1)">+</button>
+                </div>
+
+                <div class="cc-unit-toggle">
+                  <button
+                    type="button"
+                    class="cc-unit-btn cc-tap"
+                    :class="{ active: !ln.by_unit }"
+                    @click="ln.by_unit = false; onInvoiceQtyChange(ln)"
+                  >
+                    {{ stockItemById(ln.stock_item_id)?.pack_label || "عبوة" }}
+                  </button>
+                  <button
+                    type="button"
+                    class="cc-unit-btn cc-tap"
+                    :class="{ active: ln.by_unit }"
+                    @click="ln.by_unit = true; onInvoiceQtyChange(ln)"
+                  >
+                    {{ stockItemById(ln.stock_item_id)?.unit || "وحدة" }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="row" style="flex-wrap:nowrap; gap:8px;">
+                <span class="muted" style="font-size:0.8rem; white-space:nowrap;">التكلفة الإجمالية (مي):</span>
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  :value="ln.line_cost_mi_text"
+                  @input="ln.line_cost_mi_text = formatSpacedIntInput($event.target.value); resetInvoiceTxId()"
+                  required
+                  class="ltr"
+                  style="max-width:145px; text-align:center; font-weight:800; padding:7px 8px;"
+                  placeholder="25 000"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>ملاحظة</label>
+            <input type="text" v-model.trim="invoiceModal.note" maxlength="500" placeholder="اختياري" @input="resetInvoiceTxId" />
+          </div>
+
+          <label v-if="!isOwnerOnly" style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
+            <input type="checkbox" v-model="invoiceModal.auto_approve" />
+            اعتماد الفاتورة وإضافتها للمخزون فوراً
+          </label>
+
+          <div class="cc-sticky-footer">
+            <div class="row" style="margin-bottom:8px;">
+              <span>إجمالي الفاتورة ({{ invoiceModal.items.length }} مادة):</span>
+              <strong style="font-size:1.1rem; color:var(--primary);"><bdi class="num-ltr">{{ formatMi(invoiceFormTotalMi) }}</bdi> مي</strong>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !invoiceModal.items.length">
+              {{ busy ? "جارٍ الحفظ..." : "حفظ الفاتورة" }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تفاصيل فاتورة مخزن -->
+    <div v-if="detailInvoice.inv" class="modal-backdrop" style="z-index:62;" @click.self="detailInvoice.inv = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">فاتورة #<bdi class="num-ltr">{{ detailInvoice.inv.invoice_number }}</bdi></h3>
+          <button class="btn btn-sm btn-outline" @click="detailInvoice.inv = null">إغلاق</button>
+        </div>
+        <div v-if="detailInvoice.loading" class="muted">جارٍ التحميل...</div>
+        <template v-else>
+          <div class="muted" style="margin-bottom:10px;">
+            المزوّد: <strong>{{ detailInvoice.inv.supplier_name }}</strong> • <bdi class="num-ltr">{{ detailInvoice.inv.work_date }}</bdi><br />
+            الدفع: {{ paymentSourceLabel(detailInvoice.inv.payment_source) }}
+            <span v-if="!isOwnerOnly"> • {{ detailInvoice.inv.worker_name_snapshot }}</span>
+          </div>
+          <div v-for="it in detailInvoice.items" :key="it.id" class="row" style="padding:6px 0; border-bottom:1px solid var(--border); font-size:0.9rem;">
+            <span>{{ it.item_name_snapshot }} — <bdi class="num-ltr">{{ it.pack_qty }}</bdi> {{ it.pack_unit }} (<bdi class="num-ltr">{{ it.converted_qty }}</bdi> {{ it.unit_snapshot }})</span>
+            <strong><bdi class="num-ltr">{{ formatMi(it.line_cost_mi) }}</bdi> مي</strong>
+          </div>
+          <hr class="divider" />
+          <div class="row">
+            <strong>الإجمالي</strong>
+            <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(detailInvoice.inv.total_amount_mi) }}</bdi> مي</strong>
+          </div>
+
+          <!-- تفاصيل الخلاص لفواتير الكريدي -->
+          <template v-if="detailInvoice.inv.status === 'approved' && detailInvoice.inv.payment_source === 'supplier_credit'">
+            <div class="card" style="background:#f9fafb; padding:10px; margin-top:10px; margin-bottom:8px;">
+              <div class="row" style="margin-bottom:4px;">
+                <span>الحالة:</span>
+                <span class="badge" :class="invoiceCreditBadge(detailInvoice.inv).cls">{{ invoiceCreditBadge(detailInvoice.inv).label }}</span>
+              </div>
+              <div class="row" style="margin-bottom:4px; font-size:0.86rem;">
+                <span>الخالص:</span>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(detailInvoice.inv.paid_amount_mi || 0) }}</bdi> مي</strong>
+              </div>
+              <div class="row" style="font-size:0.86rem;">
+                <span>المتبقّي:</span>
+                <strong :style="{ color: invoiceRemainingMi(detailInvoice.inv) > 0 ? 'var(--danger)' : 'var(--ok)' }">
+                  <bdi class="num-ltr">{{ formatMi(invoiceRemainingMi(detailInvoice.inv)) }}</bdi> مي
+                </strong>
+              </div>
+            </div>
+
+            <div v-if="detailInvoice.payments.length" style="margin-bottom:10px;">
+              <strong style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:4px;">سجل دفعات الخلاص</strong>
+              <div v-for="pm in detailInvoice.payments" :key="pm.id" class="row" style="padding:5px 0; border-bottom:1px solid var(--border); font-size:0.84rem;">
+                <div>
+                  <span class="num-ltr">{{ pm.paid_date }}</span>
+                  <span class="muted" style="font-size:0.74rem; margin-right:6px;">• احتُسب في {{ formatMonthArabic(pm.month_key) }}</span>
+                  <div v-if="pm.note" class="muted" style="font-size:0.74rem;">{{ pm.note }}</div>
+                </div>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(pm.amount_mi) }}</bdi> مي</strong>
+              </div>
+            </div>
+
+            <button
+              v-if="canWrite && isUnpaidCreditInvoice(detailInvoice.inv)"
+              type="button"
+              class="btn btn-primary btn-block"
+              @click="openPayCreditModal(detailInvoice.inv)"
+            >
+              💰 خلاص هذه الفاتورة
+            </button>
+          </template>
+        </template>
+      </div>
+    </div>
+
+    <!-- نافذة إضافة مصروف قارّ (+ اشتراك beIN Sports) -->
+    <div v-if="fixedModal.open" class="modal-backdrop" style="z-index:50;" @click.self="fixedModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">مصروف قارّ لشهر {{ currentMonthLabel }}</h3>
+          <button class="btn btn-sm btn-outline" @click="fixedModal.open = false">إغلاق</button>
+        </div>
+        <form @submit.prevent="saveFixedExpense">
+          <div class="field">
+            <label>البيان *</label>
+            <div class="cc-chips">
+              <button
+                type="button"
+                v-for="ft in QUICK_FIXED_LABELS"
+                :key="ft"
+                class="cc-chip cc-tap"
+                :class="{ active: fixedModal.title === ft }"
+                @click="selectQuickFixedLabel(ft)"
+              >
+                {{ ft }}
+              </button>
+            </div>
+            <input type="text" v-model.trim="fixedModal.title" required maxlength="120" placeholder="كراء / كهرباء / اشتراك بين سبورت" />
+          </div>
+
+          <!-- خيارات مدة اشتراك beIN Sports -->
+          <div v-if="isBeinFixedTitle" class="field" style="background:var(--primary-soft); border:1px solid #99f6e4; border-radius:12px; padding:10px;">
+            <label style="color:var(--primary-dark);">مدة اشتراك beIN Sports *</label>
+            <div class="cc-segment four" style="margin-bottom:8px;">
+              <button
+                type="button"
+                v-for="d in BEIN_DURATIONS"
+                :key="d.months"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: fixedModal.duration_months === d.months }"
+                @click="fixedModal.duration_months = d.months"
+              >
+                {{ d.label }}
+              </button>
+            </div>
+            <div style="font-size:0.78rem; color:var(--primary-dark); line-height:1.55;">
+              🔔 يُحتسب المبلغ كاملاً في مصاريف شهر الدفع، ويُنشأ تذكير <strong>«تجديد beIN Sports»</strong> تلقائياً ليوم <strong class="num-ltr">{{ beinNextDueDate }}</strong>.
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>المبلغ (مي) *</label>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="fixedModal.amount_mi_text"
+                @input="fixedModal.amount_mi_text = formatSpacedIntInput($event.target.value)"
+                required
+                class="ltr"
+                style="text-align:center; font-weight:800;"
+                placeholder="150 000"
+              />
+            </div>
+            <div class="field">
+              <label>{{ isBeinFixedTitle ? "تاريخ الدفع" : "تاريخ الاستحقاق (للتذكير)" }}</label>
+              <input type="date" v-model="fixedModal.due_date" class="ltr" />
+            </div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
+            <input type="checkbox" v-model="fixedModal.reminder_enabled" />
+            <span v-if="isBeinFixedTitle">تفعيل تذكير التجديد التلقائي ليوم <bdi class="num-ltr">{{ beinNextDueDate }}</bdi></span>
+            <span v-else>تفعيل التذكير عند اقتراب الاستحقاق</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:0.9rem;">
+            <input type="checkbox" v-model="fixedModal.is_paid" />
+            تم دفعه بالفعل
+          </label>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+            {{ isBeinFixedTitle ? "حفظ الاشتراك وتفعيل التذكير" : "حفظ المصروف القارّ" }}
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة سجل الحركات والرقابة -->
+    <div v-if="auditModal.open" class="modal-backdrop" style="z-index:62;" @click.self="auditModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">🛡️ سجل الحركات والرقابة</h3>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-sm btn-outline" @click="loadAuditLogs" :disabled="auditModal.loading">🔄</button>
+            <button type="button" class="btn btn-sm btn-outline" @click="auditModal.open = false">إغلاق</button>
+          </div>
+        </div>
+        <div v-if="auditModal.loading" class="muted" style="text-align:center; padding:20px 0;">جارٍ تحميل السجل...</div>
+        <div v-else-if="!auditModal.logs.length" class="muted" style="text-align:center; padding:20px 0;">
+          لا توجد حركات مسجّلة في السجل بعد.
+        </div>
+        <div v-else style="max-height:65vh; overflow-y:auto;">
+          <div v-for="lg in auditModal.logs" :key="lg.id" class="cc-log-item">
+            <div style="min-width:0; flex:1;">
+              <strong style="font-size:0.86rem;">{{ lg.summary }}</strong>
+              <div class="muted" style="font-size:0.74rem; margin-top:2px;">
+                {{ lg.actor_name }} • <bdi class="num-ltr">{{ formatDateTime(lg.created_at) }}</bdi>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- بطاقة مشاركة بيانات العامل عبر واتساب -->
+    <div v-if="shareCard" class="modal-backdrop" style="z-index:70;" @click.self="shareCard = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">{{ shareCard.title }}</h3>
+          <button class="btn btn-sm btn-outline" @click="shareCard = null">إغلاق</button>
+        </div>
+        <textarea
+          readonly
+          :value="shareCard.text"
+          rows="7"
+          style="width:100%; font-family:inherit; font-size:0.9rem; line-height:1.6; padding:10px; border:1px solid var(--border); border-radius:8px; background:#f9fafb; margin-bottom:12px;"
+        ></textarea>
+        <div class="row">
+          <button class="btn btn-primary" style="flex:1;" @click="copyShareCard">نسخ الرسالة</button>
+          <a
+            class="btn btn-outline"
+            style="flex:1; text-align:center; background:#dcfce7; color:#166534; border-color:#86efac;"
+            :href="whatsappShareUrl"
+            target="_blank"
+            rel="noopener"
+          >
+            إرسال عبر WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- نافذة تأكيد / إدخال مخصّصة بدل نافذة المتصفّح -->
+    <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <h3 style="margin:0 0 8px;">{{ uiDialog.title }}</h3>
+        <p v-if="uiDialog.message" class="muted" style="margin:0 0 12px;">{{ uiDialog.message }}</p>
+        <form @submit.prevent="closeUiDialog(true)">
+          <div class="field" v-if="uiDialog.mode === 'prompt'">
+            <input
+              ref="uiDialogInputRef"
+              type="text"
+              v-model="uiDialog.value"
+              maxlength="300"
+              :placeholder="uiDialog.placeholder"
+            />
+          </div>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1;" @click="closeUiDialog(false)">إلغاء</button>
+            <button type="submit" class="btn" :class="uiDialog.confirmClass" style="flex:1.4;">{{ uiDialog.confirmText }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- إشعار Toast -->
+    <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
+  </div>
+
+  <script type="module" src="./core/owner-app.js?v=1.3.6"></script>
+  <script src="./core/pwa.js?v=1.3.6"></script>
+</body>
+</html>
 </body>
 </html>
