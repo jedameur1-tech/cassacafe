@@ -1,8 +1,10 @@
 // =====================================================================
-// CassaCafe v1.3.3 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
-// Step 1: Opening (Save locally) -> Step 2: Closing & Refills ->
-// Step 3: Accounting (Direct Sales, Split Coffee, Expenses, Submit)
-// + Free Unit / Pack toggle for pack-based stock items
+// CassaCafe v1.3.4 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
+// - 3 Steps: Opening (Local) -> Closing & Refills -> Accounting
+// - Free Unit / Pack toggle for pack-based stock items
+// - worker_owner: Half Day | Full Day (auto slot allocation)
+// - two_workers: Morning | Evening | Full Day
+// - Auto-advance to next available date when day is already full
 // =====================================================================
 
 import {
@@ -231,12 +233,16 @@ function injectShiftBoardStyles() {
   document.head.appendChild(style);
 }
 
-function getYesterdayIso(isoDate) {
+function addDaysIso(isoDate, deltaDays) {
   const parts = String(isoDate || "").trim().split("-").map(Number);
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return "";
-  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] - 1));
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays));
   if (Number.isNaN(dt.getTime())) return "";
   return dt.toISOString().slice(0, 10);
+}
+
+function getYesterdayIso(isoDate) {
+  return addDaysIso(isoDate, -1);
 }
 
 function formatWorkDateAr(iso) {
@@ -312,6 +318,7 @@ export const ShiftBoard = {
     const workerTakenSlots = ref([]);
     const selectedWorkerId = ref("");
     const reopenShiftId = ref(null);
+    const reopenOriginalShiftType = ref(null);
     const reopenWageMi = ref(null);
     const shiftNote = ref("");
     const clientTxId = ref("");
@@ -326,12 +333,12 @@ export const ShiftBoard = {
       startedAt: "",
       opening: {},
       closing: {},
-      openingUnitMode: {}, // { [productId]: 'unit' | 'pack' }
-      closingUnitMode: {}, // { [productId]: 'unit' | 'pack' }
-      refills: {},         // { [productId]: [{ qty, time }] } (always stored in base units)
+      openingUnitMode: {},
+      closingUnitMode: {},
+      refills: {},
       coffeeOpening: "",
       coffeeClosing: "",
-      coffeeRefills: [],   // [{ qty, time }] (grams)
+      coffeeRefills: [],
     });
 
     const saleInputRef = ref(null);
@@ -340,7 +347,7 @@ export const ShiftBoard = {
     const refillInputRef = ref(null);
     const refillModal = reactive({
       open: false,
-      targetType: "item", // 'coffee' | 'item'
+      targetType: "item",
       productId: "",
       title: "",
       unit: "",
@@ -373,31 +380,55 @@ export const ShiftBoard = {
     };
 
     const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
-    const isMultiShiftPattern = computed(() =>
-      ["worker_owner", "two_workers"].includes(props.cafe?.work_pattern)
-    );
+    const isTwoWorkersPattern = computed(() => props.cafe?.work_pattern === "two_workers");
+    const isWorkerOwnerPattern = computed(() => props.cafe?.work_pattern === "worker_owner");
+    const isMultiShiftPattern = computed(() => isTwoWorkersPattern.value || isWorkerOwnerPattern.value);
     const isOwnerWithWorker = computed(
       () => isOwner.value && props.cafe?.work_pattern === "owner_with_worker" && props.activeWorkers.length > 0
     );
     const isFullDoubleWagePattern = computed(() => isWorker.value && isMultiShiftPattern.value);
 
     const allowedShiftTypes = computed(() => {
-      if (isMultiShiftPattern.value) {
+      if (isTwoWorkersPattern.value) {
         return [
           { val: "morning", label: "صباحي" },
           { val: "evening", label: "مسائي" },
           { val: "full", label: "يوم كامل" },
         ];
       }
+      if (isWorkerOwnerPattern.value) {
+        return [
+          { val: "half", label: "نصف يوم" },
+          { val: "full", label: "يوم كامل" },
+        ];
+      }
       return [{ val: "full", label: "يوم كامل" }];
     });
 
-    const takenSlots = computed(() => {
-      if (isOwner.value) {
-        return props.monthShifts
-          .filter((s) => s.work_date === workDate.value)
-          .map((s) => s.shift_type);
+    const slotsForOwnerDate = (isoDate) =>
+      props.monthShifts.filter((s) => s.work_date === isoDate).map((s) => s.shift_type);
+
+    const isOwnerDateFullyBlocked = (isoDate) => {
+      const slots = slotsForOwnerDate(isoDate);
+      if (!slots.length) return false;
+      if (slots.includes("full")) return true;
+      if (!isMultiShiftPattern.value) return slots.length > 0;
+      return slots.includes("morning") && slots.includes("evening");
+    };
+
+    const findNextAvailableOwnerDate = (startIso) => {
+      let cur = startIso || props.serverDate || new Date().toISOString().slice(0, 10);
+      for (let i = 0; i < 31; i++) {
+        if (!isOwnerDateFullyBlocked(cur)) return cur;
+        const next = addDaysIso(cur, 1);
+        if (!next) break;
+        cur = next;
       }
+      return cur;
+    };
+
+    const takenSlots = computed(() => {
+      if (isOwner.value) return slotsForOwnerDate(workDate.value);
       return workerTakenSlots.value;
     });
 
@@ -405,8 +436,18 @@ export const ShiftBoard = {
       if (!takenSlots.value.length) return false;
       if (takenSlots.value.includes("full")) return true;
       if (val === "full") return takenSlots.value.length > 0;
+      if (val === "half") {
+        return takenSlots.value.includes("morning") && takenSlots.value.includes("evening");
+      }
       return takenSlots.value.includes(val);
     };
+
+    const isCurrentDateFullyBlocked = computed(() => {
+      if (!takenSlots.value.length) return false;
+      if (takenSlots.value.includes("full")) return true;
+      if (!isMultiShiftPattern.value) return takenSlots.value.length > 0;
+      return takenSlots.value.includes("morning") && takenSlots.value.includes("evening");
+    });
 
     const isYesterdayDraft = computed(
       () =>
@@ -508,7 +549,7 @@ export const ShiftBoard = {
       return v > 0 && v < 50;
     });
 
-    // ===== حساب بقية المواد المعدودة (مع دعم الإدخال بالقطعة أو بالستيكة) =====
+    // ===== حساب بقية المواد المعدودة (بالقطعة أو بالستيكة) =====
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
         const packSize = Math.max(1, Number(stockItem?.pack_size || 1));
@@ -712,7 +753,15 @@ export const ShiftBoard = {
         return;
       }
       const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
-      shiftType.value = free ? free.val : (isOwner.value ? "evening" : allowedShiftTypes.value[0].val);
+      if (free) {
+        shiftType.value = free.val;
+        return;
+      }
+      if (isWorkerOwnerPattern.value) {
+        shiftType.value = "half";
+      } else {
+        shiftType.value = isOwner.value ? "evening" : allowedShiftTypes.value[0].val;
+      }
     };
 
     const resetLocalFields = () => {
@@ -723,6 +772,7 @@ export const ShiftBoard = {
       shiftNote.value = "";
       selectedWorkerId.value = "";
       reopenShiftId.value = null;
+      reopenOriginalShiftType.value = null;
       reopenWageMi.value = null;
       currentStep.value = 1;
       handoverState.lockedOpening = false;
@@ -735,7 +785,9 @@ export const ShiftBoard = {
       handoverState.coffeeOpening = "";
       handoverState.coffeeClosing = "";
       handoverState.coffeeRefills = [];
-      workDate.value = props.serverDate || new Date().toISOString().slice(0, 10);
+
+      const baseDate = props.serverDate || new Date().toISOString().slice(0, 10);
+      workDate.value = isOwner.value ? findNextAvailableOwnerDate(baseDate) : baseDate;
       clientTxId.value = generateTxId(isWorker.value ? "sh" : "csh");
       pickDefaultShiftType();
     };
@@ -776,14 +828,19 @@ export const ShiftBoard = {
 
         const today = props.serverDate || workDate.value;
         const yesterday = getYesterdayIso(today);
+        const savedHasData = draftObjectHasData(d);
         const allowRestore = isOwner.value
-          ? true
-          : (d.workDate === today || (d.workDate === yesterday && draftObjectHasData(d)));
+          ? savedHasData
+          : (d.workDate === today || (d.workDate === yesterday && savedHasData));
 
         if (allowRestore) {
           if (d.workDate) workDate.value = d.workDate;
-          if (d.shiftType && allowedShiftTypes.value.some((o) => o.val === d.shiftType)) {
-            shiftType.value = d.shiftType;
+          let restoredType = d.shiftType;
+          if (isWorkerOwnerPattern.value && (restoredType === "morning" || restoredType === "evening")) {
+            restoredType = "half";
+          }
+          if (restoredType && allowedShiftTypes.value.some((o) => o.val === restoredType)) {
+            shiftType.value = restoredType;
           }
           if (typeof d.selectedWorkerId === "string") selectedWorkerId.value = d.selectedWorkerId;
           if (d.clientTxId) clientTxId.value = d.clientTxId;
@@ -898,7 +955,12 @@ export const ShiftBoard = {
       scrollTopSmooth();
     };
 
-    const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+    const shiftTypeLabel = (t) => {
+      if (isWorkerOwnerPattern.value) {
+        return ({ full: "يوم كامل", half: "نصف يوم", morning: "نصف يوم", evening: "نصف يوم" }[t] || t);
+      }
+      return ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+    };
 
     const productCategoryClass = (cat) => {
       const c = String(cat || "").toLowerCase();
@@ -946,8 +1008,21 @@ export const ShiftBoard = {
     };
 
     const onWorkDateChange = () => {
+      if (isOwner.value && isSlotBlocked(shiftType.value)) {
+        pickDefaultShiftType();
+      }
       resetTxId();
       if (isWorker.value) loadWorkerTakenSlots();
+    };
+
+    const jumpToNextAvailableDate = () => {
+      if (!isOwner.value) return;
+      const nextDate = findNextAvailableOwnerDate(addDaysIso(workDate.value, 1) || workDate.value);
+      if (nextDate && nextDate !== workDate.value) {
+        workDate.value = nextDate;
+        pickDefaultShiftType();
+        resetTxId();
+      }
     };
 
     const discardYesterdayDraft = () => {
@@ -1198,9 +1273,12 @@ export const ShiftBoard = {
 
         resetLocalFields();
         reopenShiftId.value = rs.id;
+        reopenOriginalShiftType.value = rs.shift_type;
         reopenWageMi.value = Number(rs.wage_mi ?? baseWorkerWageMi.value);
         workDate.value = rs.work_date;
-        shiftType.value = rs.shift_type;
+        shiftType.value = (isWorkerOwnerPattern.value && (rs.shift_type === "morning" || rs.shift_type === "evening"))
+          ? "half"
+          : rs.shift_type;
         shiftNote.value = rs.note || "";
         clientTxId.value = generateTxId("sh");
 
@@ -1251,6 +1329,7 @@ export const ShiftBoard = {
 
     const cancelReopenEdit = () => {
       reopenShiftId.value = null;
+      reopenOriginalShiftType.value = null;
       reopenWageMi.value = null;
       loadDraft();
       loadWorkerTakenSlots();
@@ -1273,7 +1352,7 @@ export const ShiftBoard = {
         return emit("notify", { text: "وضع القراءة فقط مفعل حالياً.", type: "err" });
       }
       if (!reopenShiftId.value && isSlotBlocked(shiftType.value)) {
-        return emit("notify", { text: "هذه الحصة مسجّلة مسبقاً في هذا التاريخ، اختر حصة أخرى.", type: "err" });
+        return emit("notify", { text: "هذه الحصة مسجّلة مسبقاً في هذا التاريخ، اختر حصة أخرى أو يوماً موالياً.", type: "err" });
       }
       if (inputToMi(unclassifiedExpText.value) > 0) {
         return emit("notify", { text: "كتبت مبلغاً في «مصروف آخر» ولم تضغط على «إضافة».", type: "err" });
@@ -1289,6 +1368,18 @@ export const ShiftBoard = {
       }
       closeModalOpen.value = true;
       emit("modal-open");
+    };
+
+    const resolveSubmitShiftType = () => {
+      if (!isMultiShiftPattern.value) return "full";
+      if (isWorkerOwnerPattern.value) {
+        if (shiftType.value === "full") return "full";
+        if (reopenShiftId.value && reopenOriginalShiftType.value) {
+          return reopenOriginalShiftType.value;
+        }
+        return !takenSlots.value.includes("morning") ? "morning" : "evening";
+      }
+      return shiftType.value;
     };
 
     const executeSubmit = async () => {
@@ -1368,13 +1459,14 @@ export const ShiftBoard = {
       const snapSales = salesTotalMi.value;
       const snapExp = expensesTotalMi.value;
       const wasReopen = Boolean(reopenShiftId.value);
+      const finalShiftType = resolveSubmitShiftType();
 
       busy.value = true;
       try {
         await callRpc("submit_shift_with_handover", {
           p_client_tx_id: clientTxId.value,
           p_work_date: workDate.value,
-          p_shift_type: isMultiShiftPattern.value ? shiftType.value : "full",
+          p_shift_type: finalShiftType,
           p_sales: salesPayload,
           p_expenses: expensesPayload,
           p_note: shiftNote.value,
@@ -1391,6 +1483,7 @@ export const ShiftBoard = {
 
         if (wasReopen) {
           reopenShiftId.value = null;
+          reopenOriginalShiftType.value = null;
           reopenWageMi.value = null;
           loadDraft();
         } else {
@@ -1446,8 +1539,20 @@ export const ShiftBoard = {
     watch(() => props.serverDate, (nextDate) => {
       if (!nextDate || reopenShiftId.value) return;
       if (!hasDraftData.value) {
-        workDate.value = nextDate;
+        workDate.value = isOwner.value ? findNextAvailableOwnerDate(nextDate) : nextDate;
+        pickDefaultShiftType();
         loadWorkerTakenSlots();
+      }
+    });
+
+    // عند تحديث يوميات الشهر في لوحة المالك: انتقل تلقائياً لأول يوم متاح إذا كان التاريخ الحالي ممتلئاً ولا توجد مسوّدة مفتوحة
+    watch(() => props.monthShifts, () => {
+      if (!isOwner.value || reopenShiftId.value || hasDraftData.value) return;
+      if (isOwnerDateFullyBlocked(workDate.value)) {
+        workDate.value = findNextAvailableOwnerDate(workDate.value);
+        pickDefaultShiftType();
+      } else if (isSlotBlocked(shiftType.value)) {
+        pickDefaultShiftType();
       }
     });
 
@@ -1472,12 +1577,14 @@ export const ShiftBoard = {
       allowedShiftTypes,
       takenSlots,
       isSlotBlocked,
+      isCurrentDateFullyBlocked,
       isYesterdayDraft,
       reopenShiftId,
       selectedWorkerId,
       shiftNote,
       hasStock,
       isMultiShiftPattern,
+      isWorkerOwnerPattern,
       isOwnerWithWorker,
       isFullDoubleWagePattern,
       coffeeConfig,
@@ -1520,6 +1627,7 @@ export const ShiftBoard = {
       selectShiftType,
       selectAssistantWorker,
       onWorkDateChange,
+      jumpToNextAvailableDate,
       discardYesterdayDraft,
       saveOpeningAndNext,
       goToAccountingStep,
@@ -1657,7 +1765,10 @@ export const ShiftBoard = {
           </div>
 
           <div v-if="isMultiShiftPattern" style="margin-top:9px;">
-            <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+            <div
+              class="cc-segment"
+              :style="{ display: 'grid', gridTemplateColumns: 'repeat(' + allowedShiftTypes.length + ', minmax(0, 1fr))', margin: 0 }"
+            >
               <button
                 type="button"
                 v-for="opt in allowedShiftTypes"
@@ -1697,10 +1808,21 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-            <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
-            <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
-            <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" class="row" style="margin-top:7px; gap:6px;">
+            <span style="font-size:0.78rem; color:var(--danger); font-weight:700; flex:1;">
+              <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
+              <template v-else-if="isCurrentDateFullyBlocked">⚠️ تم تسجيل جميع حصص هذا اليوم مسبقاً.</template>
+              <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
+              <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+            </span>
+            <button
+              v-if="isOwner && isCurrentDateFullyBlocked"
+              type="button"
+              class="btn btn-sm btn-primary"
+              @click="jumpToNextAvailableDate"
+            >
+              اليوم الموالي ⬅
+            </button>
           </div>
         </div>
 
@@ -1767,7 +1889,6 @@ export const ShiftBoard = {
                 </div>
               </div>
 
-              <!-- تبديل قطعة / ستيكة للمواد التي لها عبوة -->
               <div v-if="row.hasPack" class="cc-sb-unit-toggle">
                 <button
                   type="button"
@@ -1919,7 +2040,7 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <!-- بقية المواد المعدودة (الباقي + التزويد — اختيار بالقطعة أو بالستيكة) -->
+          <!-- بقية المواد المعدودة (الباقي + التزويد) -->
           <div
             v-for="row in handoverRows"
             :key="row.product.id"
@@ -1941,7 +2062,6 @@ export const ShiftBoard = {
               </button>
             </div>
 
-            <!-- تبديل قطعة / ستيكة للباقي إن كانت المادة لها عبوة -->
             <div v-if="row.hasPack" class="row" style="margin-bottom:6px; gap:6px;">
               <span class="muted" style="font-size:0.74rem; font-weight:700;">الباقي بـ:</span>
               <div class="cc-sb-unit-toggle">
@@ -2021,7 +2141,6 @@ export const ShiftBoard = {
       <!-- الصفحة 3: المحاسبة (الملخّص + بقية المواد + المصاريف + الإرسال) -->
       <!-- =============================================================== -->
       <template v-else>
-        <!-- بطاقة ملخص الوردية الحيّة -->
         <div class="cc-sb-hero">
           <div class="cc-sb-hero-top">
             <span class="cc-sb-lbl">{{ isWorker ? 'الصافي المودع لليومية' : 'صافي الكاسة الحالية' }}</span>
@@ -2087,7 +2206,10 @@ export const ShiftBoard = {
           </div>
 
           <div v-if="isMultiShiftPattern" style="margin-top:9px;">
-            <div class="cc-segment" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0;">
+            <div
+              class="cc-segment"
+              :style="{ display: 'grid', gridTemplateColumns: 'repeat(' + allowedShiftTypes.length + ', minmax(0, 1fr))', margin: 0 }"
+            >
               <button
                 type="button"
                 v-for="opt in allowedShiftTypes"
@@ -2127,10 +2249,21 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" style="margin-top:7px; font-size:0.78rem; color:var(--danger); font-weight:700;">
-            <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
-            <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
-            <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+          <div v-if="isSlotBlocked(shiftType) && !reopenShiftId" class="row" style="margin-top:7px; gap:6px;">
+            <span style="font-size:0.78rem; color:var(--danger); font-weight:700; flex:1;">
+              <template v-if="takenSlots.includes('full')">⚠️ تم تسجيل «يوم كامل» مسبقاً لهذا التاريخ.</template>
+              <template v-else-if="isCurrentDateFullyBlocked">⚠️ تم تسجيل جميع حصص هذا اليوم مسبقاً.</template>
+              <template v-else-if="shiftType === 'full'">⚠️ لا يمكن اختيار «يوم كامل» لوجود حصّة مسجّلة مسبقاً.</template>
+              <template v-else>⚠️ توجد يومية مسجّلة مسبقاً لهذه الحصّة.</template>
+            </span>
+            <button
+              v-if="isOwner && isCurrentDateFullyBlocked"
+              type="button"
+              class="btn btn-sm btn-primary"
+              @click="jumpToNextAvailableDate"
+            >
+              اليوم الموالي ⬅
+            </button>
           </div>
         </div>
 
@@ -2188,7 +2321,7 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- بقية المواد بدون مخزون (شاي، رامي، شيشة، عصير...) -->
+        <!-- بقية المواد بدون مخزون -->
         <div v-if="shiftCountSplit.direct.length || !hasHandoverSection" class="card">
           <strong style="display:block; font-size:0.92rem; margin-bottom:8px;">
             {{ hasHandoverSection ? '🍵 بقية المواد (اضغط لإدخال العدد)' : 'اضغط على السلعة لتسجيل البيع' }}
@@ -2390,7 +2523,6 @@ export const ShiftBoard = {
           </div>
 
           <form @submit.prevent="confirmRefillModal">
-            <!-- اختيار قطعة / ستيكة للتزويد إن كانت المادة لها عبوة -->
             <div v-if="refillModal.hasPack" class="cc-segment" style="margin-bottom:10px;">
               <button
                 type="button"
