@@ -25,7 +25,7 @@ import {
   logAppError,
 } from "./supabase.js?v=1.3.6";
 import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.4";
+import { ShiftBoard } from "./shift-board.js?v=1.3.6";
 
 const WORKER_CODE_KEY = "cc_last_worker_code";
 const WORKER_SLOT_KEY = "cc_last_worker_slot";
