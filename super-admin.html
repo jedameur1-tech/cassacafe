@@ -24,6 +24,21 @@
       border-style: dashed;
       color: var(--muted);
     }
+    .cc-diag-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      margin-bottom: 7px;
+      font-size: 0.85rem;
+    }
+    .cc-diag-row.ok { border-right: 4px solid var(--ok); }
+    .cc-diag-row.warn { border-right: 4px solid var(--warn); background: var(--warn-soft); }
+    .cc-diag-row.danger { border-right: 4px solid var(--danger); background: var(--danger-soft); }
   </style>
 </head>
 <body>
@@ -60,7 +75,9 @@
       <header class="topbar">
         <div>
           <h1>CassaCafe — المشرف العام</h1>
-          <div style="font-size:0.75rem; opacity:0.85;">{{ serverToday || "توقيت تونس" }}</div>
+          <div style="font-size:0.75rem; opacity:0.85;">
+            {{ serverToday || "توقيت تونس" }} • <span class="num-ltr">v{{ APP_VERSION }}</span>
+          </div>
         </div>
         <div class="row">
           <button class="btn btn-sm btn-outline" @click="refreshAll(true)" :disabled="busy">تحديث</button>
@@ -91,10 +108,11 @@
             المقاهي ({{ cafes.length }})
           </button>
           <button class="tab" :class="{ active: tab === 'feedback' }" @click="navigateTab('feedback')">
-            ملاحظات التجربة ({{ feedback.length }})
+            ملاحظات ({{ feedback.length }})
           </button>
           <button class="tab" :class="{ active: tab === 'errors' }" @click="navigateTab('errors')">
-            سجل الأعطال ({{ errors.length }})
+            الصيانة والأعطال
+            <span v-if="errors.length" class="badge badge-danger" style="margin-right:4px;">{{ errors.length }}</span>
           </button>
         </div>
 
@@ -197,20 +215,105 @@
           </div>
         </section>
 
-        <!-- تبويب الأعطال -->
+        <!-- تبويب الصيانة وفحص النظام وسجل الأعطال -->
         <section v-if="tab === 'errors'">
-          <div v-if="!errors.length" class="card" style="text-align:center;">
-            <p class="muted">لا توجد أعطال مسجّلة.</p>
-          </div>
-          <div v-for="er in errors" :key="er.id" class="card">
-            <div class="row" style="margin-bottom:4px;">
-              <strong>{{ cafeNameById(er.cafe_id) }} ({{ er.app_role || "—" }})</strong>
-              <span class="muted">{{ formatDate(er.created_at) }}</span>
+          <!-- بطاقة فحص صحة النظام -->
+          <div class="card">
+            <div class="row" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">🛠️ فحص صحة النظام والصيانة</h3>
+                <div class="muted" style="font-size:0.78rem;">
+                  <template v-if="healthCheck.ranAt">
+                    آخر فحص: <span class="num-ltr">{{ healthCheck.ranAt }}</span> • زمن الاستجابة: <strong class="num-ltr">{{ healthCheck.rttMs }} ms</strong>
+                  </template>
+                  <template v-else>
+                    يفحص الاتصال، سجل الرقابة، أرصدة المخزون السالبة، والعمليات المعلّقة.
+                  </template>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-primary" @click="runSystemHealthCheck" :disabled="healthCheck.running">
+                {{ healthCheck.running ? "جارٍ الفحص..." : "🔍 فحص الآن" }}
+              </button>
             </div>
-            <div class="ltr" style="font-family:monospace; font-size:0.84rem; color:var(--danger); word-break:break-word;">
+
+            <div v-if="healthCheck.checks.length">
+              <div
+                v-for="(chk, idx) in healthCheck.checks"
+                :key="idx"
+                class="cc-diag-row"
+                :class="chk.level"
+              >
+                <div style="min-width:0; flex:1;">
+                  <strong>{{ chk.title }}</strong>
+                  <div class="muted" style="font-size:0.78rem; margin-top:2px;">{{ chk.detail }}</div>
+                </div>
+                <span
+                  class="badge"
+                  :class="chk.level === 'ok' ? 'badge-ok' : (chk.level === 'warn' ? 'badge-warn' : 'badge-danger')"
+                >
+                  {{ chk.badge }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- شريط تصفية الأعطال -->
+          <div class="row" style="margin-bottom:8px; gap:8px;">
+            <strong style="font-size:0.95rem;">سجل الأعطال المكتشفة ({{ filteredErrors.length }}/{{ errors.length }})</strong>
+            <button
+              v-if="errors.length"
+              class="btn btn-sm btn-danger-soft"
+              @click="clearAllErrors"
+              :disabled="busy"
+            >
+              🗑️ مسح الكل
+            </button>
+          </div>
+
+          <div v-if="errors.length" style="margin-bottom:10px;">
+            <div class="cc-chips" style="margin-bottom:8px;">
+              <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'all' }" @click="errorFilterRole = 'all'">الكل ({{ errors.length }})</button>
+              <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'owner' }" @click="errorFilterRole = 'owner'">المالك</button>
+              <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'worker' }" @click="errorFilterRole = 'worker'">العامل</button>
+              <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'super_admin' }" @click="errorFilterRole = 'super_admin'">المشرف</button>
+            </div>
+            <input
+              type="search"
+              v-model.trim="errorSearch"
+              placeholder="ابحث في رسالة الخطأ أو الشاشة أو المقهى..."
+              style="width:100%;"
+            />
+          </div>
+
+          <div v-if="!filteredErrors.length" class="card" style="text-align:center;">
+            <p class="muted">{{ errors.length ? "لا توجد أعطال مطابقة للبحث." : "✅ لا توجد أعطال مسجّلة حالياً." }}</p>
+          </div>
+
+          <div v-for="er in filteredErrors" :key="er.id" class="card" style="border-right:4px solid var(--danger);">
+            <div class="row" style="margin-bottom:5px; gap:6px;">
+              <div>
+                <strong>{{ cafeNameById(er.cafe_id) }}</strong>
+                <span class="badge badge-info" style="margin-right:6px;">{{ roleLabelAr(er.app_role) }}</span>
+                <span v-if="er.app_version" class="badge" style="background:#f3f4f6; color:var(--muted); margin-right:4px;">v{{ er.app_version }}</span>
+              </div>
+              <span class="muted num-ltr" style="font-size:0.76rem;">{{ formatDateTime(er.created_at) }}</span>
+            </div>
+
+            <div class="ltr" style="font-family:monospace; font-size:0.83rem; color:var(--danger); word-break:break-word; background:var(--danger-soft); padding:7px 9px; border-radius:8px; margin-bottom:6px;">
               {{ er.message }}
             </div>
-            <div class="muted" style="margin-top:4px;">الشاشة: {{ er.screen || "—" }} • الإصدار: {{ er.app_version || "—" }}</div>
+
+            <div class="muted" style="font-size:0.76rem; margin-bottom:8px;">
+              المصدر/الشاشة: <strong class="ltr">{{ er.screen || "—" }}</strong>
+              <div v-if="er.browser_info" class="ltr" style="font-size:0.71rem; opacity:0.8; margin-top:2px; word-break:break-word;">
+                {{ er.browser_info }}
+              </div>
+            </div>
+
+            <div class="row" style="justify-content:flex-end; gap:6px;">
+              <button type="button" class="btn btn-sm btn-outline" @click="copyErrorReport(er)">📋 نسخ</button>
+              <button type="button" class="btn btn-sm btn-danger-soft" @click="deleteError(er)" :disabled="busy">تم الحل / حذف</button>
+            </div>
           </div>
         </section>
       </main>
@@ -662,6 +765,7 @@
   <script type="module">
     import { createApp, ref, reactive, computed, onMounted, onUnmounted } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
     import {
+      APP_VERSION,
       supabase,
       callManageAccounts,
       getServerTime,
@@ -670,6 +774,7 @@
       formatSpacedIntInput,
       daysRemaining,
       formatDate,
+      formatDateTime,
       formatWaPhone,
       translateError,
       logAppError,
@@ -677,7 +782,7 @@
       generateRandomPin,
       WORK_PATTERNS,
       FEATURE_LABELS,
-    } from "./core/supabase.js?v=1.3.2";
+    } from "./core/supabase.js?v=1.3.5";
     import { CafeSetup } from "./core/cafe-setup.js?v=1.3.3";
 
     createApp({
@@ -697,6 +802,16 @@
         const members = ref([]);
         const feedback = ref([]);
         const errors = ref([]);
+
+        // الصيانة وتصفية الأعطال
+        const errorFilterRole = ref("all");
+        const errorSearch = ref("");
+        const healthCheck = reactive({
+          running: false,
+          ranAt: "",
+          rttMs: 0,
+          checks: [],
+        });
 
         const loginForm = reactive({ email: "", password: "" });
         const toast = reactive({ text: "", type: "" });
@@ -952,6 +1067,23 @@
           return cafes.value.find((c) => c.id === id)?.name || "مقهى محذوف";
         };
 
+        const roleLabelAr = (r) => ({
+          owner: "مالك",
+          worker: "عامل",
+          super_admin: "مشرف",
+        }[r] || (r || "غير محدّد"));
+
+        const filteredErrors = computed(() => {
+          const roleF = errorFilterRole.value;
+          const q = errorSearch.value.toLowerCase();
+          return errors.value.filter((er) => {
+            if (roleF !== "all" && er.app_role !== roleF) return false;
+            if (!q) return true;
+            return [er.message, er.screen, er.app_version, cafeNameById(er.cafe_id)]
+              .some((v) => String(v || "").toLowerCase().includes(q));
+          });
+        });
+
         const patternNeedsW1Pin = (p) => ["worker_only", "worker_owner", "two_workers"].includes(p);
 
         const statusBadge = (cafe) => {
@@ -975,6 +1107,11 @@
           members.value = [];
           feedback.value = [];
           errors.value = [];
+          errorFilterRole.value = "all";
+          errorSearch.value = "";
+          healthCheck.checks = [];
+          healthCheck.ranAt = "";
+          healthCheck.rttMs = 0;
           selectedCafe.value = null;
           manageCatalogLoading.value = false;
           manageCafeProducts.value = [];
@@ -1054,7 +1191,7 @@
               supabase.from("cafes").select("*").order("created_at", { ascending: false }),
               supabase.from("cafe_members").select("*").order("slot", { ascending: true }),
               supabase.from("trial_feedback").select("*").order("created_at", { ascending: false }).limit(50),
-              supabase.from("app_errors").select("*").order("created_at", { ascending: false }).limit(50),
+              supabase.from("app_errors").select("*").order("created_at", { ascending: false }).limit(100),
             ]);
             if (t?.today) {
               serverToday.value = `${t.today} • ${t.time_hhmm}`;
@@ -1083,6 +1220,211 @@
           } catch (e) {
             notify(translateError(e), "err");
             logAppError({ role: "super_admin", screen: "refreshAll", message: e?.message || e });
+          } finally {
+            busy.value = false;
+          }
+        };
+
+        // ===== الصيانة وفحص صحة النظام =====
+        const runSystemHealthCheck = async () => {
+          healthCheck.running = true;
+          const results = [];
+          try {
+            const t0 = performance.now();
+            const [timeRes, auditRes, negStockRes, pendShiftsRes, pendInvRes, prodRes] = await Promise.all([
+              getServerTime().then((d) => ({ ok: true, data: d })).catch((e) => ({ ok: false, error: e })),
+              supabase.from("audit_logs").select("id", { count: "exact", head: true }),
+              supabase.from("stock_items").select("id, cafe_id, name, current_qty, unit").lt("current_qty", 0).eq("active", true).limit(30),
+              supabase.from("daily_shifts").select("id, cafe_id").eq("status", "pending").limit(200),
+              supabase.from("stock_invoices").select("id, cafe_id").eq("status", "pending").limit(200),
+              supabase.from("products").select("cafe_id").eq("active", true),
+            ]);
+            healthCheck.rttMs = Math.round(performance.now() - t0);
+            healthCheck.ranAt = formatDateTime(new Date().toISOString());
+
+            // 1. اتصال الخادم والوقت
+            if (timeRes.ok) {
+              results.push({
+                level: healthCheck.rttMs > 2500 ? "warn" : "ok",
+                title: "اتصال قاعدة البيانات وتوقيت الخادم",
+                detail: `متصل (${timeRes.data?.today || ""} ${timeRes.data?.time_hhmm || ""}) — زمن الاستجابة ${healthCheck.rttMs}ms.`,
+                badge: healthCheck.rttMs > 2500 ? "بطيء" : "سليم",
+              });
+            } else {
+              results.push({
+                level: "danger",
+                title: "اتصال قاعدة البيانات",
+                detail: translateError(timeRes.error),
+                badge: "خلل",
+              });
+            }
+
+            // 2. سجل الرقابة (audit_logs)
+            if (auditRes.error) {
+              results.push({
+                level: "danger",
+                title: "سجل الحركات والرقابة (audit_logs)",
+                detail: `تعذّر الوصول للجدول: ${auditRes.error.message}`,
+                badge: "غير مفعّل",
+              });
+            } else {
+              results.push({
+                level: "ok",
+                title: "سجل الحركات والرقابة (audit_logs)",
+                detail: `يعمل بشكل طبيعي (${auditRes.count || 0} حركة مسجّلة).`,
+                badge: "مفعّل",
+              });
+            }
+
+            // 3. أرصدة المخزون السالبة
+            const negList = negStockRes.error ? [] : (negStockRes.data || []);
+            if (negStockRes.error) {
+              results.push({ level: "warn", title: "فحص أرصدة المخزون", detail: negStockRes.error.message, badge: "تنبيه" });
+            } else if (negList.length > 0) {
+              const sample = negList.slice(0, 3).map((x) => `${cafeNameById(x.cafe_id)}: ${x.name} (${x.current_qty})`).join(" • ");
+              results.push({
+                level: "danger",
+                title: `أرصدة مخزون سالبة (${negList.length} مادة)`,
+                detail: sample,
+                badge: "يحتاج جرد",
+              });
+            } else {
+              results.push({
+                level: "ok",
+                title: "سلامة أرصدة المخزون",
+                detail: "لا توجد أي مادة برصيد سالب في جميع المقاهي.",
+                badge: "سليم",
+              });
+            }
+
+            // 4. العمليات المعلّقة
+            const pShifts = pendShiftsRes.error ? 0 : (pendShiftsRes.data?.length || 0);
+            const pInvs = pendInvRes.error ? 0 : (pendInvRes.data?.length || 0);
+            results.push({
+              level: (pShifts + pInvs) > 10 ? "warn" : "ok",
+              title: "اليوميات والفواتير المعلّقة للاعتماد",
+              detail: `${pShifts} يومية معلّقة • ${pInvs} فاتورة معلّقة عبر جميع المقاهي.`,
+              badge: (pShifts + pInvs) > 0 ? `${pShifts + pInvs} معلّق` : "لا يوجد",
+            });
+
+            // 5. المقاهي النشطة بدون سلع
+            const cafesWithProd = new Set((prodRes.data || []).map((p) => p.cafe_id));
+            const emptyCafes = cafes.value.filter((c) => c.active && !cafesWithProd.has(c.id));
+            if (emptyCafes.length) {
+              results.push({
+                level: "warn",
+                title: `مقاهٍ نشطة بدون سلع (${emptyCafes.length})`,
+                detail: emptyCafes.map((c) => c.name).join("، "),
+                badge: "غير مكتمل",
+              });
+            } else {
+              results.push({
+                level: "ok",
+                title: "تهيئة سلع المقاهي النشطة",
+                detail: "جميع المقاهي النشطة تحتوي على سلع مفعّلة.",
+                badge: "سليم",
+              });
+            }
+
+            // 6. اشتراكات منتهية أو قريبة الانتهاء
+            const expiring = cafes.value.filter((c) => c.active && daysRemaining(c.subscription_until, serverEpochMs.value) <= 5);
+            if (expiring.length) {
+              results.push({
+                level: "warn",
+                title: `اشتراكات منتهية أو قريبة الانتهاء (${expiring.length})`,
+                detail: expiring.map((c) => `${c.name} (${daysLabel(c.subscription_until)})`).join(" • "),
+                badge: "متابعة",
+              });
+            } else {
+              results.push({
+                level: "ok",
+                title: "حالة الاشتراكات",
+                detail: "جميع المقاهي النشطة اشتراكاتها سارية لأكثر من 5 أيام.",
+                badge: "سليم",
+              });
+            }
+
+            // 7. أعطال آخر 24 ساعة
+            const dayAgoMs = Date.now() - 86400000;
+            const recentErrs = errors.value.filter((e) => Date.parse(e.created_at || 0) >= dayAgoMs);
+            results.push({
+              level: recentErrs.length > 0 ? "danger" : "ok",
+              title: "أعطال آخر 24 ساعة",
+              detail: recentErrs.length > 0 ? `تم تسجيل ${recentErrs.length} عطل خلال الـ 24 ساعة الأخيرة.` : "لم يُسجّل أي عطل خلال آخر 24 ساعة.",
+              badge: recentErrs.length > 0 ? `${recentErrs.length} عطل` : "مستقر",
+            });
+
+            healthCheck.checks = results;
+          } catch (e) {
+            notify(translateError(e), "err");
+          } finally {
+            healthCheck.running = false;
+          }
+        };
+
+        const copyErrorReport = async (er) => {
+          const text = [
+            `المقهى: ${cafeNameById(er.cafe_id)} (${roleLabelAr(er.app_role)})`,
+            `الوقت: ${formatDateTime(er.created_at)}`,
+            `الإصدار: v${er.app_version || "—"}`,
+            `الشاشة: ${er.screen || "—"}`,
+            `الرسالة: ${er.message || ""}`,
+            er.browser_info ? `الجهاز: ${er.browser_info}` : "",
+          ].filter(Boolean).join("\n");
+          try {
+            await navigator.clipboard.writeText(text);
+            notify("تم نسخ تفاصيل العطل.");
+          } catch {
+            notify("تعذّر النسخ التلقائي.", "err");
+          }
+        };
+
+        const deleteError = async (er) => {
+          if (!er?.id) return;
+          busy.value = true;
+          try {
+            const { data, error } = await supabase
+              .from("app_errors")
+              .delete()
+              .eq("id", er.id)
+              .select("id");
+            if (error) throw error;
+            if (!data || !data.length) {
+              return notify("تعذّر الحذف — شغّل سياسة DELETE لجدول app_errors في Supabase.", "err");
+            }
+            errors.value = errors.value.filter((x) => x.id !== er.id);
+            notify("تم حذف العطل.");
+          } catch (e) {
+            notify(translateError(e), "err");
+          } finally {
+            busy.value = false;
+          }
+        };
+
+        const clearAllErrors = async () => {
+          const ok = await openConfirmDialog({
+            title: "مسح سجل الأعطال",
+            message: `تأكيد حذف جميع الأعطال المعروضة (${errors.value.length}) نهائياً؟`,
+            confirmText: "مسح الكل",
+            confirmClass: "btn-danger",
+          });
+          if (!ok) return;
+          busy.value = true;
+          try {
+            const ids = errors.value.map((e) => e.id).filter(Boolean);
+            const { data, error } = await supabase
+              .from("app_errors")
+              .delete()
+              .in("id", ids)
+              .select("id");
+            if (error) throw error;
+            if (!data || !data.length) {
+              return notify("تعذّر المسح — شغّل سياسة DELETE لجدول app_errors في Supabase.", "err");
+            }
+            errors.value = [];
+            notify("تم مسح سجل الأعطال بنجاح.");
+          } catch (e) {
+            notify(translateError(e), "err");
           } finally {
             busy.value = false;
           }
@@ -1544,15 +1886,18 @@
         });
 
         return {
+          APP_VERSION,
           booting, busy, member, serverToday, tab, search, shareCard, whatsappShareUrl, cafeSetupRef,
           navigateTab, pushHistoryGuard, uiDialog, closeUiDialog, notify,
-          cafes, filteredCafes, feedback, errors,
+          cafes, filteredCafes, feedback, errors, filteredErrors,
+          errorFilterRole, errorSearch, healthCheck, roleLabelAr,
+          runSystemHealthCheck, copyErrorReport, deleteError, clearAllErrors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
           manageCatalogLoading, manageCafeProducts, manageCafeStockItems, onCafeSetupSaved,
           loginForm, toast, showCreate, createForm, selectedCafe, editForm, ownerNewPass,
           pinModal, resetModal, deleteModal,
           WORK_PATTERNS, FEATURE_LABELS,
-          formatMi, inputToMi, formatSpacedIntInput, formatDate, statusBadge, daysLabel, cafeNameById, patternNeedsW1Pin, generateRandomPin,
+          formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime, statusBadge, daysLabel, cafeNameById, patternNeedsW1Pin, generateRandomPin,
           clearPatternWarning,
           login, logout, refreshAll, copyShareCard, openCreateModal, createCafe,
           openManageModal, saveCafeChanges, quickExtend, toggleActive,
