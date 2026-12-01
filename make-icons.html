@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>توليد أيقونات CassaCafe</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; background: #f3f4f6; text-align: center; }
+    button { display: block; width: 100%; max-width: 320px; margin: 12px auto; padding: 14px; font-size: 1rem; font-weight: bold; border: none; border-radius: 10px; background: #0f766e; color: #fff; cursor: pointer; }
+    #status { margin-top: 14px; color: #374151; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h2>توليد أيقونات PNG للتطبيق</h2>
+  <p>اضغط على كل زر لحفظ الصورة على هاتفك، ثم ارفع الصور الثلاث إلى GitHub واحذف هذه الصفحة.</p>
+  <button onclick="makePng(180, 'icon-180.png')">1. تحميل icon-180.png (للآيفون)</button>
+  <button onclick="makePng(192, 'icon-192.png')">2. تحميل icon-192.png (للأندرويد)</button>
+  <button onclick="makePng(512, 'icon-512.png')">3. تحميل icon-512.png (لشاشة البداية)</button>
+  <div id="status"></div>
+
+  <script>
+    async function makePng(size, filename) {
+      const status = document.getElementById("status");
+      status.textContent = "جارٍ تجهيز " + filename + "...";
+      try {
+        const res = await fetch("./icon.svg");
+        if (!res.ok) throw new Error("تعذر قراءة icon.svg");
+        const rawSvg = await res.text();
+        const sizedSvg = rawSvg.replace(/<svg\b/i, '<svg width="' + size + '" height="' + size + '"');
+        const svgBlob = new Blob([sizedSvg], { type: "image/svg+xml;charset=utf-8" });
+        const svgUrl = URL.createObjectURL(svgBlob);
+
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#0f766e";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, 0, 0, size, size);
+          URL.revokeObjectURL(svgUrl);
+
+          canvas.toBlob((pngBlob) => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(pngBlob);
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            status.textContent = "تم تحميل " + filename + " بنجاح.";
+          }, "image/png");
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(svgUrl);
+          status.textContent = "خطأ في تحويل ملف icon.svg.";
+        };
+        img.src = svgUrl;
+      } catch (e) {
+        status.textContent = "خطأ: " + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
