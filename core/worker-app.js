@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.3 — Worker Application Shell (Uses Unified ShiftBoard)
+// CassaCafe v1.3.4 — Worker Application Shell (Uses Unified ShiftBoard)
 // =====================================================================
 
 import {
@@ -25,7 +25,7 @@ import {
   logAppError,
 } from "./supabase.js?v=1.3.2";
 import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.3";
+import { ShiftBoard } from "./shift-board.js?v=1.3.4";
 
 const WORKER_CODE_KEY = "cc_last_worker_code";
 const WORKER_SLOT_KEY = "cc_last_worker_slot";
@@ -214,7 +214,13 @@ createApp({
       wage_updated: { icon: "💵", cls: "info" },
     }[kind] || { icon: "🔔", cls: "info" });
 
-    const shiftTypeLabel = (t) => ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+    const shiftTypeLabel = (t) => {
+      if (cafe.value?.work_pattern === "worker_owner") {
+        return ({ full: "يوم كامل", morning: "نصف يوم", evening: "نصف يوم", half: "نصف يوم" }[t] || t);
+      }
+      return ({ full: "يوم كامل", morning: "صباحي", evening: "مسائي" }[t] || t);
+    };
+
     const invoiceStatusLabel = (st) => ({ pending: "معلّقة", approved: "معتمدة", rejected: "مرفوضة", reversed: "محذوفة" }[st] || st);
 
     const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
