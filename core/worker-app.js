@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.4 — Worker Application Shell (Uses Unified ShiftBoard)
+// CassaCafe v1.3.6 — Worker Application Shell (Uses Unified ShiftBoard)
 // =====================================================================
 
 import {
@@ -23,6 +23,7 @@ import {
   daysRemaining,
   translateError,
   logAppError,
+  logLoginFailure,
 } from "./supabase.js?v=1.3.6";
 import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
 import { ShiftBoard } from "./shift-board.js?v=1.3.6";
@@ -383,7 +384,7 @@ createApp({
         const res = await callRpc("get_worker_balance", { p_worker_member_id: member.value.id });
         balanceState.data = res || {};
       } catch (e) {
-        balanceState.error = translateError(e);
+        balanceState.error = translateError(e, { screen: "worker:loadBalance", cafeId: cafe.value?.id });
       } finally {
         balanceState.loading = false;
       }
@@ -548,8 +549,8 @@ createApp({
 
         if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
       } catch (e) {
-        notify(translateError(e), "err");
         logAppError({ cafeId: cafe.value?.id, role: "worker", screen: "refreshAll", message: e?.message || e });
+        notify(translateError(e, { silentLog: true }), "err");
       } finally {
         busy.value = false;
         refreshing.value = false;
@@ -574,9 +575,18 @@ createApp({
         if (mErr) throw mErr;
 
         if (!mRow) {
+          const triedEmail = session.user.email || "";
+          const triedCode = String(loginForm.code || "").trim().toLowerCase();
           await supabase.auth.signOut();
           clearAllState();
-          notify("هذا الحساب ليس حساب عامل نشط.", "err");
+          logLoginFailure({
+            role: "worker",
+            identifier: triedEmail || "حساب غير نشط",
+            cafeCode: triedCode,
+            email: triedEmail,
+            reason: "حساب غير نشط أو ليس حساب عامل",
+          });
+          notify("هذا الحساب ليس حساب عامل نشط أو تم إيقافه، راجع المالك.", "err");
           return;
         }
 
@@ -602,29 +612,56 @@ createApp({
         loadInvDraftLocal();
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(translateError(e, { screen: "worker:checkSession", cafeId: cafe.value?.id }), "err");
       } finally {
         if (!silent) booting.value = false;
       }
     };
 
     const loginWorker = async () => {
-      const code = loginForm.code.toLowerCase().trim();
-      const pin = loginForm.pin.trim();
-      if (!/^[a-z0-9_-]{3,12}$/.test(code)) return notify(translateError("INVALID_CODE"), "err");
-      if (!/^\d{6,8}$/.test(pin)) return notify(translateError("INVALID_PIN"), "err");
+      const code = String(loginForm.code || "").toLowerCase().trim();
+      const slot = loginForm.slot === "w2" ? "w2" : "w1";
+      const pin = String(loginForm.pin || "")
+        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .trim();
+
+      if (!/^[a-z0-9_-]{3,12}$/.test(code)) {
+        logLoginFailure({
+          role: "worker",
+          identifier: `${slot} / ${code || "رمز فارغ"}`,
+          cafeCode: code,
+          reason: "صيغة رمز المقهى غير صالحة (حروف عربية أو فراغات أو طول خاطئ)",
+        });
+        return notify(translateError("INVALID_CODE"), "err");
+      }
+
+      if (!/^\d{6,8}$/.test(pin)) {
+        logLoginFailure({
+          role: "worker",
+          identifier: `${slot}.${code}`,
+          cafeCode: code,
+          reason: `صيغة أو طول رمز PIN غير صالح (${pin.length} خانات)`,
+        });
+        return notify("رمز PIN يجب أن يتكوّن من 6 إلى 8 أرقام فقط دون فراغات.", "err");
+      }
 
       busy.value = true;
       try {
-        const email = `${loginForm.slot}.${code}@worker.cassacafe.app`;
+        const email = `${slot}.${code}@worker.cassacafe.app`;
         const password = `ccpin_${pin}`;
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        saveWorkerLoginHint(code, loginForm.slot);
+        saveWorkerLoginHint(code, slot);
         loginForm.pin = "";
         await checkSession(true);
       } catch (e) {
-        notify(translateError(e), "err");
+        logLoginFailure({
+          role: "worker",
+          identifier: `${slot}.${code}`,
+          cafeCode: code,
+          reason: e?.message || "Invalid login credentials",
+        });
+        notify(translateError(e, { silentLog: true }), "err");
       } finally {
         busy.value = false;
       }
