@@ -23,7 +23,7 @@ import {
   daysRemaining,
   translateError,
   logAppError,
-} from "./supabase.js?v=1.3.2";
+} from "./supabase.js?v=1.3.6";
 import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
 import { ShiftBoard } from "./shift-board.js?v=1.3.4";
 
