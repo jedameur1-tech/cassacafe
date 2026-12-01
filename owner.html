@@ -753,7 +753,10 @@
               <div v-for="st in recentSettlements.slice(0, 15)" :key="st.id" class="card" style="padding:10px;">
                 <div class="row" style="margin-bottom:4px;">
                   <strong>{{ memberNameById(st.worker_member_id) }}</strong>
-                  <span class="muted">{{ formatDate(st.created_at) }} • {{ st.days_count }} يومية</span>
+                  <div class="row" style="gap:6px;">
+                    <span class="muted">{{ formatDate(st.created_at) }} • {{ st.days_count }} يومية</span>
+                    <button type="button" class="btn btn-sm btn-outline" style="padding:2px 7px; font-size:0.74rem;" @click="shareSettlementCard(st)">📤 واتساب</button>
+                  </div>
                 </div>
                 <div class="muted" style="font-size:0.84rem;">
                   المستحق: <strong><bdi class="num-ltr">{{ formatMi(st.gross_due_mi) }}</bdi></strong>
@@ -1534,7 +1537,7 @@
               </div>
               <div class="chip-grid" style="margin-top:10px;">
                 <span
-                  v-for="(lbl, key) in FEATURE_LABELS"
+                  v-for="[key, lbl] in visibleFeatureEntries"
                   :key="key"
                   class="badge"
                   :class="hasFeature(key) ? 'badge-ok' : ''"
@@ -1559,6 +1562,9 @@
               <a v-if="isSuperAdmin" href="./super-admin.html" class="btn btn-outline btn-block" style="text-align:center;">
                 🛡️ العودة إلى لوحة المشرف العام
               </a>
+              <button class="btn btn-outline btn-block" @click="openAuditLogModal" :disabled="busy">
+                🛡️ سجل الحركات والرقابة
+              </button>
               <button class="btn btn-outline btn-block" @click="refreshAll(true)" :disabled="busy">
                 <span :class="{ 'cc-spinning': refreshing }">🔄</span> {{ refreshing ? "جارٍ التحديث..." : "تحديث البيانات" }}
               </button>
@@ -2295,7 +2301,7 @@
             <div class="cc-segment three" style="margin-bottom:0;">
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'inventory_count' }" @click="adjustModal.move_type = 'inventory_count'">جرد</button>
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'waste' }" @click="adjustModal.move_type = 'waste'">تالف / ضياع</button>
-              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'manual' }" @click="adjustModal.move_type = 'manual'">يدوي</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: adjustModal.move_type === 'manual' }" @click="adjustModal.move_type = 'manual'">تعديل الكمية</button>
             </div>
           </div>
           <div class="field">
@@ -2667,6 +2673,34 @@
       </div>
     </div>
 
+    <!-- نافذة سجل الحركات والرقابة -->
+    <div v-if="auditModal.open" class="modal-backdrop" style="z-index:62;" @click.self="auditModal.open = false">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <h3 style="margin:0;">🛡️ سجل الحركات والرقابة</h3>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-sm btn-outline" @click="loadAuditLogs" :disabled="auditModal.loading">🔄</button>
+            <button type="button" class="btn btn-sm btn-outline" @click="auditModal.open = false">إغلاق</button>
+          </div>
+        </div>
+        <div v-if="auditModal.loading" class="muted" style="text-align:center; padding:20px 0;">جارٍ تحميل السجل...</div>
+        <div v-else-if="!auditModal.logs.length" class="muted" style="text-align:center; padding:20px 0;">
+          لا توجد حركات مسجّلة في السجل بعد.
+        </div>
+        <div v-else style="max-height:65vh; overflow-y:auto;">
+          <div v-for="lg in auditModal.logs" :key="lg.id" class="cc-log-item">
+            <div style="min-width:0; flex:1;">
+              <strong style="font-size:0.86rem;">{{ lg.summary }}</strong>
+              <div class="muted" style="font-size:0.74rem; margin-top:2px;">
+                {{ lg.actor_name }} • <bdi class="num-ltr">{{ formatDateTime(lg.created_at) }}</bdi>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- بطاقة مشاركة بيانات العامل عبر واتساب -->
     <div v-if="shareCard" class="modal-backdrop" style="z-index:70;" @click.self="shareCard = null">
       <div class="modal">
@@ -2724,6 +2758,6 @@
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/owner-app.js?v=1.3.4"></script>
+  <script type="module" src="./core/owner-app.js?v=1.3.5"></script>
 </body>
 </html>
