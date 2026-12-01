@@ -648,7 +648,7 @@
                 </strong>
               </div>
 
-              <!-- مجموع كريدي المزوّدين غير الخالص (يظهر منفصلاً ولا يُخصم من الربح حتى يُخلّص) -->
+              <!-- مجموع كريدي المزوّدين غير الخالص -->
               <div
                 v-if="hasFeature('stock') && totalUnpaidCreditMi > 0"
                 class="cc-credit-box cc-tap"
@@ -1308,7 +1308,6 @@
 
           <!-- 3.2 فواتير الشراء -->
           <div v-if="stockSubTab === 'invoices'">
-            <!-- ملخص مجموع الكريدي غير الخالص إن وُجد -->
             <div v-if="totalUnpaidCreditMi > 0" class="cc-alert" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
               <div>
                 <strong style="display:block;">مجموع كريدي المزوّدين غير الخالص</strong>
@@ -1652,7 +1651,6 @@
             />
           </div>
 
-          <!-- اختيار الشهر الذي يُحسب فيه هذا المصروف -->
           <div class="field">
             <label>في أي شهر يُحسب هذا المصروف؟</label>
             <div v-if="payCreditModal.inv.month_key !== currentServerMonth" class="cc-segment" style="margin-bottom:0;">
@@ -1905,9 +1903,13 @@
             <input type="date" v-model="shiftModal.work_date" required class="ltr" @change="resetShiftTxId" />
           </div>
 
-          <div class="field" v-if="!isOwnerOnly">
+          <div class="field" v-if="['two_workers', 'worker_owner'].includes(cafe.work_pattern)">
             <label>نوع الحصة *</label>
-            <div class="cc-segment three" style="margin-bottom:0;">
+            <div v-if="cafe.work_pattern === 'worker_owner'" class="cc-segment" style="margin-bottom:0;">
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'half' }" @click="shiftModal.shift_type = 'half'; resetShiftTxId()">نصف يوم</button>
+              <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'full' }" @click="shiftModal.shift_type = 'full'; resetShiftTxId()">يوم كامل</button>
+            </div>
+            <div v-else class="cc-segment three" style="margin-bottom:0;">
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'morning' }" @click="shiftModal.shift_type = 'morning'; resetShiftTxId()">صباحي</button>
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'evening' }" @click="shiftModal.shift_type = 'evening'; resetShiftTxId()">مسائي</button>
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: shiftModal.shift_type === 'full' }" @click="shiftModal.shift_type = 'full'; resetShiftTxId()">يوم كامل</button>
@@ -2584,7 +2586,7 @@
       </div>
     </div>
 
-    <!-- نافذة إضافة مصروف قارّ -->
+    <!-- نافذة إضافة مصروف قارّ (+ اشتراك beIN Sports) -->
     <div v-if="fixedModal.open" class="modal-backdrop" style="z-index:50;" @click.self="fixedModal.open = false">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -2602,13 +2604,34 @@
                 :key="ft"
                 class="cc-chip cc-tap"
                 :class="{ active: fixedModal.title === ft }"
-                @click="fixedModal.title = ft"
+                @click="selectQuickFixedLabel(ft)"
               >
                 {{ ft }}
               </button>
             </div>
             <input type="text" v-model.trim="fixedModal.title" required maxlength="120" placeholder="كراء / كهرباء / اشتراك بين سبورت" />
           </div>
+
+          <!-- خيارات مدة اشتراك beIN Sports -->
+          <div v-if="isBeinFixedTitle" class="field" style="background:var(--primary-soft); border:1px solid #99f6e4; border-radius:12px; padding:10px;">
+            <label style="color:var(--primary-dark);">مدة اشتراك beIN Sports *</label>
+            <div class="cc-segment four" style="margin-bottom:8px;">
+              <button
+                type="button"
+                v-for="d in BEIN_DURATIONS"
+                :key="d.months"
+                class="cc-seg-btn cc-tap"
+                :class="{ active: fixedModal.duration_months === d.months }"
+                @click="fixedModal.duration_months = d.months"
+              >
+                {{ d.label }}
+              </button>
+            </div>
+            <div style="font-size:0.78rem; color:var(--primary-dark); line-height:1.55;">
+              🔔 يُحتسب المبلغ كاملاً في مصاريف شهر الدفع، ويُنشأ تذكير <strong>«تجديد beIN Sports»</strong> تلقائياً ليوم <strong class="num-ltr">{{ beinNextDueDate }}</strong>.
+            </div>
+          </div>
+
           <div class="grid-2">
             <div class="field">
               <label>المبلغ (مي) *</label>
@@ -2624,19 +2647,22 @@
               />
             </div>
             <div class="field">
-              <label>تاريخ الاستحقاق (للتذكير)</label>
+              <label>{{ isBeinFixedTitle ? "تاريخ الدفع" : "تاريخ الاستحقاق (للتذكير)" }}</label>
               <input type="date" v-model="fixedModal.due_date" class="ltr" />
             </div>
           </div>
           <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
             <input type="checkbox" v-model="fixedModal.reminder_enabled" />
-            تفعيل التذكير عند اقتراب الاستحقاق
+            <span v-if="isBeinFixedTitle">تفعيل تذكير التجديد التلقائي ليوم <bdi class="num-ltr">{{ beinNextDueDate }}</bdi></span>
+            <span v-else>تفعيل التذكير عند اقتراب الاستحقاق</span>
           </label>
           <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:0.9rem;">
             <input type="checkbox" v-model="fixedModal.is_paid" />
             تم دفعه بالفعل
           </label>
-          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">حفظ المصروف القارّ</button>
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+            {{ isBeinFixedTitle ? "حفظ الاشتراك وتفعيل التذكير" : "حفظ المصروف القارّ" }}
+          </button>
         </form>
       </div>
     </div>
@@ -2698,6 +2724,6 @@
     <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/owner-app.js?v=1.3.3"></script>
+  <script type="module" src="./core/owner-app.js?v=1.3.4"></script>
 </body>
 </html>
