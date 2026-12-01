@@ -4,6 +4,9 @@ export const APP_VERSION = "1.3.6";
 export const SUPABASE_URL = "https://xdbnwvbxgrfquetysrmc.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_FDMJB3p2nOFQcRrZTeznyQ_J3744hCd";
 
+const MAX_MI_DIGITS = 12;
+const MAX_MI_ABS = 999_999_999_999;
+
 const isWorkerPage =
   typeof window !== "undefined" &&
   window.location.pathname.toLowerCase().includes("worker");
@@ -51,8 +54,33 @@ const WEAK_PINS = new Set([
   "123123", "121212", "1234567", "12345678", "87654321",
 ]);
 
+function normalizeArabicDigits(str) {
+  return String(str ?? "").replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+function isNetworkError(errOrMsg) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (errOrMsg && typeof errOrMsg === "object" && errOrMsg.name === "AbortError") return true;
+  const low = String(typeof errOrMsg === "string" ? errOrMsg : errOrMsg?.message || "").toLowerCase();
+  return (
+    low === "network_timeout" ||
+    low.includes("failed to fetch") ||
+    low.includes("load failed") ||
+    low.includes("networkerror") ||
+    low.includes("network request failed") ||
+    low.includes("abort") ||
+    low.includes("timeout")
+  );
+}
+
+function markLogged(err) {
+  if (err && typeof err === "object") {
+    try { err._logged = true; } catch { /* ignore */ }
+  }
+}
+
 export function isStrongPin(pin) {
-  const s = String(pin || "").trim();
+  const s = normalizeArabicDigits(pin).trim();
   return /^\d{6,8}$/.test(s) && !/^(\d)\1+$/.test(s) && !WEAK_PINS.has(s);
 }
 
@@ -218,13 +246,15 @@ export function translateError(err, { silentLog = false, screen = "ui:error", ca
     low.includes("http_5");
 
   if (!hasArabic || looksTechnical) {
-    if (!silentLog) {
+    const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
+    if (!silentLog && !alreadyLogged) {
       logAppError({
         cafeId,
         role: detectedPageRole,
         screen,
         message: raw,
       });
+      markLogged(err);
     }
     if (low.includes("does not exist") || low.includes("schema cache") || low.includes("pgrst")) {
       return "تعذّر تحميل هذا القسم بسبب خلل تقني مؤقت. تم إرسال التقرير تلقائياً للمشرف العام لإصلاحه.";
@@ -293,6 +323,9 @@ export async function callManageAccounts(payload, { timeoutMs = 20_000 } = {}) {
 
   if (!res.ok || data?.error) {
     const code = data?.error || `HTTP_${res.status}`;
+    const err = new Error(code);
+    err.details = data;
+    err.status = res.status;
     if (res.status >= 500 || !ERROR_MAP[code]) {
       logAppError({
         cafeId: payload?.cafe_id || null,
@@ -300,10 +333,8 @@ export async function callManageAccounts(payload, { timeoutMs = 20_000 } = {}) {
         screen: `edge:manage-accounts:${payload?.action || "unknown"}`,
         message: `${code} (${res.status})`,
       });
+      markLogged(err);
     }
-    const err = new Error(code);
-    err.details = data;
-    err.status = res.status;
     throw err;
   }
   return data;
@@ -337,16 +368,18 @@ export async function callRpc(fnName, params = {}, { timeoutMs = 20_000 } = {}) 
     return data;
   } catch (e) {
     const isAbort = e?.name === "AbortError" || String(e?.message || "").toLowerCase().includes("abort");
-    const errCode = isAbort ? "NETWORK_TIMEOUT" : String(e?.message || e);
-    if (!ERROR_MAP[errCode]) {
+    if (isAbort) throw new Error("NETWORK_TIMEOUT");
+
+    const errCode = String(e?.message || e);
+    if (!ERROR_MAP[errCode] && !isNetworkError(e)) {
       logAppError({
         cafeId: params?.p_cafe_id || null,
         role: detectedPageRole,
         screen: `rpc:${fnName}`,
         message: errCode,
       });
+      markLogged(e);
     }
-    if (isAbort) throw new Error("NETWORK_TIMEOUT");
     throw e;
   } finally {
     clearTimeout(timer);
@@ -370,32 +403,31 @@ export function inputToMi(val, { allowNegative = false } = {}) {
   if (typeof val === "number") {
     if (!Number.isFinite(val) || val === 0) return 0;
     const rounded = Math.round(val);
-    return allowNegative ? rounded : Math.max(0, rounded);
+    const clamped = Math.max(-MAX_MI_ABS, Math.min(MAX_MI_ABS, rounded));
+    return allowNegative ? clamped : Math.max(0, clamped);
   }
-  const s = String(val ?? "0")
+  const s = normalizeArabicDigits(val ?? "0")
     .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\u00A0]/g, "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u2212\u2013\u2014﹣－]/g, "-")
     .split(".")[0]
     .split("٫")[0]
     .replace(/[^\d-]/g, "");
   if (!s || s === "-") return 0;
   const isNeg = allowNegative && s.includes("-");
-  const digits = s.replace(/\D/g, "");
+  const digits = s.replace(/\D/g, "").slice(0, MAX_MI_DIGITS);
   const n = parseInt(digits, 10);
   if (!Number.isFinite(n) || n === 0) return 0;
   return isNeg ? -n : n;
 }
 
 export function formatSpacedIntInput(val, { allowNegative = false } = {}) {
-  const raw = String(val ?? "")
+  const raw = normalizeArabicDigits(val ?? "")
     .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\u00A0]/g, "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u2212\u2013\u2014﹣－]/g, "-")
     .split(".")[0]
     .split("٫")[0];
   const isNeg = allowNegative && raw.includes("-");
-  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, MAX_MI_DIGITS);
   if (!digits) return isNeg ? "-" : "";
   const spaced = digits.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   return isNeg ? `-${spaced}` : spaced;
@@ -413,15 +445,14 @@ export function miToTnd(mi) {
 }
 
 export function tndToMi(val, { allowNegative = false } = {}) {
-  const s = String(val ?? "0")
+  const s = normalizeArabicDigits(val ?? "0")
     .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[,٫]/g, ".")
     .replace(/\s+/g, "")
     .trim();
   const n = Number(s);
   if (!Number.isFinite(n)) return 0;
-  const mi = Math.round(n * 1000);
+  const mi = Math.max(-MAX_MI_ABS, Math.min(MAX_MI_ABS, Math.round(n * 1000)));
   return allowNegative ? mi : Math.max(0, mi);
 }
 
@@ -505,9 +536,7 @@ export function formatDateTime(iso) {
 }
 
 export function formatWaPhone(phone) {
-  let digits = String(phone || "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/\D/g, "");
+  let digits = normalizeArabicDigits(phone).replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length === 8) digits = `216${digits}`;
   if (digits.length < 8 || digits.length > 15) return "";
@@ -612,8 +641,9 @@ if (typeof window !== "undefined" && !window.__ccErrorMonitorAttached) {
 
   window.addEventListener("unhandledrejection", (ev) => {
     const reason = ev?.reason;
+    if (reason && typeof reason === "object" && reason._logged) return;
     const msg = typeof reason === "string" ? reason : (reason?.message || String(reason || "Unhandled promise rejection"));
-    if (ERROR_MAP[msg]) return;
+    if (ERROR_MAP[msg] || isNetworkError(reason)) return;
     logAppError({
       role: detectedPageRole,
       screen: "js:unhandledrejection",
