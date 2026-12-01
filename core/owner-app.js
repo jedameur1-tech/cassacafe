@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.3 — Owner Dashboard Application Module
+// CassaCafe v1.3.4 — Owner Dashboard Application Module
 // 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
 //              Stock (Qty & Invoices + Supplier Credit) | Settings
 // =====================================================================
@@ -29,7 +29,7 @@ import {
   WORK_PATTERNS,
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.3";
+import { ShiftBoard } from "./shift-board.js?v=1.3.4";
 import { CafeSetup } from "./cafe-setup.js?v=1.3.3";
 
 const OWNER_EMAIL_KEY = "cc_last_owner_email";
@@ -41,6 +41,26 @@ function saveOwnerEmail(email) {
   try {
     if (email) localStorage.setItem(OWNER_EMAIL_KEY, String(email).trim());
   } catch { /* ignore */ }
+}
+
+function addDaysIso(isoDate, deltaDays) {
+  const parts = String(isoDate || "").trim().split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return isoDate || "";
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays));
+  if (Number.isNaN(dt.getTime())) return isoDate || "";
+  return dt.toISOString().slice(0, 10);
+}
+
+function addMonthsIso(isoDate, months) {
+  const parts = String(isoDate || "").trim().split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return isoDate || "";
+  const [y, m, d] = parts;
+  const totalMonths = (y * 12 + (m - 1)) + Number(months || 0);
+  const nextY = Math.floor(totalMonths / 12);
+  const nextM = (totalMonths % 12) + 1;
+  const maxDay = new Date(Date.UTC(nextY, nextM, 0)).getUTCDate();
+  const clampedD = Math.min(d, maxDay);
+  return `${nextY}-${String(nextM).padStart(2, "0")}-${String(clampedD).padStart(2, "0")}`;
 }
 
 createApp({
@@ -59,6 +79,12 @@ createApp({
     const QUICK_EXPENSE_LABELS = ["ثلج", "ماء", "حليب", "تنظيف", "غاز", "خبز", "نقل"];
     const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
     const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
+    const BEIN_DURATIONS = [
+      { months: 1, label: "شهر" },
+      { months: 3, label: "3 أشهر" },
+      { months: 6, label: "6 أشهر" },
+      { months: 12, label: "سنة" },
+    ];
 
     const booting = ref(true);
     const busy = ref(false);
@@ -95,6 +121,7 @@ createApp({
     const creditInvoices = ref([]);
     const monthCreditPayments = ref([]);
     const fixedExpenses = ref([]);
+    const dueFixedReminders = ref([]);
     const recentSettlements = ref([]);
 
     const loginForm = reactive({ email: loadSavedOwnerEmail(), password: "" });
@@ -379,7 +406,13 @@ createApp({
     const shiftNetMi = (s) =>
       Number(s.sales_total_mi || 0) - Number(s.expenses_total_mi || 0) - Number(s.wage_mi || 0);
 
-    const shiftTypeLabel = (t) => ({ morning: "صباحي", evening: "مسائي", full: "يوم كامل" }[t] || t);
+    const shiftTypeLabel = (t) => {
+      if (cafe.value?.work_pattern === "worker_owner") {
+        return ({ morning: "نصف يوم", evening: "نصف يوم", half: "نصف يوم", full: "يوم كامل" }[t] || t);
+      }
+      return ({ morning: "صباحي", evening: "مسائي", full: "يوم كامل" }[t] || t);
+    };
+
     const shiftStatusBadge = (st) => ({
       pending: { label: "للمراجعة", cls: "badge-warn" },
       reopened: { label: "مفتوحة للتعديل", cls: "badge-danger" },
@@ -529,15 +562,20 @@ createApp({
     );
     const pendingCount = computed(() => pendingShifts.value.length + pendingInvoices.value.length);
 
+    // تذكير المصاريف القارّة المستحقة (يشمل الأشهر القادمة عند بقاء 3 أيام أو أقل)
     const dueFixedAlerts = computed(() => {
       const todayMs = Date.parse(`${serverDateStr.value}T00:00:00Z`);
-      return fixedExpenses.value.filter((fe) => {
-        if (fe.paid_at || !fe.reminder_enabled || !fe.due_date) return false;
+      const byId = new Map();
+      for (const fe of [...fixedExpenses.value, ...dueFixedReminders.value]) {
+        if (!fe || fe.paid_at || !fe.reminder_enabled || !fe.due_date) continue;
         const dueMs = Date.parse(`${fe.due_date}T00:00:00Z`);
-        if (!Number.isFinite(dueMs)) return false;
+        if (!Number.isFinite(dueMs)) continue;
         const diffDays = Math.ceil((dueMs - todayMs) / 86400000);
-        return diffDays <= 3;
-      });
+        if (diffDays <= 3) byId.set(fe.id, fe);
+      }
+      return Array.from(byId.values()).sort((a, b) =>
+        String(a.due_date || "").localeCompare(String(b.due_date || ""))
+      );
     });
 
     const monthStats = computed(() => {
@@ -607,8 +645,8 @@ createApp({
     };
 
     // ==================== الأرشيف: يومي (الشهر الحالي) + سنوي (الأشهر المنقضية) ====================
-    const archiveView = ref("daily"); // 'daily' | 'yearly'
-    const dailyChartMetric = ref("net"); // 'net' | 'sales' | 'expenses'
+    const archiveView = ref("daily");
+    const dailyChartMetric = ref("net");
     const dailySelectedDate = ref("");
 
     const dailyMonthDays = computed(() => {
@@ -1237,6 +1275,7 @@ createApp({
       creditInvoices.value = [];
       monthCreditPayments.value = [];
       fixedExpenses.value = [];
+      dueFixedReminders.value = [];
       recentSettlements.value = [];
       detailShift.shift = null;
       detailShift.dayShifts = [];
@@ -1410,7 +1449,8 @@ createApp({
       try {
         const cid = cafe.value.id;
         const mk = currentServerMonth.value;
-        const [msRes, miRes, scpRes, feRes] = await Promise.all([
+        const alertLimitDate = addDaysIso(serverDateStr.value, 3);
+        const [msRes, miRes, scpRes, feRes, dueRes] = await Promise.all([
           supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("created_at", { ascending: false }),
           hasFeature("stock")
             ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("invoice_number", { ascending: false })
@@ -1419,12 +1459,21 @@ createApp({
             ? supabase.from("supplier_credit_payments").select("*").eq("cafe_id", cid).eq("month_key", mk).order("created_at", { ascending: false })
             : Promise.resolve({ data: [], error: null }),
           supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
+          supabase
+            .from("fixed_expenses")
+            .select("*")
+            .eq("cafe_id", cid)
+            .eq("reminder_enabled", true)
+            .is("paid_at", null)
+            .lte("due_date", alertLimitDate)
+            .order("due_date", { ascending: true }),
         ]);
         if (msRes.error) throw msRes.error;
         monthShifts.value = msRes.data || [];
         monthInvoices.value = miRes.error ? [] : (miRes.data || []);
         monthCreditPayments.value = scpRes.error ? [] : (scpRes.data || []);
         fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
+        dueFixedReminders.value = dueRes.error ? [] : (dueRes.data || []);
         syncDefaultDailySelection();
       } catch (e) {
         notify(translateError(e), "err");
@@ -1459,6 +1508,7 @@ createApp({
       open: false,
       client_tx_id: "",
       reopenShiftId: null,
+      original_shift_type: null,
       work_date: "",
       shift_type: "full",
       worker_member_id: "",
@@ -1514,8 +1564,15 @@ createApp({
 
       if (editShift) {
         shiftModal.reopenShiftId = editShift.id;
+        shiftModal.original_shift_type = editShift.shift_type;
         shiftModal.work_date = editShift.work_date;
-        shiftModal.shift_type = isOwnerOnly.value ? "full" : editShift.shift_type;
+        if (isOwnerOnly.value) {
+          shiftModal.shift_type = "full";
+        } else if (cafe.value?.work_pattern === "worker_owner" && (editShift.shift_type === "morning" || editShift.shift_type === "evening")) {
+          shiftModal.shift_type = "half";
+        } else {
+          shiftModal.shift_type = editShift.shift_type;
+        }
         shiftModal.worker_member_id = (isOwnerOnly.value || editShift.is_owner_shift) ? "" : (editShift.worker_member_id || "");
         shiftModal.note = editShift.note || "";
         busy.value = true;
@@ -1544,10 +1601,17 @@ createApp({
         }
       } else {
         shiftModal.reopenShiftId = null;
+        shiftModal.original_shift_type = null;
         shiftModal.work_date = serverDateStr.value;
-        shiftModal.shift_type = isOwnerOnly.value
-          ? "full"
-          : (cafe.value?.work_pattern === "worker_owner" || cafe.value?.work_pattern === "two_workers" ? "evening" : "full");
+        if (isOwnerOnly.value) {
+          shiftModal.shift_type = "full";
+        } else if (cafe.value?.work_pattern === "worker_owner") {
+          shiftModal.shift_type = "half";
+        } else if (cafe.value?.work_pattern === "two_workers") {
+          shiftModal.shift_type = "evening";
+        } else {
+          shiftModal.shift_type = "full";
+        }
         shiftModal.worker_member_id = "";
         shiftModal.note = "";
         shiftModal.open = true;
@@ -1562,6 +1626,24 @@ createApp({
     const removeShiftExpenseRow = (idx) => {
       shiftModal.expenses.splice(idx, 1);
       resetShiftTxId();
+    };
+
+    const resolveModalShiftType = () => {
+      if (isOwnerOnly.value) return "full";
+      if (cafe.value?.work_pattern === "worker_owner") {
+        if (shiftModal.shift_type === "full") return "full";
+        if (shiftModal.reopenShiftId && (shiftModal.original_shift_type === "morning" || shiftModal.original_shift_type === "evening")) {
+          return shiftModal.original_shift_type;
+        }
+        const taken = monthShifts.value
+          .filter((s) => s.work_date === shiftModal.work_date)
+          .map((s) => s.shift_type);
+        return !taken.includes("morning") ? "morning" : "evening";
+      }
+      if (cafe.value?.work_pattern === "two_workers") {
+        return shiftModal.shift_type;
+      }
+      return "full";
     };
 
     const submitShiftForm = async () => {
@@ -1584,7 +1666,7 @@ createApp({
         const { error } = await supabase.rpc("submit_shift", {
           p_client_tx_id: shiftModal.client_tx_id,
           p_work_date: shiftModal.work_date,
-          p_shift_type: isOwnerOnly.value ? "full" : shiftModal.shift_type,
+          p_shift_type: resolveModalShiftType(),
           p_sales: sales,
           p_expenses: expenses,
           p_note: shiftModal.note,
@@ -2204,29 +2286,98 @@ createApp({
       }
     };
 
-    // ==================== 4. المصاريف القارّة والملاحظات ====================
+    // ==================== 4. المصاريف القارّة (+ منطق beIN Sports) ====================
     const fixedModal = reactive({
       open: false,
       title: "",
       amount_mi_text: "",
       due_date: "",
+      duration_months: 3,
       reminder_enabled: true,
       is_paid: false,
     });
+
+    const isBeinFixedTitle = computed(() => {
+      const t = String(fixedModal.title || "").trim().toLowerCase();
+      return t.includes("bein") || t.includes("بين سبور") || t.includes("بينسبور");
+    });
+
+    const beinNextDueDate = computed(() =>
+      addMonthsIso(fixedModal.due_date || serverDateStr.value, fixedModal.duration_months || 3)
+    );
+
+    const selectQuickFixedLabel = (ft) => {
+      fixedModal.title = ft;
+      if (ft === "beIN Sports") {
+        fixedModal.duration_months = 3;
+        fixedModal.due_date = serverDateStr.value;
+        fixedModal.reminder_enabled = true;
+        fixedModal.is_paid = true;
+      }
+    };
+
     const openFixedModal = () => {
       fixedModal.open = true;
       fixedModal.title = "";
       fixedModal.amount_mi_text = "";
       fixedModal.due_date = `${currentServerMonth.value}-01`;
+      fixedModal.duration_months = 3;
       fixedModal.reminder_enabled = true;
       fixedModal.is_paid = false;
       pushHistoryGuard();
     };
+
     const saveFixedExpense = async () => {
       const amountMi = inputToMi(fixedModal.amount_mi_text);
       if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
       busy.value = true;
       try {
+        if (isBeinFixedTitle.value) {
+          const payDate = fixedModal.due_date || serverDateStr.value;
+          const payMonthKey = payDate.slice(0, 7) || currentServerMonth.value;
+          const durObj = BEIN_DURATIONS.find((d) => d.months === Number(fixedModal.duration_months)) || BEIN_DURATIONS[1];
+          const baseTitle = String(fixedModal.title || "beIN Sports").trim();
+          const currentTitle = baseTitle.includes(durObj.label) ? baseTitle : `${baseTitle} (${durObj.label})`;
+
+          const rowsToInsert = [
+            {
+              cafe_id: cafe.value.id,
+              month_key: payMonthKey,
+              title: currentTitle,
+              amount_mi: amountMi,
+              due_date: payDate,
+              reminder_enabled: fixedModal.is_paid ? false : Boolean(fixedModal.reminder_enabled),
+              paid_at: fixedModal.is_paid ? new Date().toISOString() : null,
+              created_by: currentUserId.value,
+            },
+          ];
+
+          if (fixedModal.reminder_enabled) {
+            const nextDue = addMonthsIso(payDate, durObj.months);
+            rowsToInsert.push({
+              cafe_id: cafe.value.id,
+              month_key: nextDue.slice(0, 7),
+              title: `تجديد beIN Sports (${durObj.label})`,
+              amount_mi: amountMi,
+              due_date: nextDue,
+              reminder_enabled: true,
+              paid_at: null,
+              created_by: currentUserId.value,
+            });
+          }
+
+          const { error } = await supabase.from("fixed_expenses").insert(rowsToInsert);
+          if (error) throw error;
+          fixedModal.open = false;
+          notify(
+            fixedModal.reminder_enabled
+              ? `تم حفظ اشتراك beIN Sports وتفعيل التذكير ليوم ${beinNextDueDate.value}.`
+              : "تم حفظ اشتراك beIN Sports."
+          );
+          await refreshMonthData(false);
+          return;
+        }
+
         const { error } = await supabase.from("fixed_expenses").insert({
           cafe_id: cafe.value.id,
           month_key: currentServerMonth.value,
@@ -2240,13 +2391,14 @@ createApp({
         if (error) throw error;
         fixedModal.open = false;
         notify("تم حفظ المصروف القارّ.");
-        await refreshMonthData();
+        await refreshMonthData(false);
       } catch (e) {
         notify(translateError(e), "err");
       } finally {
         busy.value = false;
       }
     };
+
     const markFixedPaid = async (fe) => {
       busy.value = true;
       try {
@@ -2411,7 +2563,7 @@ createApp({
     });
 
     return {
-      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS,
+      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS, BEIN_DURATIONS,
       booting, busy, refreshing, currentUserId, isSuperAdmin, availableCafes, cafe,
       formatCafeTitle, cafeDisplayTitle, formatWorkDateAr, formatMonthArabic,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
@@ -2435,7 +2587,8 @@ createApp({
       stockDetail, stockDetailSummary,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal, fixedModal,
+      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
+      fixedModal, isBeinFixedTitle, beinNextDueDate, selectQuickFixedLabel,
       WORK_PATTERNS, FEATURE_LABELS,
       hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime,
       shiftNetMi, shiftTypeLabel, shiftStatusBadge,
