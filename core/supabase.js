@@ -1,12 +1,22 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 
-export const APP_VERSION = "1.3.3";
+export const APP_VERSION = "1.3.5";
 export const SUPABASE_URL = "https://xdbnwvbxgrfquetysrmc.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_FDMJB3p2nOFQcRrZTeznyQ_J3744hCd";
 
 const isWorkerPage =
   typeof window !== "undefined" &&
   window.location.pathname.toLowerCase().includes("worker");
+
+const isSuperAdminPage =
+  typeof window !== "undefined" &&
+  window.location.pathname.toLowerCase().includes("super-admin");
+
+const detectedPageRole = isWorkerPage
+  ? "worker"
+  : isSuperAdminPage
+    ? "super_admin"
+    : "owner";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
@@ -21,17 +31,17 @@ export const WORK_PATTERNS = {
   owner_only: "المالك فقط",
   owner_with_worker: "المالك + عامل مساعد (دون حساب)",
   worker_only: "عامل واحد (حساب دخول)",
-  worker_owner: "المالك + عامل (بالتناوب: صباحي / مسائي)",
+  worker_owner: "المالك + عامل (نصف يوم / يوم كامل)",
   two_workers: "عاملان (بالتناوب: صباحي / مسائي)",
 };
 
 export const FEATURE_LABELS = {
   stock: "المخزن والفواتير",
-  credit: "الكريدي (الذمم)",
-  waste: "التالف والضياع",
-  partners: "الشركاء",
-  tables: "الطاولات",
-  maintenance: "الصيانة",
+  credit: "الكريدي (قريباً)",
+  waste: "التالف والضياع (قريباً)",
+  partners: "الشركاء (قريباً)",
+  tables: "الطاولات (قريباً)",
+  maintenance: "الصيانة (قريباً)",
   trial_feedback: "ملاحظات التجربة",
 };
 
@@ -227,7 +237,16 @@ export async function callManageAccounts(payload, { timeoutMs = 20_000 } = {}) {
   }
 
   if (!res.ok || data?.error) {
-    const err = new Error(data?.error || `HTTP_${res.status}`);
+    const code = data?.error || `HTTP_${res.status}`;
+    if (res.status >= 500 || !ERROR_MAP[code]) {
+      logAppError({
+        cafeId: payload?.cafe_id || null,
+        role: detectedPageRole,
+        screen: `edge:manage-accounts:${payload?.action || "unknown"}`,
+        message: `${code} (${res.status})`,
+      });
+    }
+    const err = new Error(code);
     err.details = data;
     err.status = res.status;
     throw err;
@@ -262,16 +281,24 @@ export async function callRpc(fnName, params = {}, { timeoutMs = 20_000 } = {}) 
     if (error) throw error;
     return data;
   } catch (e) {
-    if (e?.name === "AbortError" || String(e?.message || "").toLowerCase().includes("abort")) {
-      throw new Error("NETWORK_TIMEOUT");
+    const isAbort = e?.name === "AbortError" || String(e?.message || "").toLowerCase().includes("abort");
+    const errCode = isAbort ? "NETWORK_TIMEOUT" : String(e?.message || e);
+    if (!ERROR_MAP[errCode]) {
+      logAppError({
+        cafeId: params?.p_cafe_id || null,
+        role: detectedPageRole,
+        screen: `rpc:${fnName}`,
+        message: errCode,
+      });
     }
+    if (isAbort) throw new Error("NETWORK_TIMEOUT");
     throw e;
   } finally {
     clearTimeout(timer);
   }
 }
 
-// ===== تنسيق المليم (المعتمد في worker.html و owner.html المحدّثة) مع فواصل الآلاف =====
+// ===== تنسيق المليم مع فواصل الآلاف =====
 export function formatMi(mi) {
   const n = Math.round(Number(mi || 0));
   if (!Number.isFinite(n) || n === 0) return "0";
@@ -284,7 +311,6 @@ export function formatMiLabel(mi) {
   return `${formatMi(mi)} مي`;
 }
 
-// تحويل إدخال المليم (أرقام عربية أو إنجليزية أو فراغات أو سالب) إلى عدد صحيح
 export function inputToMi(val, { allowNegative = false } = {}) {
   if (typeof val === "number") {
     if (!Number.isFinite(val) || val === 0) return 0;
@@ -320,7 +346,7 @@ export function formatSpacedIntInput(val, { allowNegative = false } = {}) {
   return isNeg ? `-${spaced}` : spaced;
 }
 
-// ===== دوال التحويل الحقيقي بالدينار (للتوافق التام مع super-admin.html والملفات القديمة) =====
+// ===== دوال التحويل الحقيقي بالدينار (للتوافق مع super-admin.html) =====
 export function miToTnd(mi) {
   const n = Number(mi || 0);
   if (!Number.isFinite(n)) return "0.000";
@@ -353,7 +379,6 @@ export function escapeHtmlText(str) {
     .replace(/'/g, "&#39;");
 }
 
-// منع انقلاب الأرقام والتواريخ ورموز الفواتير داخل النصوص العربية
 export function formatMixedRtlText(str) {
   if (str === null || str === undefined || str === "") return "";
   const s = String(str);
@@ -371,7 +396,6 @@ export function formatMixedRtlText(str) {
   return out;
 }
 
-// عزل النصوص والأرقام في الإشعارات والرسائل النصية (ntfy / واتساب)
 export function bidiIsolatePlain(val) {
   const clean = String(val ?? "").replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim();
   const locked = clean.replace(/\s+/g, "\u00A0\u200E").replace(/([-/:|+.,_]+)/g, "\u200E$1\u200E");
@@ -435,20 +459,57 @@ export function formatWaPhone(phone) {
   return digits;
 }
 
+// ===== نظام تسجيل واكتشاف الأخطاء التلقائي للمشرف العام =====
+const _recentErrorCache = new Map();
+
 export async function logAppError({ cafeId = null, role = "", screen = "", message = "" }) {
   try {
+    const cleanMsg = String(message || "Unknown error").trim().slice(0, 500);
+    const key = `${screen}|${cleanMsg}`;
+    const now = Date.now();
+    if (_recentErrorCache.has(key) && now - _recentErrorCache.get(key) < 15_000) {
+      return;
+    }
+    _recentErrorCache.set(key, now);
+    if (_recentErrorCache.size > 40) _recentErrorCache.clear();
+
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user) return;
     await supabase.from("app_errors").insert({
       cafe_id: cafeId,
       user_id: session.user.id,
-      app_role: role,
-      screen,
-      message: String(message).slice(0, 500),
-      browser_info: navigator.userAgent.slice(0, 200),
+      app_role: role || detectedPageRole,
+      screen: String(screen || "global").slice(0, 120),
+      message: cleanMsg,
+      browser_info: (navigator.userAgent || "").slice(0, 200),
       app_version: APP_VERSION,
     });
   } catch {
     // تجاهل فشل التسجيل لتفادي حلقة أخطاء
   }
+}
+
+if (typeof window !== "undefined" && !window.__ccErrorMonitorAttached) {
+  window.__ccErrorMonitorAttached = true;
+
+  window.addEventListener("error", (ev) => {
+    const msg = ev?.error?.message || ev?.message || "Script error";
+    const loc = ev?.filename ? `${ev.filename.split("/").pop()}:${ev.lineno || 0}` : "window.error";
+    logAppError({
+      role: detectedPageRole,
+      screen: `js:${loc}`,
+      message: msg,
+    });
+  });
+
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev?.reason;
+    const msg = typeof reason === "string" ? reason : (reason?.message || String(reason || "Unhandled promise rejection"));
+    if (ERROR_MAP[msg]) return;
+    logAppError({
+      role: detectedPageRole,
+      screen: "js:unhandledrejection",
+      message: msg,
+    });
+  });
 }
