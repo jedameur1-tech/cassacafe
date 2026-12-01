@@ -1,7 +1,8 @@
 // =====================================================================
-// CassaCafe v1.3.4 — Owner Dashboard Application Module
+// CassaCafe v1.3.5 — Owner Dashboard Application Module
 // 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
 //              Stock (Qty & Invoices + Supplier Credit) | Settings
+// + Audit Log (سجل الرقابة) + WhatsApp Settlement Share + Clean Features
 // =====================================================================
 
 import {
@@ -264,6 +265,9 @@ createApp({
     };
 
     const hasFeature = (key) => Boolean(cafe.value?.features?.[key]);
+    const visibleFeatureEntries = computed(() =>
+      Object.entries(FEATURE_LABELS || {}).filter(([k]) => ["stock", "trial_feedback"].includes(k))
+    );
     const subDaysLeft = computed(() => daysRemaining(cafe.value?.subscription_until, serverEpochMs.value));
     const canWrite = computed(() => {
       if (!cafe.value) return false;
@@ -532,7 +536,7 @@ createApp({
         reverse: "حذف فاتورة",
         inventory_count: "جرد مخزن",
         waste: "تالف / ضياع",
-        manual: "تعديل يدوي",
+        manual: "تعديل الكمية",
         initial: "رصيد افتتاحي",
       };
       if (labels[t]) return labels[t];
@@ -1095,7 +1099,7 @@ createApp({
       pushHistoryGuard();
     };
 
-    // --- مشاركة واتساب ---
+    // --- مشاركة واتساب (بيانات العامل + كشف التسوية) ---
     const whatsappShareUrl = computed(() => {
       if (!shareCard.value) return "#";
       return `https://wa.me/?text=${encodeURIComponent(shareCard.value.text)}`;
@@ -1106,6 +1110,20 @@ createApp({
         text: lines.filter((l) => l !== null && l !== undefined && l !== false).join("\n"),
       };
       pushHistoryGuard();
+    };
+    const shareSettlementCard = (st) => {
+      if (!st) return;
+      const workerName = st.worker_name || memberNameById(st.worker_member_id);
+      openShareCard(`كشف تسوية — ${workerName}`, [
+        `كشف تسوية الحساب — ${cafeDisplayTitle.value}`,
+        `العامل: ${workerName}`,
+        `التاريخ: ${formatDate(st.created_at || serverDateStr.value)}`,
+        `عدد اليوميات: ${st.days_count || 0}`,
+        `المستحق: ${formatMi(st.gross_due_mi)} مي`,
+        `المدفوع: ${formatMi(st.paid_amount_mi)} مي`,
+        `الباقي المرحّل: ${formatMi(st.carry_over_mi)} مي`,
+        st.note ? `ملاحظة: ${st.note}` : false,
+      ]);
     };
     const copyShareCard = async () => {
       if (!shareCard.value) return;
@@ -1259,6 +1277,32 @@ createApp({
       } catch { /* ignore */ }
     };
 
+    // ==================== سجل الحركات والرقابة (Audit Log) ====================
+    const auditModal = reactive({ open: false, loading: false, logs: [] });
+    const loadAuditLogs = async () => {
+      if (!cafe.value) return;
+      auditModal.loading = true;
+      try {
+        const { data, error } = await supabase
+          .from("audit_logs")
+          .select("id, actor_name, action, summary, created_at")
+          .eq("cafe_id", cafe.value.id)
+          .order("created_at", { ascending: false })
+          .limit(80);
+        if (error) throw error;
+        auditModal.logs = data || [];
+      } catch (e) {
+        notify(translateError(e), "err");
+      } finally {
+        auditModal.loading = false;
+      }
+    };
+    const openAuditLogModal = async () => {
+      auditModal.open = true;
+      pushHistoryGuard();
+      await loadAuditLogs();
+    };
+
     // ==================== الجلسة والبيانات ====================
     const clearState = () => {
       currentUserId.value = null;
@@ -1288,6 +1332,8 @@ createApp({
       archiveLoadedYear.value = null;
       payCreditModal.inv = null;
       detailInvoice.inv = null;
+      auditModal.open = false;
+      auditModal.logs = [];
       shareCard.value = null;
       navStack.length = 0;
       loginForm.email = loadSavedOwnerEmail();
@@ -1846,21 +1892,37 @@ createApp({
     };
 
     const submitSettleWorker = async () => {
-      if (!settleModal.worker) return;
+      const w = settleModal.worker;
+      if (!w) return;
+      const snapDaysCount = settleModal.selectedShiftIds.length;
+      const snapGross = settleComputed.value.grossDueMi;
+      const snapPaid = settleComputed.value.signedPaidMi;
+      const snapCarry = settleComputed.value.nextCarryMi;
+      const snapNote = settleModal.note;
+
       busy.value = true;
       try {
         const { error } = await supabase.rpc("settle_worker", {
-          p_worker_member_id: settleModal.worker.id,
+          p_worker_member_id: w.id,
           p_month_key: currentServerMonth.value,
           p_shift_ids: settleModal.selectedShiftIds,
           p_invoice_ids: settleModal.selectedInvoiceIds,
-          p_paid_amount_mi: settleComputed.value.signedPaidMi,
-          p_note: settleModal.note,
+          p_paid_amount_mi: snapPaid,
+          p_note: snapNote,
           p_client_tx_id: settleModal.client_tx_id,
         });
         if (error) throw error;
         settleModal.worker = null;
         notify("تمّت التسوية بنجاح.");
+        shareSettlementCard({
+          worker_name: w.display_name,
+          created_at: new Date().toISOString(),
+          days_count: snapDaysCount,
+          gross_due_mi: snapGross,
+          paid_amount_mi: snapPaid,
+          carry_over_mi: snapCarry,
+          note: snapNote,
+        });
         await refreshAll(false);
       } catch (e) {
         notify(translateError(e), "err");
@@ -2484,6 +2546,7 @@ createApp({
       if (shareCard.value) { shareCard.value = null; return true; }
       if (tab.value === "cassa" && ownerCassaRef.value?.closeTopModal?.()) return true;
       if (tab.value === "settings" && settingsSubTab.value === "catalog" && cafeSetupRef.value?.closeTopModal?.()) return true;
+      if (auditModal.open) { auditModal.open = false; return true; }
       if (payCreditModal.inv) { payCreditModal.inv = null; return true; }
       if (adjustModal.item) { adjustModal.item = null; return true; }
       if (detailInvoice.inv) { detailInvoice.inv = null; return true; }
@@ -2589,13 +2652,14 @@ createApp({
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
       adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
       fixedModal, isBeinFixedTitle, beinNextDueDate, selectQuickFixedLabel,
-      WORK_PATTERNS, FEATURE_LABELS,
+      auditModal, loadAuditLogs, openAuditLogModal,
+      WORK_PATTERNS, FEATURE_LABELS, visibleFeatureEntries,
       hasFeature, formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime,
       shiftNetMi, shiftTypeLabel, shiftStatusBadge,
       paymentSourceLabel, invoiceStatusBadge, invoiceRemainingMi, isUnpaidCreditInvoice, invoiceCreditBadge,
       moveTypeLabel, stockItemById, memberNameById, actorNameByUserId,
       workerSummary, generateRandomPin,
-      login, logout, selectCafe, refreshAll, refreshMonthData, copyShareCard,
+      login, logout, selectCafe, refreshAll, refreshMonthData, shareSettlementCard, copyShareCard,
       openStockDetail,
       changeShiftProductQty, addQuickShiftExpense, bumpExpenseAmount,
       openShiftModal, resetShiftTxId, addShiftExpenseRow, removeShiftExpenseRow, submitShiftForm,
