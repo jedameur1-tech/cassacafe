@@ -1,10 +1,14 @@
 // =====================================================================
-// CassaCafe v1.3.4 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
+// CassaCafe v1.3.6 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
 // - 3 Steps: Opening (Local) -> Closing & Refills -> Accounting
-// - Free Unit / Pack toggle for pack-based stock items
+// - Free Unit / Pack toggle for pack-based stock items (safe reset on switch)
 // - worker_owner: Half Day | Full Day (auto slot allocation)
 // - two_workers: Morning | Evening | Full Day
 // - Auto-advance to next available date when day is already full
+// - Guards against missing closing counts, duplicate expense overwrites,
+//   discontinued products on reopened shifts, and cross-month owner slots
+// - Debounced localStorage writes (lightweight for low-memory devices)
+// - Full screen + cafeId error logging with duplicate prevention (_logged)
 // =====================================================================
 
 import {
@@ -14,6 +18,7 @@ import {
   watch,
   nextTick,
   onMounted,
+  onUnmounted,
 } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
 import {
   supabase,
@@ -23,14 +28,16 @@ import {
   inputToMi,
   formatSpacedIntInput,
   translateError,
+  logAppError,
 } from "./supabase.js?v=1.3.6";
 import {
   CONSUMABLE_QUICK_TAGS,
   classifyShiftCountProducts,
   getCoffeeConfig,
   computeCoffeeWeightSummary,
-} from "./finance.js?v=1.3.2";
+} from "./finance.js?v=1.3.6";
 
+const MAX_SALE_QTY = 100000;
 const QUICK_EXP_BUMPS = [1000, 2000, 5000, 10000, 20000];
 const TUNISIA_DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const TUNISIA_MONTHS_AR = [
@@ -316,6 +323,10 @@ export const ShiftBoard = {
     const workDate = ref(props.serverDate || new Date().toISOString().slice(0, 10));
     const shiftType = ref("full");
     const workerTakenSlots = ref([]);
+    const ownerRemoteSlots = ref([]);
+    const ownerRemoteDate = ref("");
+    let slotsReqSeq = 0;
+
     const selectedWorkerId = ref("");
     const reopenShiftId = ref(null);
     const reopenOriginalShiftType = ref(null);
@@ -364,7 +375,30 @@ export const ShiftBoard = {
       amountText: "",
     });
     const closeModalOpen = ref(false);
+    const confirmIncompleteAck = ref(false);
     const resetConfirmOpen = ref(false);
+
+    // تسجيل جميع الأخطاء مع منع الازدواجية عبر _logged
+    const recordBoardError = (screen, err) => {
+      const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
+      if (!alreadyLogged) {
+        const msg = String(typeof err === "string" ? err : err?.message || err || "Unknown error");
+        logAppError({
+          cafeId: props.cafe?.id || null,
+          role: isWorker.value ? "worker" : "owner",
+          screen,
+          message: msg,
+        });
+        if (err && typeof err === "object") {
+          try { err._logged = true; } catch { /* ignore */ }
+        }
+      }
+      return translateError(err, {
+        silentLog: true,
+        screen,
+        cafeId: props.cafe?.id || null,
+      });
+    };
 
     const currentTimeHHMM = () => {
       try {
@@ -405,6 +439,15 @@ export const ShiftBoard = {
       return [{ val: "full", label: "يوم كامل" }];
     });
 
+    const loadedOwnerMonthKey = computed(() => {
+      const first = props.monthShifts.find((s) => s?.work_date)?.work_date;
+      if (first) return String(first).slice(0, 7);
+      return String(props.serverDate || "").slice(0, 7);
+    });
+
+    const isOwnerDateInLoadedMonth = (isoDate) =>
+      Boolean(isoDate) && String(isoDate).slice(0, 7) === loadedOwnerMonthKey.value;
+
     const slotsForOwnerDate = (isoDate) =>
       props.monthShifts.filter((s) => s.work_date === isoDate).map((s) => s.shift_type);
 
@@ -428,7 +471,12 @@ export const ShiftBoard = {
     };
 
     const takenSlots = computed(() => {
-      if (isOwner.value) return slotsForOwnerDate(workDate.value);
+      if (isOwner.value) {
+        if (!isOwnerDateInLoadedMonth(workDate.value) && ownerRemoteDate.value === workDate.value) {
+          return ownerRemoteSlots.value;
+        }
+        return slotsForOwnerDate(workDate.value);
+      }
       return workerTakenSlots.value;
     });
 
@@ -495,13 +543,6 @@ export const ShiftBoard = {
       () => new Set(shiftCountSplit.value.countable.map((x) => x.product.id))
     );
 
-    const isAutoCalculatedProduct = (prodId) => {
-      if (!hasHandoverSection.value) return false;
-      if (countableIdSet.value.has(prodId)) return true;
-      if (coffeeConfig.value.active && coffeeConfig.value.baseProduct?.id === prodId) return true;
-      return false;
-    };
-
     const productPriceMi = (p) => {
       if (!p) return 0;
       if (reopenShiftId.value && oldPriceByProduct[p.id] !== undefined) {
@@ -515,6 +556,8 @@ export const ShiftBoard = {
       const cfg = coffeeConfig.value;
       const rawOpen = String(handoverState.coffeeOpening ?? "").trim();
       const rawClose = String(handoverState.coffeeClosing ?? "").trim();
+      const hasOpening = rawOpen !== "";
+      const hasClosing = rawClose !== "";
       const refillGrams = (handoverState.coffeeRefills || []).reduce(
         (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
         0
@@ -525,16 +568,17 @@ export const ShiftBoard = {
           otherSalesQty += Math.max(0, Math.round(Number(qtyByProduct[op.id] || 0)));
         }
       }
-      return computeCoffeeWeightSummary({
-        hasOpening: rawOpen !== "",
-        hasClosing: rawClose !== "",
-        openingGrams: rawOpen !== "" ? inputToMi(rawOpen) : 0,
+      const res = computeCoffeeWeightSummary({
+        hasOpening,
+        hasClosing,
+        openingGrams: hasOpening ? inputToMi(rawOpen) : 0,
         refillsGrams: refillGrams,
-        closingGrams: rawClose !== "" ? inputToMi(rawClose) : 0,
+        closingGrams: hasClosing ? inputToMi(rawClose) : 0,
         yieldPerKg: cfg.yieldPerKg,
         mode: cfg.mode,
         otherSalesQty,
       });
+      return { ...res, hasOpening, hasClosing };
     });
 
     const coffeeOpeningSmallWarning = computed(() => {
@@ -601,34 +645,74 @@ export const ShiftBoard = {
     );
 
     const hasAnyOpeningInput = computed(() => {
-      const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeOpening ?? "").trim() !== "";
+      const hasCoffee = coffeeConfig.value.active && coffeeSummary.value.hasOpening;
       const hasItem = handoverRows.value.some((r) => r.hasOpening);
       return hasCoffee || hasItem;
     });
 
     const hasAnyClosingInput = computed(() => {
-      const hasCoffee = coffeeConfig.value.active && String(handoverState.coffeeClosing ?? "").trim() !== "";
+      const hasCoffee = coffeeConfig.value.active && coffeeSummary.value.hasClosing;
       const hasItem = handoverRows.value.some((r) => r.hasClosing);
       return hasCoffee || hasItem;
     });
 
+    const incompleteHandoverItems = computed(() => {
+      if (!hasHandoverSection.value) return [];
+      const list = [];
+      if (coffeeConfig.value.active) {
+        const cs = coffeeSummary.value;
+        if ((cs.hasOpening || cs.refillVal > 0) && !cs.hasClosing) {
+          list.push(coffeeConfig.value.stockItem?.name || "بن قهوة");
+        }
+      }
+      for (const row of handoverRows.value) {
+        if ((row.hasOpening || row.added > 0) && !row.hasClosing) {
+          list.push(row.product.name);
+        }
+      }
+      return list;
+    });
+
+    const isAutoCalculatedProduct = (prodId) => {
+      if (!hasHandoverSection.value) return false;
+      if (countableIdSet.value.has(prodId)) {
+        if (!reopenShiftId.value) return true;
+        const row = handoverRows.value.find((r) => r.product.id === prodId);
+        return Boolean(row && (row.hasOpening || row.hasClosing || row.added > 0));
+      }
+      if (coffeeConfig.value.active && coffeeConfig.value.baseProduct?.id === prodId) {
+        if (!reopenShiftId.value) return true;
+        const cs = coffeeSummary.value;
+        return Boolean(cs.hasOpening || cs.hasClosing || cs.refillVal > 0);
+      }
+      return false;
+    };
+
     const effectiveQtyByProduct = computed(() => {
       const out = {};
-      for (const p of activeProducts.value) {
+      for (const p of props.products) {
+        if (!p) continue;
+        if (!p.active && !(reopenShiftId.value && oldPriceByProduct[p.id] !== undefined)) continue;
         const q = Number(qtyByProduct[p.id] || 0);
         if (q > 0) out[p.id] = q;
       }
       if (hasHandoverSection.value) {
         for (const row of handoverRows.value) {
-          delete out[row.product.id];
-          if (row.hasBoth && row.consumed > 0) out[row.product.id] = row.consumed;
+          const hasRowHandover = row.hasOpening || row.hasClosing || row.added > 0;
+          if (!reopenShiftId.value || hasRowHandover) {
+            delete out[row.product.id];
+            if (row.hasBoth && row.consumed > 0) out[row.product.id] = row.consumed;
+          }
         }
         if (coffeeConfig.value.active && coffeeConfig.value.baseProduct) {
           const baseId = coffeeConfig.value.baseProduct.id;
-          delete out[baseId];
           const cs = coffeeSummary.value;
-          if (cs.hasBoth && !cs.isWeightInvalid && !cs.isSplitOverflow && cs.baseQty > 0) {
-            out[baseId] = cs.baseQty;
+          const hasCoffeeHandover = cs.hasOpening || cs.hasClosing || cs.refillVal > 0;
+          if (!reopenShiftId.value || hasCoffeeHandover) {
+            delete out[baseId];
+            if (cs.hasBoth && !cs.isWeightInvalid && !cs.isSplitOverflow && cs.baseQty > 0) {
+              out[baseId] = cs.baseQty;
+            }
           }
         }
       }
@@ -639,6 +723,7 @@ export const ShiftBoard = {
       const map = effectiveQtyByProduct.value;
       const list = [];
       for (const p of props.products) {
+        if (!p) continue;
         const qty = Number(map[p.id] || 0);
         if (qty > 0) {
           list.push({ product: p, qty, amountMi: qty * productPriceMi(p) });
@@ -703,7 +788,25 @@ export const ShiftBoard = {
       });
     };
 
-    // ===== التخزين المحلي الفوري (localStorage) =====
+    const sanitizeSelectedWorker = () => {
+      if (!selectedWorkerId.value) return;
+      if (!props.activeWorkers.some((w) => w.id === selectedWorkerId.value)) {
+        selectedWorkerId.value = "";
+      }
+    };
+
+    // ===== التخزين المحلي مع debounce لحماية الهواتف الضعيفة =====
+    let saveDraftTimer = null;
+    let draftWritePending = false;
+
+    const cancelPendingDraftSave = () => {
+      if (saveDraftTimer) {
+        clearTimeout(saveDraftTimer);
+        saveDraftTimer = null;
+      }
+      draftWritePending = false;
+    };
+
     const draftKey = () => {
       if (!props.cafe?.id) return "";
       if (isWorker.value) {
@@ -713,7 +816,8 @@ export const ShiftBoard = {
       return `cc_owner_cassa_${props.cafe.id}`;
     };
 
-    const saveDraft = () => {
+    const saveDraftNow = () => {
+      cancelPendingDraftSave();
       if (reopenShiftId.value) return;
       const k = draftKey();
       if (!k) return;
@@ -736,15 +840,28 @@ export const ShiftBoard = {
               closing: { ...handoverState.closing },
               openingUnitMode: { ...handoverState.openingUnitMode },
               closingUnitMode: { ...handoverState.closingUnitMode },
-              refills: JSON.parse(JSON.stringify(handoverState.refills || {})),
+              refills: handoverState.refills || {},
               coffeeOpening: handoverState.coffeeOpening,
               coffeeClosing: handoverState.coffeeClosing,
-              coffeeRefills: [...(handoverState.coffeeRefills || [])],
+              coffeeRefills: handoverState.coffeeRefills || [],
             },
           })
         );
       } catch { /* ignore quota */ }
       emitDraftSummary();
+    };
+
+    const saveDraft = () => {
+      if (reopenShiftId.value) return;
+      draftWritePending = true;
+      if (saveDraftTimer) clearTimeout(saveDraftTimer);
+      saveDraftTimer = setTimeout(() => {
+        saveDraftNow();
+      }, 350);
+    };
+
+    const flushPendingDraft = () => {
+      if (draftWritePending) saveDraftNow();
     };
 
     const pickDefaultShiftType = () => {
@@ -765,6 +882,7 @@ export const ShiftBoard = {
     };
 
     const resetLocalFields = () => {
+      cancelPendingDraftSave();
       Object.keys(qtyByProduct).forEach((k) => delete qtyByProduct[k]);
       Object.keys(oldPriceByProduct).forEach((k) => delete oldPriceByProduct[k]);
       expenses.value = [];
@@ -775,6 +893,8 @@ export const ShiftBoard = {
       reopenOriginalShiftType.value = null;
       reopenWageMi.value = null;
       currentStep.value = 1;
+      ownerRemoteDate.value = "";
+      ownerRemoteSlots.value = [];
       handoverState.lockedOpening = false;
       handoverState.startedAt = "";
       handoverState.opening = {};
@@ -794,7 +914,11 @@ export const ShiftBoard = {
 
     const clearDraft = () => {
       resetLocalFields();
-      saveDraft();
+      const k = draftKey();
+      if (k) {
+        try { localStorage.removeItem(k); } catch { /* ignore */ }
+      }
+      emitDraftSummary();
     };
 
     const draftObjectHasData = (d) => {
@@ -803,8 +927,13 @@ export const ShiftBoard = {
       const hasExp = Array.isArray(d.expenses) && d.expenses.length > 0;
       const hs = d.handoverState || {};
       const hasOpen = hs.opening && Object.values(hs.opening).some((v) => String(v || "").trim() !== "");
-      const hasCoffee = String(hs.coffeeOpening || "").trim() !== "" || (Array.isArray(hs.coffeeRefills) && hs.coffeeRefills.length > 0);
-      return Boolean(hasQty || hasExp || hasOpen || hasCoffee);
+      const hasClose = hs.closing && Object.values(hs.closing).some((v) => String(v || "").trim() !== "");
+      const hasItemRefills = hs.refills && Object.values(hs.refills).some((arr) => Array.isArray(arr) && arr.length > 0);
+      const hasCoffee =
+        String(hs.coffeeOpening || "").trim() !== "" ||
+        String(hs.coffeeClosing || "").trim() !== "" ||
+        (Array.isArray(hs.coffeeRefills) && hs.coffeeRefills.length > 0);
+      return Boolean(hasQty || hasExp || hasOpen || hasClose || hasItemRefills || hasCoffee);
     };
 
     const loadDraft = () => {
@@ -843,6 +972,8 @@ export const ShiftBoard = {
             shiftType.value = restoredType;
           }
           if (typeof d.selectedWorkerId === "string") selectedWorkerId.value = d.selectedWorkerId;
+          sanitizeSelectedWorker();
+
           if (d.clientTxId) clientTxId.value = d.clientTxId;
           if (typeof d.shiftNote === "string") shiftNote.value = d.shiftNote;
           if (d.qtyByProduct && typeof d.qtyByProduct === "object") {
@@ -878,18 +1009,62 @@ export const ShiftBoard = {
       emitDraftSummary();
     };
 
+    const loadOwnerRemoteSlots = async (targetDate = workDate.value) => {
+      if (!isOwner.value || !props.cafe?.id || !targetDate) return;
+      if (isOwnerDateInLoadedMonth(targetDate)) {
+        ownerRemoteDate.value = "";
+        ownerRemoteSlots.value = [];
+        return;
+      }
+      const reqId = ++slotsReqSeq;
+      try {
+        const { data, error } = await supabase
+          .from("daily_shifts")
+          .select("shift_type")
+          .eq("cafe_id", props.cafe.id)
+          .eq("work_date", targetDate);
+        if (error) throw error;
+        if (reqId !== slotsReqSeq || workDate.value !== targetDate) return;
+        ownerRemoteDate.value = targetDate;
+        ownerRemoteSlots.value = (data || []).map((r) => r.shift_type);
+        if (!reopenShiftId.value && allowedShiftTypes.value.length > 1 && isSlotBlocked(shiftType.value)) {
+          pickDefaultShiftType();
+        }
+      } catch (e) {
+        recordBoardError("shift-board:ownerSlots", e);
+        if (reqId === slotsReqSeq && workDate.value === targetDate) {
+          ownerRemoteDate.value = targetDate;
+          ownerRemoteSlots.value = [];
+        }
+      }
+    };
+
     const loadWorkerTakenSlots = async () => {
       if (!isWorker.value || !props.cafe?.id || !workDate.value) return;
+      const targetDate = workDate.value;
+      const reqId = ++slotsReqSeq;
       try {
-        const res = await callRpc("get_day_taken_slots", { p_work_date: workDate.value });
-        workerTakenSlots.value = Array.isArray(res) ? res : [];
+        const { data, error } = await supabase.rpc("get_day_taken_slots", {
+          p_work_date: targetDate,
+        });
+        if (error) throw error;
+        if (reqId !== slotsReqSeq || workDate.value !== targetDate) return;
+        workerTakenSlots.value = Array.isArray(data) ? data : [];
         if (!reopenShiftId.value && allowedShiftTypes.value.length > 1 && isSlotBlocked(shiftType.value)) {
           const free = allowedShiftTypes.value.find((o) => !isSlotBlocked(o.val));
           if (free) shiftType.value = free.val;
         }
-      } catch {
-        workerTakenSlots.value = [];
+      } catch (e) {
+        recordBoardError("shift-board:workerSlots", e);
+        if (reqId === slotsReqSeq && workDate.value === targetDate) {
+          workerTakenSlots.value = [];
+        }
       }
+    };
+
+    const refreshCurrentDateSlots = () => {
+      if (isWorker.value) return loadWorkerTakenSlots();
+      return loadOwnerRemoteSlots(workDate.value);
     };
 
     const resetTxId = () => {
@@ -901,7 +1076,6 @@ export const ShiftBoard = {
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { window.scrollTo(0, 0); }
     };
 
-    // ===== التنقل بين الصفحات الـ 3 =====
     const validateClosingErrors = () => {
       if (coffeeConfig.value.active && coffeeSummary.value.isWeightInvalid) {
         emit("notify", { text: "الباقي من بنّ القهوة أكبر من المستلم والتزويد — راجع الوزن.", type: "err" });
@@ -926,7 +1100,7 @@ export const ShiftBoard = {
       }
       handoverState.lockedOpening = true;
       currentStep.value = 2;
-      saveDraft();
+      saveDraftNow();
       playFeedbackTone(true);
       emit("notify", { text: "✓ تم حفظ بداية الوردية في ذاكرة الهاتف.", type: "ok" });
       scrollTopSmooth();
@@ -935,7 +1109,7 @@ export const ShiftBoard = {
     const goToAccountingStep = () => {
       if (!validateClosingErrors()) return;
       currentStep.value = 3;
-      saveDraft();
+      saveDraftNow();
       scrollTopSmooth();
     };
 
@@ -951,7 +1125,7 @@ export const ShiftBoard = {
         handoverState.lockedOpening = true;
       }
       currentStep.value = target;
-      saveDraft();
+      saveDraftNow();
       scrollTopSmooth();
     };
 
@@ -1012,7 +1186,7 @@ export const ShiftBoard = {
         pickDefaultShiftType();
       }
       resetTxId();
-      if (isWorker.value) loadWorkerTakenSlots();
+      refreshCurrentDateSlots();
     };
 
     const jumpToNextAvailableDate = () => {
@@ -1022,6 +1196,7 @@ export const ShiftBoard = {
         workDate.value = nextDate;
         pickDefaultShiftType();
         resetTxId();
+        loadOwnerRemoteSlots(nextDate);
       }
     };
 
@@ -1031,7 +1206,6 @@ export const ShiftBoard = {
       emit("notify", { text: "تم البدء بوردية اليوم الجديد.", type: "ok" });
     };
 
-    // ===== إدخال المستلم والباقي (بنّ + مواد معدودة) =====
     const onCoffeeWeightInput = (field, rawVal) => {
       handoverState[field] = formatSpacedIntInput(rawVal);
       if (field === "coffeeOpening" && !handoverState.startedAt) {
@@ -1062,8 +1236,15 @@ export const ShiftBoard = {
     };
 
     const setHandoverUnitMode = (side, prodId, mode) => {
+      const nextMode = mode === "pack" ? "pack" : "unit";
       const mapKey = side === "opening" ? "openingUnitMode" : "closingUnitMode";
-      handoverState[mapKey][prodId] = mode === "pack" ? "pack" : "unit";
+      const prevMode = handoverState[mapKey][prodId] === "pack" ? "pack" : "unit";
+      if (prevMode === nextMode) return;
+      handoverState[mapKey][prodId] = nextMode;
+      if (String(handoverState[side][prodId] ?? "").trim() !== "") {
+        handoverState[side][prodId] = "";
+        emit("notify", { text: "تم تغيير الوحدة — أعد إدخال العدد بالوحدة الجديدة.", type: "ok" });
+      }
       resetTxId();
     };
 
@@ -1080,7 +1261,6 @@ export const ShiftBoard = {
       onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
     };
 
-    // ===== نافذة التزويد أثناء الوردية (+ تزويد بالقطعة أو بالستيكة) =====
     const refillModalLog = computed(() => {
       if (!refillModal.open) return [];
       if (refillModal.targetType === "coffee") return handoverState.coffeeRefills || [];
@@ -1164,7 +1344,6 @@ export const ShiftBoard = {
       resetTxId();
     };
 
-    // ===== نافذة المبيعات للأصناف الأخرى =====
     const openSaleModal = async (p) => {
       saleModal.product = p;
       saleModal.qtyText = qtyByProduct[p.id] > 0 ? formatMi(qtyByProduct[p.id]) : "";
@@ -1174,7 +1353,7 @@ export const ShiftBoard = {
     };
 
     const bumpSaleQty = (delta) => {
-      const next = Math.max(0, inputToMi(saleModal.qtyText) + delta);
+      const next = Math.max(0, Math.min(MAX_SALE_QTY, inputToMi(saleModal.qtyText) + delta));
       saleModal.qtyText = next > 0 ? formatMi(next) : "";
     };
 
@@ -1182,6 +1361,9 @@ export const ShiftBoard = {
       if (!saleModal.product) return;
       const q = inputToMi(saleModal.qtyText);
       if (q <= 0) return emit("notify", { text: "أدخل كمية أكبر من صفر.", type: "err" });
+      if (q > MAX_SALE_QTY) {
+        return emit("notify", { text: `الكمية القصوى المسموحة هي ${formatMi(MAX_SALE_QTY)}.`, type: "err" });
+      }
       qtyByProduct[saleModal.product.id] = q;
       saleModal.product = null;
       playFeedbackTone(true);
@@ -1193,7 +1375,6 @@ export const ShiftBoard = {
       resetTxId();
     };
 
-    // ===== المصاريف اليومية =====
     const openDailyExpenseModal = () => {
       dailyExpModal.open = true;
       dailyExpModal.selectedTag = CONSUMABLE_QUICK_TAGS[0];
@@ -1209,14 +1390,11 @@ export const ShiftBoard = {
     const pushTaggedExpenseIfTyped = () => {
       const amt = inputToMi(dailyExpModal.amountText);
       if (amt <= 0) return false;
-      const lbl = dailyExpModal.selectedTag;
-      const existing = expenses.value.find((e) => e.label === lbl);
-      if (existing) {
-        existing.amount_mi = amt;
-        existing.time = currentTimeHHMM();
-      } else {
-        expenses.value.push({ label: lbl, amount_mi: amt, time: currentTimeHHMM() });
-      }
+      expenses.value.push({
+        label: dailyExpModal.selectedTag,
+        amount_mi: amt,
+        time: currentTimeHHMM(),
+      });
       dailyExpModal.amountText = "";
       resetTxId();
       return true;
@@ -1238,6 +1416,7 @@ export const ShiftBoard = {
     const finishDailyExpenseModal = () => {
       pushTaggedExpenseIfTyped();
       dailyExpModal.open = false;
+      saveDraftNow();
     };
 
     const closeDailyExpenseModal = () => {
@@ -1259,7 +1438,6 @@ export const ShiftBoard = {
       resetTxId();
     };
 
-    // ===== تعديل يومية مُعاد فتحها (للعامل) =====
     const loadReopenedShift = async (rs) => {
       if (!rs?.id) return;
       busy.value = true;
@@ -1321,7 +1499,7 @@ export const ShiftBoard = {
         emit("notify", { text: "تم تحميل اليومية المُعاد فتحها للتعديل.", type: "ok" });
         scrollTopSmooth();
       } catch (e) {
-        emit("notify", { text: translateError(e), type: "err" });
+        emit("notify", { text: recordBoardError("shift-board:loadReopened", e), type: "err" });
       } finally {
         busy.value = false;
       }
@@ -1332,7 +1510,7 @@ export const ShiftBoard = {
       reopenOriginalShiftType.value = null;
       reopenWageMi.value = null;
       loadDraft();
-      loadWorkerTakenSlots();
+      refreshCurrentDateSlots();
     };
 
     const confirmResetDraft = () => {
@@ -1346,7 +1524,6 @@ export const ShiftBoard = {
       emit("notify", { text: "تم تصفير البيانات المحلية.", type: "ok" });
     };
 
-    // ===== تأكيد وإرسال اليومية إلى قاعدة البيانات =====
     const openCloseModal = () => {
       if (!props.canWrite) {
         return emit("notify", { text: "وضع القراءة فقط مفعل حالياً.", type: "err" });
@@ -1364,8 +1541,15 @@ export const ShiftBoard = {
         }
       }
       if (!recordedSalesList.value.length && !expenses.value.length) {
+        if (incompleteHandoverItems.value.length) {
+          return emit("notify", {
+            text: "أدخل «الباقي» للأصناف المسجّلة في الصفحة 2 أولاً حتى تُحسب المبيعات.",
+            type: "err",
+          });
+        }
         return emit("notify", { text: translateError("EMPTY_SHIFT"), type: "err" });
       }
+      confirmIncompleteAck.value = false;
       closeModalOpen.value = true;
       emit("modal-open");
     };
@@ -1383,6 +1567,9 @@ export const ShiftBoard = {
     };
 
     const executeSubmit = async () => {
+      if (incompleteHandoverItems.value.length && !confirmIncompleteAck.value) {
+        return emit("notify", { text: "أكمل «الباقي» للأصناف الناقصة أو أكّد المتابعة بدونها.", type: "err" });
+      }
       if (!navigator.onLine) {
         return emit("notify", { text: "الهاتف غير متصل بالإنترنت — بياناتك محفوظة محلياً ولن تضيع.", type: "err" });
       }
@@ -1452,7 +1639,7 @@ export const ShiftBoard = {
       }
 
       if (!clientTxId.value) clientTxId.value = generateTxId(isWorker.value ? "sh" : "csh");
-      saveDraft();
+      saveDraftNow();
 
       const snapDate = workDate.value;
       const snapNet = shiftNetMi.value;
@@ -1460,6 +1647,8 @@ export const ShiftBoard = {
       const snapExp = expensesTotalMi.value;
       const wasReopen = Boolean(reopenShiftId.value);
       const finalShiftType = resolveSubmitShiftType();
+
+      sanitizeSelectedWorker();
 
       busy.value = true;
       try {
@@ -1506,7 +1695,7 @@ export const ShiftBoard = {
         if (isWorker.value && String(e?.message || "").includes("SESSION_RESET")) {
           emit("session-reset");
         }
-        emit("notify", { text: translateError(e), type: "err" });
+        emit("notify", { text: recordBoardError("shift-board:submit", e), type: "err" });
       } finally {
         busy.value = false;
       }
@@ -1527,40 +1716,53 @@ export const ShiftBoard = {
     expose({
       closeTopModal,
       loadReopenedShift,
-      refreshTakenSlots: loadWorkerTakenSlots,
+      refreshTakenSlots: refreshCurrentDateSlots,
       isEditingReopen: () => Boolean(reopenShiftId.value),
     });
 
-    watch(() => [props.cafe?.id, props.member?.id], () => {
-      loadDraft();
-      loadWorkerTakenSlots();
-    });
+    // لا يعيد تحميل المسوّدة إلا عند تغيّر المقهى أو العامل فعلياً
+    watch(
+      () => `${props.cafe?.id || ""}|${props.member?.id || ""}`,
+      () => {
+        loadDraft();
+        refreshCurrentDateSlots();
+      }
+    );
+
+    watch(() => props.activeWorkers, sanitizeSelectedWorker);
 
     watch(() => props.serverDate, (nextDate) => {
       if (!nextDate || reopenShiftId.value) return;
       if (!hasDraftData.value) {
         workDate.value = isOwner.value ? findNextAvailableOwnerDate(nextDate) : nextDate;
         pickDefaultShiftType();
-        loadWorkerTakenSlots();
+        refreshCurrentDateSlots();
       }
     });
 
-    // عند تحديث يوميات الشهر في لوحة المالك: انتقل تلقائياً لأول يوم متاح إذا كان التاريخ الحالي ممتلئاً ولا توجد مسوّدة مفتوحة
     watch(() => props.monthShifts, () => {
       if (!isOwner.value || reopenShiftId.value || hasDraftData.value) return;
-      if (isOwnerDateFullyBlocked(workDate.value)) {
-        workDate.value = findNextAvailableOwnerDate(workDate.value);
-        pickDefaultShiftType();
-      } else if (isSlotBlocked(shiftType.value)) {
-        pickDefaultShiftType();
+      if (isOwnerDateInLoadedMonth(workDate.value)) {
+        if (isOwnerDateFullyBlocked(workDate.value)) {
+          workDate.value = findNextAvailableOwnerDate(workDate.value);
+          pickDefaultShiftType();
+        } else if (isSlotBlocked(shiftType.value)) {
+          pickDefaultShiftType();
+        }
       }
     });
 
     watch([salesTotalMi, hasDraftData], emitDraftSummary);
 
     onMounted(() => {
+      window.addEventListener("pagehide", flushPendingDraft);
       loadDraft();
-      loadWorkerTakenSlots();
+      refreshCurrentDateSlots();
+    });
+
+    onUnmounted(() => {
+      flushPendingDraft();
+      window.removeEventListener("pagehide", flushPendingDraft);
     });
 
     return {
@@ -1597,6 +1799,7 @@ export const ShiftBoard = {
       handoverRows,
       hasAnyOpeningInput,
       hasAnyClosingInput,
+      incompleteHandoverItems,
       isAutoCalculatedProduct,
       qtyByProduct,
       expenses,
@@ -1616,6 +1819,7 @@ export const ShiftBoard = {
       refillConvertedQty,
       dailyExpModal,
       closeModalOpen,
+      confirmIncompleteAck,
       resetConfirmOpen,
       formatMi,
       inputToMi,
@@ -1719,7 +1923,6 @@ export const ShiftBoard = {
       <!-- الصفحة 1: بداية الوردية (التاريخ + الحصّة + المستلم فقط)        -->
       <!-- =============================================================== -->
       <template v-if="viewStep === 1">
-        <!-- بطاقة التاريخ والحصّة -->
         <div class="card" style="padding:10px 12px;">
           <div v-if="isWorker" class="cc-sb-date-bar">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
@@ -1826,7 +2029,6 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- بطاقة إدخال المستلم (بداية الوردية) -->
         <div class="card">
           <div class="row" style="margin-bottom:10px;">
             <div>
@@ -1838,7 +2040,6 @@ export const ShiftBoard = {
             <span class="cc-sb-local-tag">💾 ذاكرة الهاتف</span>
           </div>
 
-          <!-- بنّ القهوة (المستلم فقط) -->
           <div v-if="coffeeConfig.active" class="cc-sb-coffee">
             <div style="margin-bottom:8px;">
               <strong style="font-size:0.95rem; color:var(--primary-dark);">
@@ -1874,7 +2075,6 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <!-- بقية المواد المعدودة (المستلم فقط — اختيار بالقطعة أو بالستيكة) -->
           <div
             v-for="row in handoverRows"
             :key="row.product.id"
@@ -1977,7 +2177,6 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <!-- بنّ القهوة (الباقي + التزويد) -->
           <div
             v-if="coffeeConfig.active"
             class="cc-sb-coffee"
@@ -2037,10 +2236,12 @@ export const ShiftBoard = {
               <div v-else-if="!coffeeSummary.hasOpening" class="muted" style="font-size:0.75rem; color:var(--warn);">
                 لم يُسجّل وزن المستلم في الصفحة 1.
               </div>
+              <div v-else class="muted" style="font-size:0.75rem;">
+                أدخل الوزن الباقي لحساب عدد القهاوي تلقائياً.
+              </div>
             </div>
           </div>
 
-          <!-- بقية المواد المعدودة (الباقي + التزويد) -->
           <div
             v-for="row in handoverRows"
             :key="row.product.id"
@@ -2160,7 +2361,6 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- بطاقة التاريخ والحصّة (تظهر كاملة هنا فقط إذا لم توجد سلع جرد) -->
         <div v-if="!hasHandoverSection" class="card" style="padding:10px 12px;">
           <div v-if="isWorker" class="cc-sb-date-bar">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
@@ -2267,7 +2467,13 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- بطاقة تفصيل أنواع القهوة (تظهر فقط عند اختيار التسعير «حسب النوع») -->
+        <div v-if="incompleteHandoverItems.length" class="cc-alert" style="font-size:0.82rem;">
+          <div class="row" style="gap:8px;">
+            <span>⚠️ لم تُدخل «الباقي» لـ: <strong>{{ incompleteHandoverItems.join('، ') }}</strong></span>
+            <button type="button" class="btn btn-sm btn-primary" @click="goToStep(2)">إكمال</button>
+          </div>
+        </div>
+
         <div
           v-if="hasHandoverSection && coffeeConfig.active && coffeeConfig.mode === 'weight_split'"
           class="cc-sb-coffee"
@@ -2321,7 +2527,6 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- بقية المواد بدون مخزون -->
         <div v-if="shiftCountSplit.direct.length || !hasHandoverSection" class="card">
           <strong style="display:block; font-size:0.92rem; margin-bottom:8px;">
             {{ hasHandoverSection ? '🍵 بقية المواد (اضغط لإدخال العدد)' : 'اضغط على السلعة لتسجيل البيع' }}
@@ -2357,7 +2562,6 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- المصاريف اليومية -->
         <div class="card">
           <div class="row" style="margin-bottom:8px;">
             <strong>💸 المصاريف اليومية ({{ expenses.length }})</strong>
@@ -2394,7 +2598,6 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- ملخّص المبيعات المحسوبة -->
         <div class="card" v-if="recordedSalesList.length">
           <div class="row" style="margin-bottom:6px;">
             <strong>ملخّص المبيعات ({{ recordedSalesList.length }})</strong>
@@ -2417,12 +2620,10 @@ export const ShiftBoard = {
           </div>
         </div>
 
-        <!-- ملاحظة اختيارية -->
         <div class="card" style="padding:10px;">
           <input type="text" v-model.trim="shiftNote" maxlength="500" @input="resetTxId" placeholder="ملاحظة اختيارية..." />
         </div>
 
-        <!-- شريط أزرار الإرسال / الحفظ -->
         <div class="cc-sb-nav-bar">
           <button
             v-if="hasHandoverSection"
@@ -2664,6 +2865,25 @@ export const ShiftBoard = {
             <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="closeModalOpen = false">إلغاء</button>
           </div>
 
+          <div v-if="incompleteHandoverItems.length" class="cc-alert danger" style="font-size:0.83rem;">
+            <div style="font-weight:800; margin-bottom:4px;">
+              ⚠️ أصناف مسجّل لها مستلم أو تزويد بدون «باقي» (لن تُحسب مبيعاتها):
+            </div>
+            <div style="margin-bottom:8px;">{{ incompleteHandoverItems.join(' • ') }}</div>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline btn-block"
+              style="background:#fff; margin-bottom:8px;"
+              @click="closeModalOpen = false; goToStep(2)"
+            >
+              ↩️ العودة لصفحة «الباقي» لإكمالها
+            </button>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.78rem; cursor:pointer;">
+              <input type="checkbox" v-model="confirmIncompleteAck" />
+              أؤكد المتابعة بدون احتساب هذه الأصناف
+            </label>
+          </div>
+
           <div v-if="!recordedSalesList.length" class="cc-alert danger" style="font-size:0.84rem;">
             ⚠️ لم تُسجّل أي مبيعات بعد (المداخيل <bdi class="num-ltr">0</bdi> مي).
           </div>
@@ -2687,7 +2907,12 @@ export const ShiftBoard = {
             </div>
           </div>
 
-          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="executeSubmit">
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            :disabled="busy || (incompleteHandoverItems.length > 0 && !confirmIncompleteAck)"
+            @click="executeSubmit"
+          >
             <template v-if="isWorker">
               {{ busy ? 'جارٍ الإرسال...' : '✓ تأكيد وإرسال للإدارة' }}
             </template>
