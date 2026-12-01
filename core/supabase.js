@@ -1,6 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 
-export const APP_VERSION = "1.3.5";
+export const APP_VERSION = "1.3.6";
 export const SUPABASE_URL = "https://xdbnwvbxgrfquetysrmc.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_FDMJB3p2nOFQcRrZTeznyQ_J3744hCd";
 
