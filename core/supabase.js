@@ -75,7 +75,7 @@ const ERROR_MAP = {
   METHOD_NOT_ALLOWED: "طريقة الطلب غير مدعومة.",
   UNKNOWN_ACTION: "العملية المطلوبة غير معروفة.",
   SERVER_ERROR: "حدث خطأ في الخادم، أعد المحاولة بعد لحظة.",
-  NETWORK_TIMEOUT: "تأخر الاتصال بالخادم، تحقق من الإنترنت وأعد المحاولة.",
+  NETWORK_TIMEOUT: "تأخر رد الخادم بسبب بطء الإنترنت، تحقق من الشبكة وأعد المحاولة.",
   CREATE_FAILED: "تعذّر إنشاء المقهى، تحقق من البيانات وأعد المحاولة.",
   CREATE_CAFE_FAILED: "تعذّر إنشاء سجل المقهى.",
   UPDATE_FAILED: "تعذّر حفظ التعديلات، أعد المحاولة.",
@@ -146,37 +146,92 @@ const ERROR_MAP = {
   SESSION_RESET: "تم تصفير جلسة العامل أو تغيير رمزه، أعد تسجيل الدخول.",
 };
 
-export function translateError(err) {
-  const raw = String(typeof err === "string" ? err : err?.message || "حدث خطأ غير متوقع").trim();
+export function translateError(err, { silentLog = false, screen = "ui:error", cafeId = null } = {}) {
+  const raw = String(typeof err === "string" ? err : err?.message || "").trim();
+  if (!raw) return "حدث خلل غير متوقّع، أعد المحاولة بعد لحظة.";
   if (ERROR_MAP[raw]) return ERROR_MAP[raw];
+
   const low = raw.toLowerCase();
-  if (low.includes("failed to fetch") || low.includes("load failed") || low.includes("networkerror")) {
-    return "تعذّر الاتصال بالخادم، تحقق من اتصال الإنترنت.";
+
+  if (
+    (typeof navigator !== "undefined" && navigator.onLine === false) ||
+    low.includes("failed to fetch") ||
+    low.includes("load failed") ||
+    low.includes("networkerror") ||
+    low.includes("network request failed")
+  ) {
+    return "تعذّر الاتصال بالخادم، تحقق من اتصال الإنترنت ثم أعد المحاولة.";
   }
-  if (low.includes("abort")) {
+  if (low.includes("abort") || low.includes("timeout")) {
     return ERROR_MAP.NETWORK_TIMEOUT;
   }
   if (low.includes("cafes_code_key")) {
     return "رمز المقهى مستعمل مسبقاً، اختر رمزاً آخر.";
   }
   if (low.includes("duplicate key")) {
-    return "هذا السجل موجود مسبقاً.";
+    return "هذه البيانات مسجّلة مسبقاً ولا يمكن تكرارها.";
   }
   if (low.includes("already been registered") || low.includes("already exists")) {
     return "البريد الإلكتروني مستعمل مسبقاً في حساب آخر.";
   }
   if (low.includes("invalid login credentials")) {
-    return "بيانات الدخول غير صحيحة.";
+    if (detectedPageRole === "worker") {
+      return "رمز المقهى أو المقعد أو رمز PIN غير صحيح. تحقّق من البيانات مع المالك.";
+    }
+    return "البريد الإلكتروني أو كلمة السر غير صحيحة. تأكّد من صحة الكتابة وعدم وجود فراغات.";
+  }
+  if (low.includes("email not confirmed")) {
+    return "الحساب غير مفعّل بعد، راجع المشرف العام.";
+  }
+  if (low.includes("user not found")) {
+    return "هذا الحساب غير موجود، تحقق من بيانات الدخول.";
+  }
+  if (low.includes("jwt expired") || low.includes("session_not_found") || low.includes("refresh_token_not_found")) {
+    return "انتهت صلاحية الجلسة، أعد تسجيل الدخول.";
   }
   if (low.includes("banned")) {
     return "هذا الحساب موقوف، راجع المشرف أو المالك.";
   }
-  if (low.includes("rate limit")) {
-    return "محاولات كثيرة متتالية، انتظر قليلاً ثم أعد المحاولة.";
+  if (low.includes("rate limit") || low.includes("too many requests")) {
+    return "قمت بمحاولات كثيرة متتالية، انتظر قليلاً ثم أعد المحاولة.";
   }
-  if (low.includes("row-level security")) {
-    return "ليست لديك صلاحية لتعديل هذه البيانات أو أن الاشتراك غير نشط.";
+  if (low.includes("row-level security") || low.includes("permission denied")) {
+    return "ليست لديك صلاحية لتنفيذ هذه العملية أو أن اشتراك المقهى غير نشط.";
   }
+  if (low.includes("foreign key")) {
+    return "تعذّر إتمام العملية لارتباط هذا السجل ببيانات أخرى.";
+  }
+  if (low.includes("invalid input syntax")) {
+    return "صيغة إحدى القيم المدخلة غير صحيحة، راجع الأرقام والتواريخ.";
+  }
+
+  // إذا كانت الرسالة تقنية أو غير عربية: تُسجّل للمشرف ويظهر للمستخدم تفسير عربي واضح
+  const hasArabic = /[\u0600-\u06FF]/.test(raw);
+  const looksTechnical =
+    low.includes("does not exist") ||
+    low.includes("schema cache") ||
+    low.includes("pgrst") ||
+    low.includes("syntax error") ||
+    low.includes("cannot read") ||
+    low.includes("typeerror") ||
+    low.includes("referenceerror") ||
+    low.includes("http_5");
+
+  if (!hasArabic || looksTechnical) {
+    if (!silentLog) {
+      logAppError({
+        cafeId,
+        role: detectedPageRole,
+        screen,
+        message: raw,
+      });
+    }
+    if (low.includes("does not exist") || low.includes("schema cache") || low.includes("pgrst")) {
+      return "تعذّر تحميل هذا القسم بسبب خلل تقني مؤقت. تم إرسال التقرير تلقائياً للمشرف العام لإصلاحه.";
+    }
+    return "حدث خلل تقني غير متوقّع أثناء تنفيذ العملية. تم إرسال تفاصيله تلقائياً للمشرف العام — أعد المحاولة بعد لحظة.";
+  }
+
   return raw;
 }
 
@@ -461,32 +516,85 @@ export function formatWaPhone(phone) {
 
 // ===== نظام تسجيل واكتشاف الأخطاء التلقائي للمشرف العام =====
 const _recentErrorCache = new Map();
+const _recentMsgCache = new Map();
 
-export async function logAppError({ cafeId = null, role = "", screen = "", message = "" }) {
+export async function logAppError({
+  cafeId = null,
+  role = "",
+  screen = "",
+  message = "",
+  allowAnon = false,
+  cafeCode = "",
+  email = "",
+} = {}) {
   try {
+    const cleanScreen = String(screen || "global").slice(0, 120);
     const cleanMsg = String(message || "Unknown error").trim().slice(0, 500);
-    const key = `${screen}|${cleanMsg}`;
+    const isAuthEvent = cleanScreen.startsWith("auth:");
+    const cooldownMs = isAuthEvent ? 3_000 : 15_000;
+    const key = `${cleanScreen}|${cleanMsg}`;
     const now = Date.now();
-    if (_recentErrorCache.has(key) && now - _recentErrorCache.get(key) < 15_000) {
+
+    if (_recentErrorCache.has(key) && now - _recentErrorCache.get(key) < cooldownMs) {
+      return;
+    }
+    if (!isAuthEvent && _recentMsgCache.has(cleanMsg) && now - _recentMsgCache.get(cleanMsg) < 5_000) {
       return;
     }
     _recentErrorCache.set(key, now);
+    _recentMsgCache.set(cleanMsg, now);
     if (_recentErrorCache.size > 40) _recentErrorCache.clear();
+    if (_recentMsgCache.size > 40) _recentMsgCache.clear();
+
+    const browserInfo = (typeof navigator !== "undefined" ? navigator.userAgent || "" : "").slice(0, 200);
+    const appRole = role || detectedPageRole;
 
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return;
-    await supabase.from("app_errors").insert({
-      cafe_id: cafeId,
-      user_id: session.user.id,
-      app_role: role || detectedPageRole,
-      screen: String(screen || "global").slice(0, 120),
-      message: cleanMsg,
-      browser_info: (navigator.userAgent || "").slice(0, 200),
-      app_version: APP_VERSION,
+    if (session?.user) {
+      await supabase.from("app_errors").insert({
+        cafe_id: cafeId,
+        user_id: session.user.id,
+        app_role: appRole,
+        screen: cleanScreen,
+        message: cleanMsg,
+        browser_info: browserInfo,
+        app_version: APP_VERSION,
+      });
+      return;
+    }
+
+    if (!allowAnon) return;
+    await supabase.rpc("log_public_error", {
+      p_role: appRole,
+      p_screen: cleanScreen,
+      p_message: cleanMsg,
+      p_cafe_code: cafeCode ? String(cafeCode).trim().slice(0, 30) : null,
+      p_email: email ? String(email).trim().slice(0, 120) : null,
+      p_browser_info: browserInfo,
+      p_app_version: APP_VERSION,
     });
   } catch {
     // تجاهل فشل التسجيل لتفادي حلقة أخطاء
   }
+}
+
+export async function logLoginFailure({
+  role = "",
+  identifier = "",
+  cafeCode = "",
+  email = "",
+  reason = "",
+} = {}) {
+  const idPart = identifier ? ` [${String(identifier).trim().slice(0, 80)}]` : "";
+  const reasonPart = String(reason || "بيانات دخول غير صحيحة").trim().slice(0, 350);
+  await logAppError({
+    role: role || detectedPageRole,
+    screen: "auth:login_failed",
+    message: `فشل الدخول${idPart}: ${reasonPart}`,
+    allowAnon: true,
+    cafeCode,
+    email,
+  });
 }
 
 if (typeof window !== "undefined" && !window.__ccErrorMonitorAttached) {
