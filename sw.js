@@ -1,4 +1,4 @@
-const CACHE_NAME = "cassacafe-v1.3.6";
+const CACHE_NAME = "cassacafe-v1.3.6-pwa2";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,10 @@ const STATIC_ASSETS = [
   "./super-admin.html",
   "./manifest.json",
   "./icon.svg",
+  "./icon-180.png",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./core/pwa.js?v=1.3.6",
   "./core/styles.css?v=1.3.2"
 ];
 
