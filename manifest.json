@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "CassaCafe — تسيير المقاهي",
+  "short_name": "CassaCafe",
+  "description": "نظام إدارة وتسيير المقاهي والمخزن والمحاسبة اليومية",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f3f4f6",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
