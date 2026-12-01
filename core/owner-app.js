@@ -1,8 +1,8 @@
 // =====================================================================
-// CassaCafe v1.3.5 — Owner Dashboard Application Module
+// CassaCafe v1.3.6 — Owner Dashboard Application Module
 // 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
 //              Stock (Qty & Invoices + Supplier Credit) | Settings
-// + Audit Log (سجل الرقابة) + WhatsApp Settlement Share + Clean Features
+// + Contextual Help (Aide ?) + Audit Log + WhatsApp Settlement Share
 // =====================================================================
 
 import {
@@ -29,9 +29,9 @@ import {
   generateRandomPin,
   WORK_PATTERNS,
   FEATURE_LABELS,
-} from "./supabase.js?v=1.3.2";
-import { ShiftBoard } from "./shift-board.js?v=1.3.4";
-import { CafeSetup } from "./cafe-setup.js?v=1.3.3";
+} from "./supabase.js?v=1.3.6";
+import { ShiftBoard } from "./shift-board.js?v=1.3.6";
+import { CafeSetup } from "./cafe-setup.js?v=1.3.6";
 
 const OWNER_EMAIL_KEY = "cc_last_owner_email";
 
@@ -279,6 +279,218 @@ createApp({
     const ownerWorksInShift = computed(() =>
       ["owner_only", "owner_with_worker", "worker_owner"].includes(cafe.value?.work_pattern)
     );
+
+    // ==================== المساعدة الذكية حسب الصفحة (Aide) ====================
+    const helpModal = reactive({
+      open: false,
+      view: "current", // 'current' | 'quickstart'
+      topic: "home",
+    });
+
+    const HELP_TOPICS = computed(() => {
+      const list = [
+        { id: "home", label: "🏠 الرئيسية" },
+        { id: "cassa", label: "☕ الكاسة" },
+        { id: "accounting", label: "📊 المحاسبة" },
+      ];
+      if (hasFeature("stock")) {
+        list.push({ id: "stock", label: "📦 المخزن" });
+      }
+      list.push({ id: "settings", label: "⚙️ الإعدادات" });
+      return list;
+    });
+
+    const QUICKSTART_STEPS = [
+      {
+        title: "1. اضبط القهوة والسلع أولاً",
+        desc: "اذهب إلى «الإعدادات ← القهوة والسلع»: حدّد دوزة القهوة (كم قهوة في الكغ) وثمنها، ثم أضف سلع المقهى (ماء، قازوز، شاي، كرواسون...).",
+      },
+      {
+        title: "2. أدخل بضاعة المخزن عبر فاتورة شراء",
+        desc: "من «المخزن ← فواتير الشراء» اضغط «+ فاتورة شراء» لإدخال الكميات الموجودة لديك، فتظهر تلقائياً في الجرد وعند العامل.",
+      },
+      {
+        title: "3. سجّل اليوميات أو سلّم الرمز للعامل",
+        desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رمز المقهى ورقم PIN من «الإعدادات ← العمال».",
+      },
+      {
+        title: "4. راقب الخزينة والرقابة بانتظام",
+        desc: "اعتمد اليوميات والفواتير المعلّقة، وسوِّ حساب العمال في «المحاسبة ← التسويات»، وراجع «سجل الحركات والرقابة» عند الحاجة.",
+      },
+    ];
+
+    const currentHelpData = computed(() => {
+      const t = helpModal.topic;
+
+      if (t === "home") {
+        return {
+          blocks: [
+            {
+              heading: "🏠 ماذا تفعل في الشاشة الرئيسية؟",
+              highlight: tab.value === "home",
+              items: [
+                "<strong>متابعة ربح الشهر:</strong> البطاقة الخضراء تعرض صافي شهرك الحالي (إجمالي المبيعات ناقص كل المصاريف المدفوعة).",
+                "<strong>معالجة التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف قارّ مستحق، اضغط على الشريط الأصفر بالأعلى للانتقال إليه مباشرة.",
+                "<strong>فتح الكاسة:</strong> إذا كنت تعمل في الوردية بنفسك، اضغط <strong>«☕ فتح الكاسة»</strong> لتسجيل مبيعاتك ومصاريفك.",
+              ],
+            },
+          ],
+          actionTab: ownerWorksInShift.value && canWrite.value ? "cassa" : null,
+          actionSub: null,
+          actionLabel: "☕ فتح الكاسة الآن ⬅",
+        };
+      }
+
+      if (t === "cassa") {
+        return {
+          blocks: [
+            {
+              heading: "☕ كيف تعمل الكاسة (3 خطوات)؟",
+              highlight: tab.value === "cassa",
+              items: [
+                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ (بالغرام) وعدد السلع المستلمة في بداية الوردية، أو اضغط <strong>«📋 نسخ آخر باقٍ»</strong>، ثم اضغط <strong>«حفظ في ذاكرة الهاتف»</strong>.",
+                "<strong>2. الباقي والتزويد:</strong> إذا أضفت بضاعة أثناء العمل اضغط <strong>«+ تزويد»</strong> بجانب الصنف. وعند نهاية الوردية أدخل ما بقي.",
+                "<strong>3. المحاسبة والإغلاق:</strong> اضغط على السلع التي تُحسب بالعدد (شاي، عصير، شيشة...) وأضف المصاريف اليومية، ثم اضغط <strong>«حفظ وإغلاق الكاسة»</strong>.",
+              ],
+            },
+          ],
+          actionTab: tab.value !== "cassa" && canWrite.value ? "cassa" : null,
+          actionSub: null,
+          actionLabel: "☕ الذهاب إلى الكاسة ⬅",
+        };
+      }
+
+      if (t === "accounting") {
+        return {
+          blocks: [
+            {
+              heading: "📅 1. اليوميات",
+              highlight: (tab.value === "accounting" && accountingSubTab.value === "shifts") || tab.value === "shift_detail",
+              items: [
+                "اضغط على أي يوم لعرض تفاصيل المبيعات والجرد والمصاريف، أو لاعتماد/إرجاع/تعديل/حذف يومية.",
+                "لإضافة يومية يدوياً دون فتح الكاسة الحية، اضغط زر <strong>«+ يومية»</strong> في الشريط العلوي.",
+              ],
+            },
+            {
+              heading: "🧾 2. المصاريف القارّة وتفصيل الشهر",
+              highlight: tab.value === "accounting" && accountingSubTab.value === "fixed",
+              items: [
+                "اضغط <strong>«+ مصروف قارّ»</strong> بالأعلى لتسجيل الكراء، الكهرباء، الماء، أو اشتراك <strong>beIN Sports</strong> (مع اختيار مدته لتفعيل تذكير التجديد تلقائياً).",
+                "يعرض هذا القسم أيضاً تفصيل مداخيل ومصاريف الشهر ومجموع كريدي المزوّدين غير الخالص.",
+              ],
+            },
+            ...(!isOwnerOnly.value
+              ? [
+                  {
+                    heading: "💰 3. تسويات العمال",
+                    highlight: tab.value === "accounting" && accountingSubTab.value === "settlements",
+                    items: [
+                      "يعرض ذمّة كل عامل (صافي يومياته ناقص الفواتير المدفوعة من كاسته + الباقي المرحّل).",
+                      "اضغط <strong>«تسوية الحساب الآن»</strong> لتسجيل المبلغ المستلم وإرسال كشف التسوية للعامل عبر <strong>واتساب</strong>.",
+                    ],
+                  },
+                ]
+              : []),
+            {
+              heading: "📊 4. الأرشيف والرسوم البيانية",
+              highlight: tab.value === "accounting" && accountingSubTab.value === "archive",
+              items: [
+                "تابع تطوّر المداخيل والمصاريف والربح <strong>يومياً</strong> في الشهر الحالي، أو <strong>سنوياً</strong> لمقارنة الأشهر المنقضية.",
+              ],
+            },
+          ],
+          actionTab: tab.value !== "accounting" ? "accounting" : null,
+          actionSub: "shifts",
+          actionLabel: "📊 فتح المحاسبة ⬅",
+        };
+      }
+
+      if (t === "stock") {
+        return {
+          blocks: [
+            {
+              heading: "📦 1. الكميات والجرد",
+              highlight: tab.value === "stock" && stockSubTab.value === "items",
+              items: [
+                "يعرض الرصيد الحالي لكل مادة في المخزن بالقطعة/الوحدة الأساسية.",
+                "<strong>للجرد أو تسجيل تالف:</strong> اضغط على أي مادة لفتح سجل تحركاتها، ثم اختر <strong>«جرد / تعديل الكمية»</strong> أو <strong>«⚠️ تالف (-1)»</strong>.",
+              ],
+            },
+            {
+              heading: "🧾 2. فواتير الشراء وكريدي المزوّدين",
+              highlight: tab.value === "stock" && stockSubTab.value === "invoices",
+              items: [
+                "<strong>لإضافة فاتورة شراء:</strong> ادخل تبويب <strong>«فواتير الشراء»</strong> واضغط <strong>«+ فاتورة شراء»</strong> بالأعلى، اختر المزوّد وطريقة الدفع (نقداً / كاسة العامل / كريدي مزوّد)، ثم اختر المواد.",
+                "<strong>خلاص الكريدي:</strong> فاتورة الكريدي تزيد المخزون فوراً، ولا تُخصم من ربح الشهر إلا عند الضغط على <strong>«💰 خلاص»</strong>.",
+              ],
+            },
+          ],
+          actionTab: tab.value !== "stock" ? "stock" : null,
+          actionSub: "invoices",
+          actionLabel: "📦 فتح المخزن والفواتير ⬅",
+        };
+      }
+
+      // settings
+      return {
+        blocks: [
+          {
+            heading: "☕ 1. القهوة والسلع (كيف تضيف سلعة؟)",
+            highlight: tab.value === "settings" && settingsSubTab.value === "catalog",
+            items: [
+              "<strong>لضبط القهوة:</strong> اختر الدوزة (1 كغ = كم قهوة)، وحدّد الثمن (موحّد أو حسب النوع)، وفعّل الكوب الورقي إن كنت تحسبه.",
+              "<strong>لإضافة سلعة جديدة:</strong> اضغط <strong>«+ إضافة سلعة»</strong>، اكتب الاسم (أو اختر من الشريط السريع) ثم أجب على سؤالين:<br>• <em>هل تبيعها للزبون؟</em> ← إذا <strong>لا</strong> (سكر، حليب، فحم...) تدخل المخزن فقط.<br>• <em>هل تدخل المخزن؟</em> ← إذا <strong>نعم</strong> (ماء، قازوز، كرواسون) اختر <strong>بالقطعة</strong> أو <strong>بالستيكة</strong>؛ وإذا <strong>لا</strong> (شاي، عصير، شيشة، رامي) تُحسب بالعدد فقط.",
+            ],
+          },
+          ...(!isOwnerOnly.value
+            ? [
+                {
+                  heading: "👷 2. إدارة العمال",
+                  highlight: tab.value === "settings" && settingsSubTab.value === "workers",
+                  items: [
+                    "لتغيير اسم العامل أو أجره اليومي، أو توليد رمز <strong>PIN</strong> جديد وإرساله له عبر واتساب.",
+                    "عند قدوم عامل جديد، استخدم <strong>«تصفير لعامل جديد»</strong> لطرد الجلسة السابقة وحماية السجلات القديمة.",
+                  ],
+                },
+              ]
+            : []),
+          {
+            heading: "🛡️ 3. المقهى وسجل الرقابة",
+            highlight: tab.value === "settings" && settingsSubTab.value === "cafe",
+            items: [
+              "يعرض رمز دخول العمال وتاريخ نهاية الاشتراك.",
+              "اضغط <strong>«🛡️ سجل الحركات والرقابة»</strong> لمراجعة كل عمليات الاعتماد، الحذف، التعديل، والتسويات مع اسم المنفّذ والتوقيت.",
+            ],
+          },
+        ],
+        actionTab: !(tab.value === "settings" && settingsSubTab.value === "catalog") ? "settings" : null,
+        actionSub: "catalog",
+        actionLabel: "⚙️ فتح القهوة والسلع ⬅",
+      };
+    });
+
+    const openHelpModal = () => {
+      if (tab.value === "cassa") helpModal.topic = "cassa";
+      else if (tab.value === "accounting" || tab.value === "shift_detail") helpModal.topic = "accounting";
+      else if (tab.value === "stock" && hasFeature("stock")) helpModal.topic = "stock";
+      else if (tab.value === "settings") helpModal.topic = "settings";
+      else helpModal.topic = "home";
+
+      helpModal.view = "current";
+      helpModal.open = true;
+      pushHistoryGuard();
+    };
+
+    const selectHelpTopic = (topicId) => {
+      helpModal.topic = topicId;
+    };
+
+    const goFromHelp = () => {
+      const targetTab = currentHelpData.value.actionTab;
+      const targetSub = currentHelpData.value.actionSub;
+      helpModal.open = false;
+      if (targetTab) navigateTab(targetTab, targetSub);
+    };
 
     // ===== معاينة مسوّدة كاسة المالك =====
     const cassaDraft = reactive({ hasData: false, itemsCount: 0, salesMi: 0 });
@@ -566,7 +778,7 @@ createApp({
     );
     const pendingCount = computed(() => pendingShifts.value.length + pendingInvoices.value.length);
 
-    // تذكير المصاريف القارّة المستحقة (يشمل الأشهر القادمة عند بقاء 3 أيام أو أقل)
+    // تذكير المصاريف القارّة المستحقة
     const dueFixedAlerts = computed(() => {
       const todayMs = Date.parse(`${serverDateStr.value}T00:00:00Z`);
       const byId = new Map();
@@ -1334,6 +1546,7 @@ createApp({
       detailInvoice.inv = null;
       auditModal.open = false;
       auditModal.logs = [];
+      helpModal.open = false;
       shareCard.value = null;
       navStack.length = 0;
       loginForm.email = loadSavedOwnerEmail();
@@ -2543,6 +2756,7 @@ createApp({
     // ==================== إغلاق النوافذ والرجوع الداخلي ====================
     const closeTopModal = () => {
       if (uiDialog.open) { closeUiDialog(false); return true; }
+      if (helpModal.open) { helpModal.open = false; return true; }
       if (shareCard.value) { shareCard.value = null; return true; }
       if (tab.value === "cassa" && ownerCassaRef.value?.closeTopModal?.()) return true;
       if (tab.value === "settings" && settingsSubTab.value === "catalog" && cafeSetupRef.value?.closeTopModal?.()) return true;
@@ -2633,6 +2847,7 @@ createApp({
       tab, accountingSubTab, stockSubTab, settingsSubTab, stockFilter,
       feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef, cafeSetupRef,
       navigateTab, goBackInApp, pushHistoryGuard,
+      helpModal, HELP_TOPICS, QUICKSTART_STEPS, currentHelpData, openHelpModal, selectHelpTopic, goFromHelp,
       uiDialog, uiDialogInputRef, closeUiDialog,
       products, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
       activeBottomNav, headerInfo,
