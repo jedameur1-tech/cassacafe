@@ -23,7 +23,7 @@ import {
   inputToMi,
   formatSpacedIntInput,
   translateError,
-} from "./supabase.js?v=1.3.2";
+} from "./supabase.js?v=1.3.6";
 import {
   CONSUMABLE_QUICK_TAGS,
   classifyShiftCountProducts,
