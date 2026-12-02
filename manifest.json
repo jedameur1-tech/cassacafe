@@ -1,7 +1,7 @@
 {
-  "id": "./",
-  "name": "CassaCafe — تسيير المقاهي",
-  "short_name": "CassaCafe",
+  "id": "./index.html",
+  "name": "إدارة المقهى",
+  "short_name": "إدارة المقهى",
   "description": "نظام إدارة وتسيير المقاهي والمخزن والمحاسبة اليومية",
   "start_url": "./index.html",
   "scope": "./",
