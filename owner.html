@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
-  <link rel="manifest" href="./manifest-owner.json" />
+  <link rel="manifest" href="./manifest-owner.json?v=1.3.6" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>CassaCafe — لوحة المالك</title>
+  <meta name="apple-mobile-web-app-title" content="تطبيق المالك" />
+  <title>تطبيق المالك</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./core/styles.css?v=1.3.6" />
@@ -185,48 +186,48 @@
       z-index: 5;
     }
 
-    .cc-stock-bal-card {
-      background: #f0fdfa;
-      border: 1px solid #99f6e4;
-      border-radius: 12px;
-      padding: 11px 12px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+    .cc-stock-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 9px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     }
-    .cc-stock-bal-card.low {
-      background: var(--danger-soft);
-      border-color: #fecaca;
+    .cc-stock-card.inactive {
+      opacity: 0.6;
+    }
+    .cc-stock-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+    }
+    .cc-sign-row {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .cc-sign-btn {
+      min-width: 48px;
+      border: 1.5px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      border-radius: 10px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      font-family: inherit;
+      touch-action: manipulation;
     }
     .cc-stock-big-input {
-      font-size: 1.35rem !important;
-      padding: 10px !important;
+      font-size: 1.3rem !important;
+      padding: 9px 10px !important;
       font-weight: 800;
       text-align: center;
       direction: ltr !important;
       color: var(--primary-dark);
-    }
-    .cc-stock-preview {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      font-size: 0.84rem;
-      font-weight: 700;
-      text-align: center;
-    }
-    .cc-stock-preview.warn {
-      background: var(--danger-soft);
-      border-color: #fecaca;
-      color: var(--danger);
-    }
-    .cc-stock-preview.ok {
-      background: #f0fdf4;
-      border-color: #bbf7d0;
-      color: var(--ok);
     }
 
     .cc-credit-box {
@@ -403,7 +404,7 @@
     <!-- شاشة تسجيل الدخول -->
     <div v-else-if="!currentUserId" class="container">
       <div class="card login-box">
-        <h2 style="margin:0 0 6px; color:var(--primary-dark);">CassaCafe — دخول المالك</h2>
+        <h2 style="margin:0 0 6px; color:var(--primary-dark);">دخول المالك</h2>
         <p class="muted" style="margin:0 0 18px;">متابعة المحاسبة والمخزن وإعدادات المقهى</p>
 
         <form @submit.prevent="login" autocomplete="on">
@@ -1351,12 +1352,12 @@
           </template>
         </section>
 
-        <!-- ==================== 3. المخزن (الكميات والجرد | فواتير الشراء) ==================== -->
+        <!-- ==================== 3. المخزن (الرصيد الحالي | فواتير الشراء) ==================== -->
         <section v-if="tab === 'stock' && hasFeature('stock')">
           <div
             class="cc-summary-row cc-tap"
             style="margin-bottom:10px;"
-            @click="stockSubTab = 'items'; stockFilter = stockSummary.lowCount > 0 ? 'low' : 'all'"
+            @click="stockSubTab = 'items'; stockFilter = stockSummary.outCount > 0 ? 'out' : (stockSummary.lowCount > 0 ? 'low' : 'all')"
           >
             <div class="cc-summary-right">
               <div class="cc-summary-ico">📦</div>
@@ -1367,16 +1368,16 @@
             </div>
             <span
               class="badge"
-              :class="stockSummary.count === 0 ? '' : (stockSummary.lowCount > 0 ? 'badge-warn' : 'badge-ok')"
+              :class="stockSummary.count === 0 ? '' : (stockSummary.outCount > 0 ? 'badge-danger' : (stockSummary.lowCount > 0 ? 'badge-warn' : 'badge-ok'))"
               :style="stockSummary.count === 0 ? 'background:#f3f4f6; color:var(--muted);' : ''"
             >
-              {{ stockSummary.count === 0 ? "المخزن فارغ" : (stockSummary.lowCount > 0 ? `${stockSummary.lowCount} نواقص` : "المخزون جيد") }}
+              {{ stockSummary.count === 0 ? "المخزن فارغ" : (stockSummary.outCount > 0 ? `${stockSummary.outCount} نفد` : (stockSummary.lowCount > 0 ? `${stockSummary.lowCount} منخفض` : "المخزون جيد")) }}
             </span>
           </div>
 
           <div class="cc-segment">
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'items' }" @click="navigateTab('stock', 'items')">
-              الكميات والجرد ({{ stockItems.length }})
+              الرصيد الحالي ({{ stockItems.length }})
             </button>
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'invoices' }" @click="navigateTab('stock', 'invoices')">
               فواتير الشراء
@@ -1384,20 +1385,23 @@
             </button>
           </div>
 
-          <!-- 3.1 الكميات والجرد -->
+          <!-- 3.1 الرصيد الحالي وتعديل السلع -->
           <div v-if="stockSubTab === 'items'">
             <div class="cc-chips" style="margin-bottom:10px;">
               <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'all' }" @click="stockFilter = 'all'">
                 الكل ({{ stockItems.length }})
               </button>
               <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'low' }" @click="stockFilter = 'low'">
-                النواقص ({{ stockSummary.lowCount }})
+                منخفض ({{ stockSummary.lowCount }})
+              </button>
+              <button class="cc-chip cc-tap" :class="{ active: stockFilter === 'out' }" @click="stockFilter = 'out'">
+                نفد ({{ stockSummary.outCount }})
               </button>
             </div>
 
             <div v-if="!filteredStockItems.length" class="card" style="text-align:center; padding:18px 12px;">
               <p class="muted" style="margin:0 0 12px;">
-                {{ stockFilter === 'low' ? "لا توجد نواقص حالياً." : "المخزن فارغ — أضف المواد من «الإعدادات ← القهوة والسلع» لتظهر هنا." }}
+                {{ stockFilter === 'out' ? "لا توجد مواد نافدة حالياً." : (stockFilter === 'low' ? "لا توجد مواد منخفضة حالياً." : "المخزن فارغ — أضف المواد من «الإعدادات ← القهوة والسلع» لتظهر هنا.") }}
               </p>
               <button
                 v-if="canWrite && stockFilter === 'all' && !stockItems.length"
@@ -1412,25 +1416,54 @@
             <div
               v-for="st in filteredStockItems"
               :key="st.id"
-              class="cc-stock-row cc-tap"
+              class="cc-stock-card"
               :class="{ inactive: !st.active }"
-              @click="openStockDetail(st)"
             >
-              <div>
-                <div style="font-weight:700; font-size:0.95rem;">
-                  {{ st.name }}
-                  <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
+              <div class="row" style="gap:8px; align-items:flex-start;">
+                <div style="min-width:0; flex:1;">
+                  <div style="font-weight:800; font-size:0.96rem;">
+                    {{ st.name }}
+                    <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
+                  </div>
+                  <div class="muted" style="font-size:0.76rem; margin-top:3px;">
+                    <template v-if="Number(st.pack_size || 1) > 1">
+                      {{ st.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ st.pack_size }}</bdi> {{ st.unit }}
+                    </template>
+                    <template v-else>
+                      بالـ {{ st.unit }}
+                    </template>
+                    <span v-if="Number(st.unit_cost_mi || 0) > 0">
+                      • التكلفة: <strong class="num-ltr">{{ formatMi(st.unit_cost_mi) }}</strong> مي
+                    </span>
+                  </div>
                 </div>
-                <div class="muted" style="font-size:0.76rem;">اضغط للجرد والتالف وسجل التحركات</div>
-              </div>
-              <div style="display:flex; align-items:center; gap:8px;">
+
                 <span
                   class="badge"
-                  :class="(st.low_threshold > 0 && st.current_qty <= st.low_threshold) ? 'badge-danger' : 'badge-ok'"
+                  :class="Number(st.current_qty || 0) <= 0 ? 'badge-danger' : ((st.low_threshold > 0 && st.current_qty <= st.low_threshold) ? 'badge-warn' : 'badge-ok')"
                 >
-                  <bdi class="num-ltr">{{ st.current_qty }}</bdi> {{ st.unit }}
+                  <bdi class="num-ltr">{{ formatMi(st.current_qty) }}</bdi> {{ st.unit }}
                 </span>
-                <span class="muted" style="font-weight:700;">⬅</span>
+              </div>
+
+              <div class="cc-stock-actions" :style="canWrite ? '' : 'grid-template-columns:1fr;'">
+                <button
+                  v-if="canWrite"
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  @click="openEditStockModal(st)"
+                  :disabled="busy"
+                >
+                  ✏️ تعديل
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  @click="openStockMovesModal(st)"
+                  :disabled="busy"
+                >
+                  📜 حركة السلعة
+                </button>
               </div>
             </div>
           </div>
@@ -1603,6 +1636,7 @@
               :products="products"
               :stock-items="stockItems"
               :can-write="canWrite"
+              :role="isSuperAdmin ? 'super_admin' : 'owner'"
               @saved="refreshAll(false)"
               @notify="notify($event.text, $event.type)"
               @modal-open="pushHistoryGuard()"
@@ -2023,194 +2057,153 @@
       </div>
     </div>
 
-    <!-- ==================== نافذة المخزن الموحّدة (الجرد الفعلي + التالف + التحركات) ==================== -->
-    <div v-if="stockDetail.item" class="modal-backdrop" style="z-index:58;" @click.self="stockDetail.item = null">
+    <!-- ==================== نافذة تعديل مادة المخزن (الكمية + سعر البيع + التكلفة) ==================== -->
+    <div v-if="editStockModal.item" class="modal-backdrop" style="z-index:58;" @click.self="!busy && (editStockModal.item = null)">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
         <div class="row" style="margin-bottom:10px;">
           <div style="min-width:0;">
-            <h3 style="margin:0;">{{ stockDetail.item.name }}</h3>
-            <div v-if="stockDetailPackInfo.hasPack" class="muted" style="font-size:0.78rem; margin-top:2px;">
-              {{ stockDetailPackInfo.packLabel }} = <bdi class="num-ltr">{{ stockDetailPackInfo.packSize }}</bdi> {{ stockDetail.item.unit }}
+            <h3 style="margin:0;">✏️ تعديل: {{ editStockModal.item.name }}</h3>
+            <div v-if="editStockPackInfo.hasPack" class="muted" style="font-size:0.78rem; margin-top:2px;">
+              {{ editStockPackInfo.packLabel }} = <bdi class="num-ltr">{{ editStockPackInfo.packSize }}</bdi> {{ editStockModal.item.unit }}
             </div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline" @click="stockDetail.item = null">إغلاق</button>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="editStockModal.item = null">إغلاق</button>
         </div>
 
-        <!-- بطاقة الرصيد الحالي المبسّطة -->
-        <div
-          class="cc-stock-bal-card"
-          :class="{ low: stockDetail.item.low_threshold > 0 && stockDetail.item.current_qty <= stockDetail.item.low_threshold }"
-        >
-          <div>
-            <div class="muted" style="font-size:0.76rem; font-weight:700;">الرصيد الحالي</div>
-            <strong
-              style="font-size:1.2rem; display:block;"
-              :style="{ color: (stockDetail.item.low_threshold > 0 && stockDetail.item.current_qty <= stockDetail.item.low_threshold) ? 'var(--danger)' : 'var(--primary-dark)' }"
-            >
-              <bdi class="num-ltr">{{ formatMi(stockDetail.item.current_qty) }}</bdi> {{ stockDetail.item.unit }}
-            </strong>
-            <div v-if="stockDetailPackInfo.breakdown" class="muted" style="font-size:0.76rem; font-weight:700;">
-              {{ stockDetailPackInfo.breakdown }}
-            </div>
-          </div>
-          <div style="text-align:left; font-size:0.76rem;" class="muted">
-            <div v-if="Number(stockDetail.item.unit_cost_mi || 0) > 0">
-              القيمة: <strong style="color:var(--text);"><bdi class="num-ltr">{{ formatMi(Math.max(0, Number(stockDetail.item.current_qty || 0)) * Number(stockDetail.item.unit_cost_mi || 0)) }}</bdi> مي</strong>
-            </div>
-            <div v-if="Number(stockDetail.item.low_threshold || 0) > 0">
-              حد النقص: <strong class="num-ltr">{{ stockDetail.item.low_threshold }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- تبويبان داخل نفس النافذة (بدون أي نافذة ثانية متداخلة) -->
-        <div v-if="canWrite" class="cc-segment" style="margin-bottom:12px;">
-          <button
-            type="button"
-            class="cc-seg-btn cc-tap"
-            :class="{ active: stockDetail.tab === 'adjust' }"
-            @click="stockDetail.tab = 'adjust'"
-          >
-            📦 الجرد والتالف
-          </button>
-          <button
-            type="button"
-            class="cc-seg-btn cc-tap"
-            :class="{ active: stockDetail.tab === 'moves' }"
-            @click="stockDetail.tab = 'moves'"
-          >
-            📋 التحركات ({{ stockDetail.moves.length }})
-          </button>
-        </div>
-
-        <!-- التبويب 1: الجرد الفعلي والتالف -->
-        <form v-if="canWrite && stockDetail.tab === 'adjust'" @submit.prevent="submitStockAdjustment">
+        <form @submit.prevent="submitEditStockModal">
           <div class="field">
-            <div class="cc-segment" style="margin-bottom:0;">
+            <label>الكمية الحالية بالمخزون ({{ editStockModal.item.unit }}) *</label>
+            <div class="cc-sign-row">
               <button
                 type="button"
-                class="cc-seg-btn cc-tap"
-                :class="{ active: stockDetail.mode === 'inventory_count' }"
-                @click="switchStockDetailMode('inventory_count')"
+                class="cc-sign-btn cc-tap"
+                title="تبديل الإشارة سالب / موجب"
+                @click="toggleEditStockSign"
               >
-                جرد (الرصيد الفعلي)
+                ±
               </button>
-              <button
-                type="button"
-                class="cc-seg-btn cc-tap"
-                :class="{ active: stockDetail.mode === 'waste' }"
-                @click="switchStockDetailMode('waste')"
-              >
-                تالف / ضياع
-              </button>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="editStockModal.qtyText"
+                @input="onEditStockQtyInput($event.target.value)"
+                class="cc-stock-big-input"
+                style="flex:1;"
+                placeholder="0"
+              />
+            </div>
+            <div class="muted" style="font-size:0.74rem; margin-top:4px;">
+              اكتب العدد الفعلي الموجود (واضغط <strong>±</strong> إذا كان الرصيد بالسالب).
             </div>
           </div>
 
-          <div v-if="stockDetailPackInfo.hasPack" class="field">
-            <label style="font-size:0.78rem;">الإدخال بـ:</label>
-            <div class="cc-segment" style="margin-bottom:0;">
-              <button
-                type="button"
-                class="cc-seg-btn cc-tap"
-                :class="{ active: !stockDetail.usePack }"
-                @click="setStockDetailUnitMode(false)"
-              >
-                {{ stockDetail.item.unit }}
-              </button>
-              <button
-                type="button"
-                class="cc-seg-btn cc-tap"
-                :class="{ active: stockDetail.usePack }"
-                @click="setStockDetailUnitMode(true)"
-              >
-                {{ stockDetailPackInfo.packLabel }} (×<bdi class="num-ltr">{{ stockDetailPackInfo.packSize }}</bdi>)
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label v-if="stockDetail.mode === 'inventory_count'">
-              الرصيد الفعلي الموجود الآن ({{ stockDetail.usePack ? stockDetailPackInfo.packLabel : stockDetail.item.unit }})
-            </label>
-            <label v-else>
-              الكمية التالفة أو المفقودة ({{ stockDetail.usePack ? stockDetailPackInfo.packLabel : stockDetail.item.unit }})
-            </label>
-
+          <div v-if="editStockModal.sellMode === 'single' && editStockModal.linkedProduct" class="field">
+            <label>سعر البيع ({{ editStockModal.linkedProduct.name }}) بالمليم *</label>
             <input
               type="tel"
               inputmode="numeric"
-              :value="stockDetail.qtyText"
-              @input="onStockDetailQtyInput($event.target.value)"
-              class="cc-stock-big-input"
-              :placeholder="stockDetail.mode === 'inventory_count' ? 'اكتب العدد الموجود على الرف...' : 'مثال: 2'"
+              :value="editStockModal.salePriceText"
+              @input="editStockModal.salePriceText = formatSpacedIntInput($event.target.value)"
+              required
+              class="ltr"
+              style="text-align:center; font-weight:800; font-size:1.05rem;"
+              placeholder="1 500"
             />
+          </div>
+          <div v-else-if="editStockModal.sellMode === 'multi'" class="muted" style="font-size:0.76rem; background:#f9fafb; border:1px solid var(--border); border-radius:9px; padding:7px 9px; margin-bottom:10px;">
+            ℹ️ هذه المادة مرتبطة بعدة سلع — عدّل أسعار البيع من «الإعدادات ← القهوة والسلع».
+          </div>
 
-            <div
-              v-if="stockDetailPreview.hasInput"
-              class="cc-stock-preview"
-              :class="stockDetail.mode === 'waste' ? 'warn' : (stockDetailPreview.delta === 0 ? '' : (stockDetailPreview.delta > 0 ? 'ok' : 'warn'))"
-            >
-              <template v-if="stockDetail.mode === 'inventory_count'">
-                <span v-if="stockDetailPreview.delta === 0">الرصيد مطابق للحالي (لا يوجد تغيير).</span>
-                <span v-else>
-                  سيتغيّر الرصيد من <bdi class="num-ltr">{{ formatMi(stockDetail.item.current_qty) }}</bdi>
-                  إلى <bdi class="num-ltr">{{ formatMi(stockDetailPreview.newQty) }}</bdi> {{ stockDetail.item.unit }}
-                  (<bdi class="num-ltr">{{ stockDetailPreview.delta > 0 ? `+${formatMi(stockDetailPreview.delta)}` : formatMi(stockDetailPreview.delta) }}</bdi>)
-                </span>
-              </template>
-              <template v-else>
-                <span v-if="stockDetailPreview.unitsVal > 0">
-                  سيُخصم <bdi class="num-ltr">{{ formatMi(stockDetailPreview.unitsVal) }}</bdi> {{ stockDetail.item.unit }}
-                  ← الرصيد الجديد: <bdi class="num-ltr">{{ formatMi(stockDetailPreview.newQty) }}</bdi> {{ stockDetail.item.unit }}
-                </span>
-                <span v-else>أدخل كمية أكبر من صفر.</span>
-              </template>
+          <div v-if="editStockPackInfo.hasPack" class="grid-2">
+            <div class="field">
+              <label>تكلفة الـ {{ editStockModal.item.unit }} (مي)</label>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="editStockModal.unitCostText"
+                @input="onEditStockUnitCostInput($event.target.value)"
+                class="ltr"
+                style="text-align:center; font-weight:800;"
+                placeholder="0"
+              />
             </div>
+            <div class="field">
+              <label>تكلفة {{ editStockPackInfo.packLabel }} (×<bdi class="num-ltr">{{ editStockPackInfo.packSize }}</bdi>)</label>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="editStockModal.packCostText"
+                @input="onEditStockPackCostInput($event.target.value)"
+                class="ltr"
+                style="text-align:center; font-weight:800;"
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <div v-else class="field">
+            <label>سعر التكلفة للـ {{ editStockModal.item.unit }} (مي)</label>
+            <input
+              type="tel"
+              inputmode="numeric"
+              :value="editStockModal.unitCostText"
+              @input="onEditStockUnitCostInput($event.target.value)"
+              class="ltr"
+              style="text-align:center; font-weight:800;"
+              placeholder="0"
+            />
           </div>
 
           <div class="field">
             <label>ملاحظة (اختياري)</label>
             <input
               type="text"
-              v-model.trim="stockDetail.note"
+              v-model.trim="editStockModal.note"
               maxlength="300"
-              :placeholder="stockDetail.mode === 'waste' ? 'سبب التلف أو الضياع...' : 'توضيح الجرد...'"
+              placeholder="سبب التعديل أو التلف..."
             />
           </div>
 
-          <button
-            type="submit"
-            class="btn btn-block"
-            :class="stockDetail.mode === 'waste' ? 'btn-danger' : 'btn-primary'"
-            :disabled="busy || !stockDetailPreview.valid"
-          >
-            {{ busy ? "جارٍ الحفظ..." : (stockDetail.mode === 'waste' ? "تأكيد تسجيل التالف" : "حفظ الرصيد الجديد") }}
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+            {{ busy ? "جارٍ الحفظ..." : "حفظ التعديلات" }}
           </button>
         </form>
+      </div>
+    </div>
 
-        <!-- التبويب 2: سجل التحركات -->
-        <div v-else>
-          <div v-if="stockDetail.loading" class="muted" style="text-align:center; padding:16px 0;">جارٍ تحميل التحركات...</div>
-          <div v-else-if="!stockDetail.moves.length" class="muted" style="text-align:center; font-size:0.84rem; padding:16px 0;">
-            لا توجد تحركات مسجّلة لهذه المادة بعد.
+    <!-- ==================== نافذة سجل حركة السلعة ==================== -->
+    <div v-if="stockMovesModal.item" class="modal-backdrop" style="z-index:58;" @click.self="stockMovesModal.item = null">
+      <div class="modal">
+        <div class="cc-sheet-handle"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <div style="min-width:0;">
+            <h3 style="margin:0;">📜 حركة: {{ stockMovesModal.item.name }}</h3>
+            <div class="muted" style="font-size:0.78rem; margin-top:2px;">
+              الرصيد الحالي: <strong class="num-ltr">{{ formatMi(stockMovesModal.item.current_qty) }}</strong> {{ stockMovesModal.item.unit }}
+            </div>
           </div>
-          <div v-else style="max-height:46vh; overflow-y:auto;">
-            <div v-for="mv in stockDetail.moves" :key="mv.id" class="cc-log-item">
-              <div style="min-width:0;">
-                <strong>{{ moveTypeLabel(mv.move_type, mv.ref_type) }}</strong>
-                <div class="muted" style="font-size:0.75rem;">
-                  <bdi class="num-ltr">{{ formatDateTime(mv.created_at) }}</bdi>
-                  <span v-if="actorNameByUserId(mv.created_by)"> • {{ actorNameByUserId(mv.created_by) }}</span>
-                </div>
-                <div v-if="mv.note" class="muted" style="font-size:0.75rem;">{{ mv.note }}</div>
+          <button type="button" class="btn btn-sm btn-outline" @click="stockMovesModal.item = null">إغلاق</button>
+        </div>
+
+        <div v-if="stockMovesModal.loading" class="muted" style="text-align:center; padding:20px 0;">جارٍ تحميل سجل الحركات...</div>
+        <div v-else-if="!stockMovesModal.moves.length" class="muted" style="text-align:center; font-size:0.84rem; padding:20px 0;">
+          لا توجد حركات مسجّلة لهذه المادة بعد.
+        </div>
+        <div v-else style="max-height:58vh; overflow-y:auto;">
+          <div v-for="mv in stockMovesModal.moves" :key="mv.id" class="cc-log-item">
+            <div style="min-width:0;">
+              <strong>{{ moveTypeLabel(mv.move_type, mv.ref_type) }}</strong>
+              <div class="muted" style="font-size:0.75rem;">
+                <bdi class="num-ltr">{{ formatDateTime(mv.created_at) }}</bdi>
+                <span v-if="actorNameByUserId(mv.created_by)"> • {{ actorNameByUserId(mv.created_by) }}</span>
               </div>
-              <div style="text-align:left; flex-shrink:0;">
-                <strong :style="{ color: Number(mv.qty_delta) >= 0 ? 'var(--ok)' : 'var(--danger)' }">
-                  <bdi class="num-ltr">{{ Number(mv.qty_delta) > 0 ? `+${mv.qty_delta}` : mv.qty_delta }}</bdi> {{ stockDetail.item.unit }}
-                </strong>
-                <div class="muted" style="font-size:0.72rem;">الرصيد: <bdi class="num-ltr">{{ mv.qty_after }}</bdi></div>
-              </div>
+              <div v-if="mv.note" class="muted" style="font-size:0.75rem;">{{ mv.note }}</div>
+            </div>
+            <div style="text-align:left; flex-shrink:0;">
+              <strong :style="{ color: Number(mv.qty_delta) >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                <bdi class="num-ltr">{{ Number(mv.qty_delta) > 0 ? `+${mv.qty_delta}` : mv.qty_delta }}</bdi> {{ stockMovesModal.item.unit }}
+              </strong>
+              <div class="muted" style="font-size:0.72rem;">الرصيد: <bdi class="num-ltr">{{ mv.qty_after }}</bdi></div>
             </div>
           </div>
         </div>
