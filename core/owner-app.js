@@ -1,9 +1,10 @@
 // =====================================================================
-// CassaCafe v1.3.6 — Owner Dashboard Application Module
-// - Unified single Stock modal (Inventory by actual balance + Waste + Moves)
-// - callRpc with timeouts + full error tracking (_logged duplicate guard)
+// CassaCafe v1.3.6 — Owner Dashboard Application Module (Audited)
+// - Owner-only cafe isolation in checkSession & child queries
+// - Unified single Stock modal (Actual count + Waste + Moves)
+// - callRpc with timeouts + filtered technical error logging
+// - Double-tap & read-only guards on all write actions
 // - Tunisia timezone date handling + silent auto-refresh on resume
-// - Logout confirmation + complete state reset on sign-out
 // - Direct worker.html welcome link in PIN / reset WhatsApp cards
 // =====================================================================
 
@@ -27,7 +28,6 @@ import {
   daysRemaining,
   formatDate,
   translateError,
-  logAppError,
   logLoginFailure,
   isStrongPin,
   generateRandomPin,
@@ -193,26 +193,12 @@ createApp({
       toastTimer = setTimeout(() => { toast.text = ""; }, 4000);
     };
 
-    const recordOwnerError = (screen, err) => {
-      const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
-      if (!alreadyLogged) {
-        const msg = String(typeof err === "string" ? err : err?.message || err || "Unknown error");
-        logAppError({
-          cafeId: cafe.value?.id || null,
-          role: isSuperAdmin.value ? "super_admin" : "owner",
-          screen,
-          message: msg,
-        });
-        if (err && typeof err === "object") {
-          try { err._logged = true; } catch { /* ignore */ }
-        }
-      }
-      return translateError(err, {
-        silentLog: true,
+    const recordOwnerError = (screen, err) =>
+      translateError(err, {
+        silentLog: false,
         screen,
         cafeId: cafe.value?.id || null,
       });
-    };
 
     const generateTxId = (prefix) => {
       const rnd = (typeof crypto !== "undefined" && crypto.randomUUID)
@@ -1209,6 +1195,7 @@ createApp({
     };
 
     const changeArchiveYear = async (delta) => {
+      if (archiveLoading.value) return;
       archiveYear.value += delta;
       await loadArchiveYear(archiveYear.value);
     };
@@ -1300,6 +1287,7 @@ createApp({
     });
 
     const openArchiveMonthDetail = async (monthObj) => {
+      if (!cafe.value || !monthObj || archiveDetail.loading) return;
       archiveDetail.month = monthObj;
       archiveDetail.subTab = "summary";
       archiveDetail.loading = true;
@@ -1500,6 +1488,7 @@ createApp({
     };
 
     const openStockDetail = async (st) => {
+      if (!st) return;
       stockDetail.item = st;
       stockDetail.tab = canWrite.value ? "adjust" : "moves";
       stockDetail.mode = "inventory_count";
@@ -1531,7 +1520,7 @@ createApp({
     };
 
     const submitStockAdjustment = async () => {
-      if (!stockDetail.item || !canWrite.value) return;
+      if (!stockDetail.item || !canWrite.value || busy.value) return;
       const prev = stockDetailPreview.value;
       if (!prev.hasInput) {
         return notify(
@@ -1568,15 +1557,16 @@ createApp({
 
     // ==================== صفحة تفاصيل اليومية المستقلة ====================
     const loadShiftDetailLines = async (s) => {
-      if (!s) return;
+      if (!s || !cafe.value) return;
       detailShift.shift = s;
       detailShift.loading = true;
       detailShift.sales = [];
       detailShift.expenses = [];
       try {
+        const cid = cafe.value.id;
         const [sRes, eRes] = await Promise.all([
-          supabase.from("shift_sales").select("*").eq("shift_id", s.id),
-          supabase.from("shift_expenses").select("*").eq("shift_id", s.id),
+          supabase.from("shift_sales").select("*").eq("shift_id", s.id).eq("cafe_id", cid),
+          supabase.from("shift_expenses").select("*").eq("shift_id", s.id).eq("cafe_id", cid),
         ]);
         if (sRes.error) throw sRes.error;
         if (eRes.error) throw eRes.error;
@@ -1740,7 +1730,7 @@ createApp({
     };
 
     const loadAuditLogs = async () => {
-      if (!cafe.value) return;
+      if (!cafe.value || auditModal.loading) return;
       auditModal.loading = true;
       try {
         const { data, error } = await supabase
@@ -1845,8 +1835,16 @@ createApp({
           .eq("active", true);
         if (error) throw error;
 
-        const adminOrOwner = (rows || []).filter((r) => r.role === "super_admin" || r.role === "owner");
-        if (!adminOrOwner.length) {
+        // حصر الدخول في لوحة المالك بالمقاهي التي يملك فيها المستخدم دور 'owner' فعلياً
+        const ownerRows = (rows || []).filter((r) => r.role === "owner" && r.cafe_id);
+        const superAdminRow = (rows || []).some((r) => r.role === "super_admin");
+
+        if (!ownerRows.length) {
+          if (superAdminRow) {
+            clearState();
+            notify("حساب المشرف العام مخصّص لتجهيز المقاهي والصيانة فقط — افتح لوحة المشرف العام.", "err");
+            return;
+          }
           const triedEmail = session.user.email || "";
           await supabase.auth.signOut();
           clearState();
@@ -1861,7 +1859,7 @@ createApp({
         }
 
         currentUserId.value = session.user.id;
-        isSuperAdmin.value = adminOrOwner.some((r) => r.role === "super_admin");
+        isSuperAdmin.value = superAdminRow;
         if (session.user.email) saveOwnerEmail(session.user.email);
         loginForm.password = "";
 
@@ -1874,23 +1872,14 @@ createApp({
           if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
         }
 
-        if (isSuperAdmin.value) {
-          const { data: allCafes, error: cErr } = await supabase
-            .from("cafes")
-            .select("*")
-            .order("created_at", { ascending: false });
-          if (cErr) throw cErr;
-          availableCafes.value = allCafes || [];
-        } else {
-          const ids = adminOrOwner.map((r) => r.cafe_id).filter(Boolean);
-          const { data: myCafes, error: cErr } = await supabase
-            .from("cafes")
-            .select("*")
-            .in("id", ids)
-            .order("created_at", { ascending: false });
-          if (cErr) throw cErr;
-          availableCafes.value = myCafes || [];
-        }
+        const ids = ownerRows.map((r) => r.cafe_id);
+        const { data: myCafes, error: cErr } = await supabase
+          .from("cafes")
+          .select("*")
+          .in("id", ids)
+          .order("created_at", { ascending: false });
+        if (cErr) throw cErr;
+        availableCafes.value = myCafes || [];
 
         const params = new URLSearchParams(window.location.search);
         const urlCafeId = params.get("cafe_id");
@@ -2027,6 +2016,7 @@ createApp({
     };
 
     const login = async () => {
+      if (busy.value) return;
       busy.value = true;
       const email = String(loginForm.email || "").trim().toLowerCase();
       try {
@@ -2051,6 +2041,7 @@ createApp({
     };
 
     const logout = async () => {
+      if (busy.value) return;
       const ok = await openConfirmDialog({
         title: "تسجيل الخروج",
         message: "هل تريد الخروج من لوحة المالك الآن؟",
@@ -2120,6 +2111,7 @@ createApp({
     };
 
     const openShiftModal = async (editShift = null) => {
+      if (!canWrite.value || busy.value) return;
       shiftModal.client_tx_id = generateTxId("sh");
       shiftModal.qtyByProduct = {};
       shiftModal.expenses = [];
@@ -2141,9 +2133,10 @@ createApp({
         shiftModal.note = editShift.note || "";
         busy.value = true;
         try {
+          const cid = cafe.value.id;
           const [sRes, eRes] = await Promise.all([
-            supabase.from("shift_sales").select("*").eq("shift_id", editShift.id),
-            supabase.from("shift_expenses").select("*").eq("shift_id", editShift.id),
+            supabase.from("shift_sales").select("*").eq("shift_id", editShift.id).eq("cafe_id", cid),
+            supabase.from("shift_expenses").select("*").eq("shift_id", editShift.id).eq("cafe_id", cid),
           ]);
           if (sRes.error) throw sRes.error;
           if (eRes.error) throw eRes.error;
@@ -2213,6 +2206,7 @@ createApp({
     };
 
     const submitShiftForm = async () => {
+      if (!canWrite.value || busy.value) return;
       const sales = [];
       for (const p of shiftModalProducts.value) {
         const qty = Math.round(Number(shiftModal.qtyByProduct[p.id] || 0));
@@ -2254,12 +2248,13 @@ createApp({
 
     const approveShiftModal = reactive({ shift: null, wage_mi_text: "0" });
     const openApproveShiftModal = (s) => {
+      if (!canWrite.value || !s) return;
       approveShiftModal.shift = s;
       approveShiftModal.wage_mi_text = formatMi(s.wage_mi);
       pushHistoryGuard();
     };
     const confirmApproveShift = async () => {
-      if (!approveShiftModal.shift) return;
+      if (!approveShiftModal.shift || !canWrite.value || busy.value) return;
       busy.value = true;
       try {
         const wageMi = approveShiftModal.shift.is_owner_shift ? 0 : inputToMi(approveShiftModal.wage_mi_text);
@@ -2278,6 +2273,7 @@ createApp({
     };
 
     const reopenShiftAction = async (s) => {
+      if (!canWrite.value || busy.value || !s) return;
       const reason = await openPromptDialog({
         title: "إرجاع اليومية للعامل",
         message: `إعادة فتح يومية ${s.work_date} (${s.worker_name_snapshot}) ليعدّلها العامل ويعيد إرسالها:`,
@@ -2299,6 +2295,7 @@ createApp({
     };
 
     const deleteShiftAction = async (s) => {
+      if (!canWrite.value || busy.value || !s) return;
       const isApproved = s.status === "approved";
       const stockNote = isApproved && hasFeature("stock") ? " وسيتم إرجاع المخزون المخصوم تلقائياً." : "";
       let reason = "";
@@ -2376,6 +2373,7 @@ createApp({
     };
 
     const openSettleModal = async (w) => {
+      if (!canWrite.value || busy.value || !w) return;
       busy.value = true;
       try {
         const { data: latestRow } = await supabase
@@ -2409,7 +2407,7 @@ createApp({
 
     const submitSettleWorker = async () => {
       const w = settleModal.worker;
-      if (!w) return;
+      if (!w || !canWrite.value || busy.value) return;
       const snapDaysCount = settleModal.selectedShiftIds.length;
       const snapGross = settleComputed.value.grossDueMi;
       const snapPaid = settleComputed.value.signedPaidMi;
@@ -2448,13 +2446,14 @@ createApp({
 
     const workerEditModal = reactive({ worker: null, display_name: "", wage_mi_text: "0" });
     const openEditWorkerModal = (w) => {
+      if (!canWrite.value || !w) return;
       workerEditModal.worker = w;
       workerEditModal.display_name = w.display_name || "";
       workerEditModal.wage_mi_text = formatMi(w.default_wage_mi);
       pushHistoryGuard();
     };
     const submitEditWorker = async () => {
-      if (!workerEditModal.worker) return;
+      if (!workerEditModal.worker || !canWrite.value || busy.value) return;
       busy.value = true;
       try {
         await callRpc("update_worker_wage_name", {
@@ -2474,12 +2473,13 @@ createApp({
 
     const pinModal = reactive({ worker: null, pin: "" });
     const openPinModal = (w) => {
+      if (!canWrite.value || !w) return;
       pinModal.worker = w;
       pinModal.pin = generateRandomPin();
       pushHistoryGuard();
     };
     const submitWorkerPin = async () => {
-      if (!pinModal.worker) return;
+      if (!pinModal.worker || !canWrite.value || busy.value) return;
       if (!isStrongPin(pinModal.pin)) return notify(translateError("INVALID_PIN"), "err");
       busy.value = true;
       try {
@@ -2518,6 +2518,7 @@ createApp({
       warning: "",
     });
     const openResetModal = (w) => {
+      if (!canWrite.value || !w) return;
       resetModal.worker = w;
       resetModal.new_name = "";
       resetModal.new_wage_mi_text = formatMi(w.default_wage_mi);
@@ -2528,7 +2529,7 @@ createApp({
       pushHistoryGuard();
     };
     const submitResetWorker = async () => {
-      if (!resetModal.worker) return;
+      if (!resetModal.worker || !canWrite.value || busy.value) return;
       if (resetModal.worker.user_id && !isStrongPin(resetModal.new_pin)) {
         return notify(translateError("INVALID_PIN"), "err");
       }
@@ -2631,6 +2632,7 @@ createApp({
     };
 
     const openInvoiceModal = () => {
+      if (!canWrite.value) return;
       invoiceModal.open = true;
       invoiceModal.client_tx_id = generateTxId("inv");
       invoiceModal.work_date = serverDateStr.value;
@@ -2644,6 +2646,7 @@ createApp({
     };
 
     const submitInvoiceForm = async () => {
+      if (!canWrite.value || busy.value) return;
       const items = invoiceModal.items
         .filter((ln) => ln.stock_item_id && Number(ln.pack_qty) > 0)
         .map((ln) => ({
@@ -2684,19 +2687,22 @@ createApp({
 
     const detailInvoice = reactive({ inv: null, loading: false, items: [], payments: [] });
     const openInvoiceDetail = async (inv, pushGuard = true) => {
+      if (!inv || !cafe.value) return;
       detailInvoice.inv = inv;
       detailInvoice.loading = true;
       detailInvoice.items = [];
       detailInvoice.payments = [];
       if (pushGuard) pushHistoryGuard();
       try {
+        const cid = cafe.value.id;
         const [itemsRes, paysRes] = await Promise.all([
-          supabase.from("stock_invoice_items").select("*").eq("invoice_id", inv.id),
+          supabase.from("stock_invoice_items").select("*").eq("invoice_id", inv.id).eq("cafe_id", cid),
           inv.payment_source === "supplier_credit"
             ? supabase
                 .from("supplier_credit_payments")
                 .select("*")
                 .eq("invoice_id", inv.id)
+                .eq("cafe_id", cid)
                 .order("created_at", { ascending: false })
             : Promise.resolve({ data: [], error: null }),
         ]);
@@ -2718,7 +2724,7 @@ createApp({
     });
 
     const openPayCreditModal = (inv) => {
-      if (!isUnpaidCreditInvoice(inv)) return;
+      if (!canWrite.value || !isUnpaidCreditInvoice(inv)) return;
       payCreditModal.inv = inv;
       payCreditModal.amount_mi_text = formatMi(invoiceRemainingMi(inv));
       payCreditModal.month_key = currentServerMonth.value;
@@ -2727,7 +2733,7 @@ createApp({
     };
 
     const submitPayCredit = async () => {
-      if (!payCreditModal.inv) return;
+      if (!payCreditModal.inv || !canWrite.value || busy.value) return;
       const amountMi = inputToMi(payCreditModal.amount_mi_text);
       const remaining = invoiceRemainingMi(payCreditModal.inv);
       if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
@@ -2764,6 +2770,7 @@ createApp({
     };
 
     const approveInvoiceAction = async (inv) => {
+      if (!canWrite.value || busy.value || !inv) return;
       const ok = await openConfirmDialog({
         title: "اعتماد الفاتورة",
         message: `اعتماد فاتورة #${inv.invoice_number} وإضافة موادها للمخزون؟`,
@@ -2784,6 +2791,7 @@ createApp({
     };
 
     const rejectInvoiceAction = async (inv) => {
+      if (!canWrite.value || busy.value || !inv) return;
       const reason = await openPromptDialog({
         title: "رفض الفاتورة",
         message: `سبب رفض فاتورة #${inv.invoice_number} (اختياري):`,
@@ -2805,6 +2813,7 @@ createApp({
     };
 
     const deleteInvoiceAction = async (inv) => {
+      if (!canWrite.value || busy.value || !inv) return;
       const ok = await openConfirmDialog({
         title: "حذف الفاتورة",
         message: `تأكيد حذف فاتورة #${inv.invoice_number} (${inv.supplier_name}) وإرجاع كمياتها من المخزون نهائياً؟`,
@@ -2859,6 +2868,7 @@ createApp({
     };
 
     const openFixedModal = () => {
+      if (!canWrite.value) return;
       fixedModal.open = true;
       fixedModal.title = "";
       fixedModal.amount_mi_text = "";
@@ -2870,6 +2880,7 @@ createApp({
     };
 
     const saveFixedExpense = async () => {
+      if (!canWrite.value || busy.value) return;
       const amountMi = inputToMi(fixedModal.amount_mi_text);
       if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
       busy.value = true;
@@ -2942,6 +2953,7 @@ createApp({
     };
 
     const markFixedPaid = async (fe) => {
+      if (!canWrite.value || busy.value || !fe) return;
       busy.value = true;
       try {
         const { error } = await supabase
@@ -2959,6 +2971,7 @@ createApp({
       }
     };
     const markFixedUnpaid = async (fe) => {
+      if (!canWrite.value || busy.value || !fe) return;
       busy.value = true;
       try {
         const { error } = await supabase
@@ -2976,6 +2989,7 @@ createApp({
       }
     };
     const deleteFixedExpense = async (fe) => {
+      if (!canWrite.value || busy.value || !fe) return;
       const ok = await openConfirmDialog({
         title: "حذف المصروف القارّ",
         message: `حذف مصروف «${fe.title}»؟`,
@@ -3001,7 +3015,7 @@ createApp({
     };
 
     const sendFeedback = async () => {
-      if (feedbackNote.value.length < 3) return;
+      if (feedbackNote.value.length < 3 || !canWrite.value || busy.value) return;
       busy.value = true;
       try {
         const { error } = await supabase.from("trial_feedback").insert({
