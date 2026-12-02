@@ -23,6 +23,9 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .cc-segment.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     .cc-segment.four {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
@@ -157,16 +160,16 @@
       background: #e5e7eb;
       padding: 3px;
       border-radius: 9px;
-      min-width: 122px;
+      min-width: 148px;
     }
     .cc-unit-btn {
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 700;
       font-family: inherit;
-      padding: 6px 6px;
+      padding: 6px 5px;
       border-radius: 7px;
       touch-action: manipulation;
     }
@@ -175,6 +178,73 @@
       color: var(--primary-dark);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     }
+    .cc-unit-locked {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border: 1px solid #99f6e4;
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .cc-inv-preview {
+      margin-bottom: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      color: var(--primary-dark);
+      line-height: 1.5;
+    }
+    .cc-inv-preview.single {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1d4ed8;
+    }
+
+    .cc-pick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .cc-pick-card {
+      background: #f9fafb;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      text-align: right;
+      font-family: inherit;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      touch-action: manipulation;
+      width: 100%;
+    }
+    .cc-pick-card.picked {
+      background: #f0fdfa;
+      border-color: var(--primary);
+    }
+    .cc-pick-name {
+      font-size: 0.86rem;
+      font-weight: 800;
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cc-pick-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
+    }
+
     .cc-sticky-footer {
       position: sticky;
       bottom: -18px;
@@ -211,23 +281,62 @@
       align-items: stretch;
     }
     .cc-sign-btn {
-      min-width: 48px;
+      min-width: 44px;
       border: 1.5px solid var(--border);
       background: #f9fafb;
       color: var(--text);
       border-radius: 10px;
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 800;
       font-family: inherit;
       touch-action: manipulation;
     }
     .cc-stock-big-input {
-      font-size: 1.3rem !important;
+      font-size: 1.25rem !important;
       padding: 9px 10px !important;
       font-weight: 800;
       text-align: center;
       direction: ltr !important;
       color: var(--primary-dark);
+    }
+
+    .cc-bulk-row {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .cc-bulk-row.changed {
+      background: #f0fdfa;
+      border-color: #5eead4;
+    }
+    .cc-bulk-input-box {
+      display: flex;
+      align-items: stretch;
+      gap: 5px;
+      flex-shrink: 0;
+      width: 142px;
+    }
+    .cc-bulk-input {
+      width: 100%;
+      text-align: center;
+      direction: ltr !important;
+      font-weight: 800;
+      font-size: 1rem !important;
+      padding: 7px 6px !important;
+      background: #fff;
+    }
+    .cc-last-inv-card {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 12px;
     }
 
     .cc-credit-box {
@@ -490,13 +599,6 @@
             @click="openFixedModal"
           >
             + مصروف قارّ
-          </button>
-          <button
-            v-if="tab === 'stock' && stockSubTab === 'invoices' && canWrite"
-            class="cc-pill-btn cc-tap"
-            @click="openInvoiceModal"
-          >
-            + فاتورة شراء
           </button>
 
           <!-- زر المساعدة الذكية حسب الصفحة -->
@@ -1352,17 +1454,17 @@
           </template>
         </section>
 
-        <!-- ==================== 3. المخزن (الرصيد الحالي | فواتير الشراء) ==================== -->
+        <!-- ==================== 3. المخزن (الرصيد الحالي | شراء بضاعة | جرد فعلي) ==================== -->
         <section v-if="tab === 'stock' && hasFeature('stock')">
           <div
             class="cc-summary-row cc-tap"
             style="margin-bottom:10px;"
-            @click="stockSubTab = 'items'; stockFilter = stockSummary.outCount > 0 ? 'out' : (stockSummary.lowCount > 0 ? 'low' : 'all')"
+            @click="navigateTab('stock', 'items'); stockFilter = stockSummary.outCount > 0 ? 'out' : (stockSummary.lowCount > 0 ? 'low' : 'all')"
           >
             <div class="cc-summary-right">
               <div class="cc-summary-ico">📦</div>
               <div>
-                <div class="muted" style="font-size:0.78rem;">المخزون الموجود ({{ stockSummary.count }} مادة)</div>
+                <div class="muted" style="font-size:0.78rem;">قيمة البضاعة بالمخزون ({{ stockSummary.count }} مادة)</div>
                 <strong style="font-size:1.02rem;"><bdi class="num-ltr">{{ formatMi(stockSummary.totalValueMi) }}</bdi> مي</strong>
               </div>
             </div>
@@ -1375,13 +1477,18 @@
             </span>
           </div>
 
-          <div class="cc-segment">
+          <!-- 3 أبواب واضحة أمام العين -->
+          <div class="cc-segment three" style="margin-bottom:12px;">
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'items' }" @click="navigateTab('stock', 'items')">
-              الرصيد الحالي ({{ stockItems.length }})
+              📦 الرصيد الحالي
             </button>
             <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'invoices' }" @click="navigateTab('stock', 'invoices')">
-              فواتير الشراء
-              <span v-if="pendingInvoices.length" class="badge badge-warn">{{ pendingInvoices.length }}</span>
+              🛒 شراء بضاعة
+              <span v-if="pendingInvoices.length" class="badge badge-warn" style="margin-right:2px;">{{ pendingInvoices.length }}</span>
+            </button>
+            <button class="cc-seg-btn cc-tap" :class="{ active: stockSubTab === 'inventory' }" @click="navigateTab('stock', 'inventory')">
+              📋 جرد فعلي
+              <span v-if="inventoryChanges.length" class="badge badge-ok" style="margin-right:2px;">{{ inventoryChanges.length }}</span>
             </button>
           </div>
 
@@ -1425,9 +1532,12 @@
                     {{ st.name }}
                     <span v-if="!st.active" class="badge badge-danger" style="margin-right:4px;">موقوفة</span>
                   </div>
-                  <div class="muted" style="font-size:0.76rem; margin-top:3px;">
+                  <div v-if="stockSubQtyLabel(st)" style="font-size:0.77rem; color:var(--primary-dark); font-weight:700; margin-top:2px;">
+                    {{ stockSubQtyLabel(st) }}
+                  </div>
+                  <div class="muted" style="font-size:0.75rem; margin-top:2px;">
                     <template v-if="Number(st.pack_size || 1) > 1">
-                      {{ st.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ st.pack_size }}</bdi> {{ st.unit }}
+                      1 {{ st.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ st.pack_size }}</bdi> {{ st.unit }}
                     </template>
                     <template v-else>
                       بالـ {{ st.unit }}
@@ -1440,6 +1550,7 @@
 
                 <span
                   class="badge"
+                  style="font-size:0.84rem; padding:5px 9px;"
                   :class="Number(st.current_qty || 0) <= 0 ? 'badge-danger' : ((st.low_threshold > 0 && st.current_qty <= st.low_threshold) ? 'badge-warn' : 'badge-ok')"
                 >
                   <bdi class="num-ltr">{{ formatMi(st.current_qty) }}</bdi> {{ st.unit }}
@@ -1468,8 +1579,266 @@
             </div>
           </div>
 
-          <!-- 3.2 فواتير الشراء -->
+          <!-- 3.2 شراء بضاعة (مدمج مباشرةً داخل الصفحة) + سجل المشتريات وكريدي المزوّدين -->
           <div v-if="stockSubTab === 'invoices'">
+            <!-- بطاقة الشراء المباشر -->
+            <div v-if="canWrite" class="card" style="margin-bottom:14px;">
+              <div class="row" style="margin-bottom:8px;">
+                <div>
+                  <strong style="font-size:0.98rem; color:var(--primary-dark);">🛒 تسجيل شراء بضاعة وإضافتها للمخزون</strong>
+                  <div class="muted" style="font-size:0.76rem;">اضغط على السلع التي اشتريتها لإضافتها ثم اكتب المبلغ</div>
+                </div>
+                <button
+                  v-if="invoiceForm.items.length"
+                  type="button"
+                  class="btn btn-sm btn-danger-soft"
+                  @click="resetInvoiceForm"
+                >
+                  مسح
+                </button>
+              </div>
+
+              <div v-if="!activeStockItems.length" style="text-align:center; padding:12px 6px;">
+                <div class="muted" style="font-size:0.84rem; margin-bottom:10px;">
+                  لا توجد مواد مخزن معرّفة بعد. أضفها أولاً من الإعدادات.
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  @click="navigateTab('settings', 'catalog')"
+                >
+                  ⚙️ فتح إعدادات القهوة والسلع
+                </button>
+              </div>
+
+              <form v-else @submit.prevent="submitInvoiceForm">
+                <!-- شبكة اختيار السلع (تُظهر الرصيد الحالي تحت كل سلعة) -->
+                <div class="cc-pick-grid">
+                  <button
+                    v-for="st in activeStockItems"
+                    :key="st.id"
+                    type="button"
+                    class="cc-pick-card cc-tap"
+                    :class="{ picked: Boolean(invoiceDraftLineByStockId(st.id)) }"
+                    @click="quickPickInvoiceItem(st)"
+                  >
+                    <div style="min-width:0; flex:1;">
+                      <span class="cc-pick-name">{{ st.name }}</span>
+                      <span class="cc-pick-sub">
+                        الموجود: <bdi class="num-ltr">{{ formatMi(st.current_qty) }}</bdi> {{ st.unit }}
+                      </span>
+                    </div>
+                    <span v-if="invoiceDraftLineByStockId(st.id)" class="badge badge-ok" style="flex-shrink:0;">
+                      ✓ <bdi class="num-ltr">{{ invoiceDraftLineByStockId(st.id).pack_qty }}</bdi>
+                    </span>
+                    <span v-else class="muted" style="font-weight:800; font-size:1rem; flex-shrink:0;">+</span>
+                  </button>
+                </div>
+
+                <!-- السلع المختارة للشراء -->
+                <div v-if="!invoiceForm.items.length" style="text-align:center; padding:10px; background:#f9fafb; border-radius:10px; border:1px dashed var(--border);">
+                  <span class="muted" style="font-size:0.82rem;">اضغط على السلع بالأعلى لإضافتها إلى عملية الشراء.</span>
+                </div>
+
+                <template v-else>
+                  <div v-for="(ln, idx) in invoiceForm.items" :key="ln.stock_item_id + '_' + idx" class="cc-inv-line">
+                    <div class="row" style="flex-wrap:nowrap;">
+                      <div style="min-width:0;">
+                        <strong style="font-size:0.93rem;">{{ invoiceLineInfo(ln).name }}</strong>
+                        <div class="muted" style="font-size:0.74rem;">
+                          <template v-if="invoiceLineInfo(ln).coffeeOnly">
+                            الشراء بالكغ فقط
+                          </template>
+                          <template v-else-if="invoiceLineInfo(ln).hasPackChoice">
+                            1 {{ invoiceLineInfo(ln).packLabel }} = <bdi class="num-ltr">{{ invoiceLineInfo(ln).packSize }}</bdi> {{ invoiceLineInfo(ln).unitLabel }}
+                          </template>
+                          <template v-else>
+                            بالـ {{ invoiceLineInfo(ln).unitLabel }}
+                          </template>
+                        </div>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-danger-soft" @click="removeInvoiceLine(idx)">×</button>
+                    </div>
+
+                    <div class="cc-inv-controls">
+                      <div class="cc-stepper">
+                        <button type="button" class="cc-step-btn cc-tap" @click="bumpInvoiceQty(ln, -1)">-</button>
+                        <input
+                          type="number"
+                          min="1"
+                          max="100000"
+                          step="1"
+                          v-model.number="ln.pack_qty"
+                          required
+                          class="ltr cc-step-input"
+                          @input="onInvoiceQtyChange(ln)"
+                        />
+                        <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvoiceQty(ln, 1)">+</button>
+                      </div>
+
+                      <!-- القهوة بالكغ فقط -->
+                      <span v-if="invoiceLineInfo(ln).coffeeOnly" class="cc-unit-locked">
+                        بالكغ فقط
+                      </span>
+
+                      <!-- مواد لها عبوة ومفرد (توضيح الجملة مقابل المفرد) -->
+                      <div v-else-if="invoiceLineInfo(ln).hasPackChoice" class="cc-unit-toggle">
+                        <button
+                          type="button"
+                          class="cc-unit-btn cc-tap"
+                          :class="{ active: !ln.by_unit }"
+                          @click="ln.by_unit = false; onInvoiceQtyChange(ln)"
+                        >
+                          {{ invoiceLineInfo(ln).packLabel }} (×<bdi class="num-ltr">{{ invoiceLineInfo(ln).packSize }}</bdi>)
+                        </button>
+                        <button
+                          type="button"
+                          class="cc-unit-btn cc-tap"
+                          :class="{ active: ln.by_unit }"
+                          @click="ln.by_unit = true; onInvoiceQtyChange(ln)"
+                        >
+                          {{ invoiceLineInfo(ln).unitLabel }} (مفرد)
+                        </button>
+                      </div>
+
+                      <!-- مواد بدون عبوة -->
+                      <span v-else class="cc-unit-locked">
+                        بالـ {{ invoiceLineInfo(ln).unitLabel }}
+                      </span>
+                    </div>
+
+                    <!-- معاينة فورية للكمية التي ستدخل المخزون -->
+                    <div class="cc-inv-preview" :class="{ single: invoiceLineInfo(ln).isSingle }">
+                      <template v-if="invoiceLineInfo(ln).coffeeOnly">
+                        ☕ سيُضاف للمخزون: <strong>+<bdi class="num-ltr">{{ formatMi(invoiceLineInfo(ln).qty) }}</bdi> كغ</strong>
+                      </template>
+                      <template v-else-if="invoiceLineInfo(ln).hasPackChoice && !invoiceLineInfo(ln).isSingle">
+                        📦 بالجملة (<bdi class="num-ltr">{{ formatMi(invoiceLineInfo(ln).qty) }}</bdi> {{ invoiceLineInfo(ln).packLabel }} × <bdi class="num-ltr">{{ invoiceLineInfo(ln).packSize }}</bdi>) ← سيُضاف للمخزون: <strong>+<bdi class="num-ltr">{{ formatMi(invoiceLineInfo(ln).totalUnits) }}</bdi> {{ invoiceLineInfo(ln).unitLabel }}</strong>
+                      </template>
+                      <template v-else-if="invoiceLineInfo(ln).hasPackChoice && invoiceLineInfo(ln).isSingle">
+                        🔹 بالمفرد ← سيُضاف للمخزون: <strong>+<bdi class="num-ltr">{{ formatMi(invoiceLineInfo(ln).qty) }}</bdi> {{ invoiceLineInfo(ln).unitLabel }} فقط</strong>
+                      </template>
+                      <template v-else>
+                        📦 سيُضاف للمخزون: <strong>+<bdi class="num-ltr">{{ formatMi(invoiceLineInfo(ln).qty) }}</bdi> {{ invoiceLineInfo(ln).unitLabel }}</strong>
+                      </template>
+                    </div>
+
+                    <div class="row" style="flex-wrap:nowrap; gap:8px;">
+                      <span class="muted" style="font-size:0.8rem; white-space:nowrap;">المبلغ الجملي (مي):</span>
+                      <input
+                        type="tel"
+                        inputmode="numeric"
+                        :value="ln.line_cost_mi_text"
+                        @input="ln.line_cost_mi_text = formatSpacedIntInput($event.target.value); resetInvoiceTxId()"
+                        required
+                        class="ltr"
+                        style="max-width:145px; text-align:center; font-weight:800; padding:7px 8px; background:#fff;"
+                        placeholder="25 000"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- جهة الدفع -->
+                  <div class="field" style="margin-top:10px;">
+                    <label>جهة الدفع</label>
+                    <div class="cc-chips" style="margin-bottom:0;">
+                      <button
+                        type="button"
+                        class="cc-chip cc-tap"
+                        :class="{ active: invoiceForm.payment_source === 'owner_cash' }"
+                        @click="invoiceForm.payment_source = 'owner_cash'; resetInvoiceTxId()"
+                      >
+                        {{ isOwnerOnly ? "نقداً (كاش)" : "مال المالك" }}
+                      </button>
+                      <button
+                        type="button"
+                        class="cc-chip cc-tap"
+                        :class="{ active: invoiceForm.payment_source === 'supplier_credit' }"
+                        @click="invoiceForm.payment_source = 'supplier_credit'; resetInvoiceTxId()"
+                      >
+                        كريدي مزوّد
+                      </button>
+                      <button
+                        v-if="!isOwnerOnly && activeWorkers.length"
+                        type="button"
+                        class="cc-chip cc-tap"
+                        :class="{ active: invoiceForm.payment_source === 'worker_cash' }"
+                        @click="invoiceForm.payment_source = 'worker_cash'; resetInvoiceTxId()"
+                      >
+                        كاسة العامل
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="field" v-if="!isOwnerOnly && invoiceForm.payment_source === 'worker_cash'">
+                    <label>العامل الذي دفع *</label>
+                    <div class="cc-chips" style="margin-bottom:0;">
+                      <button
+                        type="button"
+                        v-for="w in activeWorkers"
+                        :key="w.id"
+                        class="cc-chip cc-tap"
+                        :class="{ active: invoiceForm.worker_member_id === w.id }"
+                        @click="invoiceForm.worker_member_id = w.id; resetInvoiceTxId()"
+                      >
+                        {{ w.display_name }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- التاريخ والمزوّد (اختياري) -->
+                  <div class="cc-inv-top-grid">
+                    <div class="field" style="margin:0;">
+                      <label>التاريخ</label>
+                      <input type="date" v-model="invoiceForm.work_date" required class="ltr" @change="resetInvoiceTxId" />
+                    </div>
+                    <div class="field" style="margin:0;">
+                      <label>المزوّد (اختياري)</label>
+                      <input type="text" v-model.trim="invoiceForm.supplier_name" maxlength="120" placeholder="اختياري..." @input="resetInvoiceTxId" />
+                    </div>
+                  </div>
+
+                  <div class="cc-chips" v-if="recentSuppliers.length" style="margin-bottom:10px;">
+                    <button
+                      type="button"
+                      v-for="sup in recentSuppliers"
+                      :key="sup"
+                      class="cc-chip cc-tap"
+                      :class="{ active: invoiceForm.supplier_name === sup }"
+                      style="padding:4px 9px; font-size:0.75rem;"
+                      @click="invoiceForm.supplier_name = sup; resetInvoiceTxId()"
+                    >
+                      {{ sup }}
+                    </button>
+                  </div>
+
+                  <div class="field">
+                    <label>ملاحظة (اختياري)</label>
+                    <input type="text" v-model.trim="invoiceForm.note" maxlength="500" placeholder="مثلاً: رقم الوصل أو توضيح..." @input="resetInvoiceTxId" />
+                  </div>
+
+                  <label v-if="!isOwnerOnly" style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.88rem;">
+                    <input type="checkbox" v-model="invoiceForm.auto_approve" />
+                    إضافة البضاعة للمخزون مباشرةً عند الحفظ
+                  </label>
+
+                  <div style="background:var(--primary-soft); border:1px solid #99f6e4; border-radius:11px; padding:10px; margin-bottom:10px;">
+                    <div class="row">
+                      <span>إجمالي الشراء ({{ invoiceForm.items.length }} مادة):</span>
+                      <strong style="font-size:1.08rem; color:var(--primary-dark);">
+                        <bdi class="num-ltr">{{ formatMi(invoiceFormTotalMi) }}</bdi> مي
+                      </strong>
+                    </div>
+                  </div>
+
+                  <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !invoiceForm.items.length">
+                    {{ busy ? "جارٍ الحفظ..." : "✓ حفظ وإضافة للمخزون" }}
+                  </button>
+                </template>
+              </form>
+            </div>
+
+            <!-- تنبيه كريدي المزوّدين غير الخالص -->
             <div v-if="totalUnpaidCreditMi > 0" class="cc-alert" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
               <div>
                 <strong style="display:block;">مجموع كريدي المزوّدين غير الخالص</strong>
@@ -1480,7 +1849,7 @@
               </strong>
             </div>
 
-            <!-- فواتير تنتظر الاعتماد -->
+            <!-- فواتير تنتظر الاعتماد (من العمال) -->
             <div v-if="pendingInvoices.length" style="margin-bottom:14px;">
               <strong style="display:block; margin-bottom:8px; color:var(--warn);">فواتير للمراجعة ({{ pendingInvoices.length }})</strong>
               <div v-for="inv in pendingInvoices" :key="inv.id" class="card" style="border-right:4px solid var(--warn);">
@@ -1541,13 +1910,13 @@
               </div>
             </div>
 
-            <!-- فواتير الشهر الحالي -->
+            <!-- مشتريات الشهر الحالي -->
             <div class="row" style="margin-bottom:8px;">
-              <strong>فواتير {{ currentMonthLabel }} ({{ visibleMonthInvoices.length }})</strong>
+              <strong>سجل مشتريات {{ currentMonthLabel }} ({{ visibleMonthInvoices.length }})</strong>
             </div>
 
             <div v-if="!visibleMonthInvoices.length" class="card" style="text-align:center;">
-              <p class="muted">لا توجد فواتير شراء مسجّلة في شهر {{ currentMonthLabel }}.</p>
+              <p class="muted">لا توجد مشتريات مسجّلة في شهر {{ currentMonthLabel }} بعد.</p>
             </div>
             <div
               v-for="inv in visibleMonthInvoices"
@@ -1597,6 +1966,136 @@
                   </template>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- 3.3 الجرد الفعلي الجماعي للمخزون -->
+          <div v-if="stockSubTab === 'inventory'">
+            <!-- بطاقة آخر جرد مسجّل -->
+            <div v-if="lastInventory.at && lastInventory.items.length" class="cc-last-inv-card">
+              <div class="row" style="margin-bottom:6px;">
+                <strong style="color:var(--ok); font-size:0.9rem;">📋 آخر جرد مسجّل</strong>
+                <span class="muted num-ltr" style="font-size:0.74rem;">{{ formatDateTime(lastInventory.at) }}</span>
+              </div>
+              <div style="font-size:0.8rem; color:#166534; font-weight:700; margin-bottom:6px;">
+                ✅ تم اعتماد الكميات الفعلية وتعديل المخزون • فوارق مكتشفة: {{ lastInventory.items.length }} سلعة
+              </div>
+              <div
+                v-for="li in lastInventory.items"
+                :key="li.id"
+                class="row"
+                style="padding:4px 0; border-top:1px dashed #bbf7d0; font-size:0.8rem;"
+              >
+                <span>
+                  <strong>{{ li.name }}</strong>
+                  <span class="muted"> (النظام: <bdi class="num-ltr">{{ formatMi(li.beforeQty) }}</bdi> ← الفعلي: <bdi class="num-ltr">{{ formatMi(li.afterQty) }}</bdi>)</span>
+                </span>
+                <strong :style="{ color: li.delta >= 0 ? 'var(--ok)' : 'var(--danger)' }">
+                  <bdi class="num-ltr">{{ li.delta > 0 ? `+${formatMi(li.delta)}` : formatMi(li.delta) }}</bdi> {{ li.unit }}
+                </strong>
+              </div>
+            </div>
+
+            <!-- نموذج الجرد الجماعي -->
+            <div class="card">
+              <strong style="display:block; font-size:0.98rem; color:var(--primary-dark); margin-bottom:4px;">
+                📋 إجراء جرد فعلي للمخزون
+              </strong>
+              <p class="muted" style="margin:0 0 12px; font-size:0.79rem; line-height:1.55;">
+                أدخل الكمية الموجودة فعلياً في المقهى (يدعم القيم السالبة عبر <strong>±</strong>). اترك الحقل فارغاً لأي سلعة لم تقم بجردها.
+              </p>
+
+              <div v-if="!activeStockItems.length" style="text-align:center; padding:14px 6px;">
+                <p class="muted" style="margin:0 0 10px;">لا توجد مواد مخزن نشطة للجرد.</p>
+                <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" @click="navigateTab('settings', 'catalog')">
+                  ⚙️ فتح إعدادات القهوة والسلع
+                </button>
+              </div>
+
+              <template v-else>
+                <div
+                  v-for="st in activeStockItems"
+                  :key="st.id"
+                  class="cc-bulk-row"
+                  :class="{ changed: inventoryRowStatus(st).changed }"
+                >
+                  <div style="min-width:0; flex:1;">
+                    <strong style="display:block; font-size:0.92rem;">{{ st.name }}</strong>
+                    <div class="muted" style="font-size:0.75rem; margin-top:2px;">
+                      الرصيد بالنظام: <strong class="num-ltr">{{ formatMi(st.current_qty) }}</strong> {{ st.unit }}
+                    </div>
+                    <div
+                      v-if="!inventoryRowStatus(st).entered"
+                      class="muted"
+                      style="font-size:0.72rem; margin-top:2px;"
+                    >
+                      لم يُعدّ (يبقى كما هو)
+                    </div>
+                    <div
+                      v-else-if="!inventoryRowStatus(st).changed"
+                      style="font-size:0.73rem; color:var(--ok); font-weight:700; margin-top:2px;"
+                    >
+                      ✓ مطابق للرصيد الحالي
+                    </div>
+                    <div
+                      v-else
+                      style="font-size:0.75rem; font-weight:800; margin-top:2px;"
+                      :style="{ color: inventoryRowStatus(st).delta > 0 ? 'var(--ok)' : 'var(--danger)' }"
+                    >
+                      الفرق: <bdi class="num-ltr">{{ inventoryRowStatus(st).delta > 0 ? `+${formatMi(inventoryRowStatus(st).delta)}` : formatMi(inventoryRowStatus(st).delta) }}</bdi> {{ st.unit }}
+                    </div>
+                  </div>
+
+                  <div v-if="canWrite" class="cc-bulk-input-box">
+                    <button
+                      type="button"
+                      class="cc-sign-btn cc-tap"
+                      style="min-width:36px; font-size:0.95rem;"
+                      title="تبديل الإشارة"
+                      @click="toggleInventorySign(st.id)"
+                    >
+                      ±
+                    </button>
+                    <input
+                      type="tel"
+                      inputmode="numeric"
+                      class="cc-bulk-input"
+                      :value="inventoryCounts[st.id] || ''"
+                      @input="onInventoryQtyInput(st.id, $event.target.value)"
+                      :placeholder="formatMi(st.current_qty)"
+                    />
+                  </div>
+                </div>
+
+                <div v-if="canWrite" style="margin-top:12px;">
+                  <div class="field">
+                    <label>ملاحظة الجرد (اختياري)</label>
+                    <input type="text" v-model.trim="inventoryNote" maxlength="250" placeholder="مثلاً: جرد نهاية الأسبوع..." />
+                  </div>
+
+                  <div class="row" style="gap:8px;">
+                    <button
+                      v-if="inventoryChanges.length || Object.keys(inventoryCounts).length > 0"
+                      type="button"
+                      class="btn btn-outline"
+                      style="flex:0.8;"
+                      :disabled="busy"
+                      @click="clearInventoryCounts"
+                    >
+                      مسح
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      style="flex:1.6;"
+                      :disabled="busy || !inventoryChanges.length"
+                      @click="submitBulkInventory"
+                    >
+                      {{ busy ? "جارٍ الاعتماد..." : (inventoryChanges.length ? `✓ اعتماد الجرد الفعلي (${inventoryChanges.length} سلعة)` : "أدخل الكمية الفعلية للاعتماد") }}
+                    </button>
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
         </section>
@@ -2065,7 +2564,7 @@
           <div style="min-width:0;">
             <h3 style="margin:0;">✏️ تعديل: {{ editStockModal.item.name }}</h3>
             <div v-if="editStockPackInfo.hasPack" class="muted" style="font-size:0.78rem; margin-top:2px;">
-              {{ editStockPackInfo.packLabel }} = <bdi class="num-ltr">{{ editStockPackInfo.packSize }}</bdi> {{ editStockModal.item.unit }}
+              1 {{ editStockPackInfo.packLabel }} = <bdi class="num-ltr">{{ editStockPackInfo.packSize }}</bdi> {{ editStockModal.item.unit }}
             </div>
           </div>
           <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="editStockModal.item = null">إغلاق</button>
@@ -2598,207 +3097,6 @@
           >
             {{ busy ? "جارٍ التصفير..." : "تنفيذ التصفير" }}
           </button>
-        </form>
-      </div>
-    </div>
-
-    <!-- نافذة تسجيل فاتورة شراء -->
-    <div v-if="invoiceModal.open" class="modal-backdrop" style="z-index:50;" @click.self="invoiceModal.open = false">
-      <div class="modal">
-        <div class="cc-sheet-handle"></div>
-        <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">تسجيل فاتورة شراء</h3>
-          <button class="btn btn-sm btn-outline" @click="invoiceModal.open = false">إغلاق</button>
-        </div>
-
-        <form @submit.prevent="submitInvoiceForm">
-          <div class="cc-inv-top-grid">
-            <div class="field" style="margin:0;">
-              <label>التاريخ *</label>
-              <input type="date" v-model="invoiceModal.work_date" required class="ltr" @change="resetInvoiceTxId" />
-            </div>
-            <div class="field" style="margin:0;">
-              <label>المزوّد *</label>
-              <input type="text" v-model.trim="invoiceModal.supplier_name" required maxlength="120" placeholder="اسم المزوّد" @input="resetInvoiceTxId" />
-            </div>
-          </div>
-
-          <div class="cc-chips" v-if="recentSuppliers.length" style="margin-bottom:10px;">
-            <button
-              type="button"
-              v-for="sup in recentSuppliers"
-              :key="sup"
-              class="cc-chip cc-tap"
-              :class="{ active: invoiceModal.supplier_name === sup }"
-              style="padding:5px 9px; font-size:0.76rem;"
-              @click="invoiceModal.supplier_name = sup; resetInvoiceTxId()"
-            >
-              {{ sup }}
-            </button>
-          </div>
-
-          <div class="field">
-            <label>طريقة الدفع</label>
-            <div class="cc-chips" style="margin-bottom:0;">
-              <button
-                type="button"
-                class="cc-chip cc-tap"
-                :class="{ active: invoiceModal.payment_source === 'owner_cash' }"
-                @click="invoiceModal.payment_source = 'owner_cash'; resetInvoiceTxId()"
-              >
-                {{ isOwnerOnly ? "نقداً (كاش)" : "مال المالك" }}
-              </button>
-              <button
-                type="button"
-                class="cc-chip cc-tap"
-                :class="{ active: invoiceModal.payment_source === 'supplier_credit' }"
-                @click="invoiceModal.payment_source = 'supplier_credit'; resetInvoiceTxId()"
-              >
-                كريدي مزوّد
-              </button>
-              <button
-                v-if="!isOwnerOnly && activeWorkers.length"
-                type="button"
-                class="cc-chip cc-tap"
-                :class="{ active: invoiceModal.payment_source === 'worker_cash' }"
-                @click="invoiceModal.payment_source = 'worker_cash'; resetInvoiceTxId()"
-              >
-                كاسة العامل
-              </button>
-            </div>
-          </div>
-
-          <div class="field" v-if="!isOwnerOnly && invoiceModal.payment_source === 'worker_cash'">
-            <label>العامل الذي دفع *</label>
-            <div class="cc-chips">
-              <button
-                type="button"
-                v-for="w in activeWorkers"
-                :key="w.id"
-                class="cc-chip cc-tap"
-                :class="{ active: invoiceModal.worker_member_id === w.id }"
-                @click="invoiceModal.worker_member_id = w.id; resetInvoiceTxId()"
-              >
-                {{ w.display_name }}
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label>اختر المواد المشتراة ({{ invoiceModal.items.length }})</label>
-
-            <div v-if="activeStockItems.length" class="cc-chips" style="margin-bottom:8px;">
-              <button
-                type="button"
-                v-for="st in activeStockItems"
-                :key="st.id"
-                class="cc-chip cc-tap"
-                :class="{ active: invoiceModal.items.some(ln => ln.stock_item_id === st.id) }"
-                @click="quickPickInvoiceItem(st)"
-              >
-                + {{ st.name }}
-              </button>
-            </div>
-
-            <div v-else class="card" style="text-align:center; padding:12px; background:#f9fafb; margin-bottom:8px;">
-              <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">
-                لا توجد مواد مخزن معرّفة بعد. أضفها أولاً من الإعدادات.
-              </div>
-              <button
-                type="button"
-                class="btn btn-sm btn-primary"
-                @click="invoiceModal.open = false; navigateTab('settings', 'catalog')"
-              >
-                ⚙️ فتح إعدادات القهوة والسلع
-              </button>
-            </div>
-
-            <div v-if="activeStockItems.length && !invoiceModal.items.length" class="card" style="text-align:center; padding:10px; background:#f9fafb;">
-              <span class="muted" style="font-size:0.82rem;">اضغط على المواد بالأعلى لإضافتها إلى هذه الفاتورة.</span>
-            </div>
-
-            <div v-for="(ln, idx) in invoiceModal.items" :key="ln.stock_item_id + '_' + idx" class="cc-inv-line">
-              <div class="row" style="flex-wrap:nowrap;">
-                <div style="min-width:0;">
-                  <strong style="font-size:0.92rem;">{{ stockItemById(ln.stock_item_id)?.name || "مادة" }}</strong>
-                  <div class="muted" style="font-size:0.74rem;">
-                    {{ stockItemById(ln.stock_item_id)?.pack_label || "عبوة" }} = <bdi class="num-ltr">{{ stockItemById(ln.stock_item_id)?.pack_size || 1 }}</bdi> {{ stockItemById(ln.stock_item_id)?.unit || "وحدة" }}
-                  </div>
-                </div>
-                <button type="button" class="btn btn-sm btn-danger-soft" @click="removeInvoiceLine(idx)">×</button>
-              </div>
-
-              <div class="cc-inv-controls">
-                <div class="cc-stepper">
-                  <button type="button" class="cc-step-btn cc-tap" @click="bumpInvoiceQty(ln, -1)">-</button>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100000"
-                    step="1"
-                    v-model.number="ln.pack_qty"
-                    required
-                    class="ltr cc-step-input"
-                    @input="onInvoiceQtyChange(ln)"
-                  />
-                  <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvoiceQty(ln, 1)">+</button>
-                </div>
-
-                <div class="cc-unit-toggle">
-                  <button
-                    type="button"
-                    class="cc-unit-btn cc-tap"
-                    :class="{ active: !ln.by_unit }"
-                    @click="ln.by_unit = false; onInvoiceQtyChange(ln)"
-                  >
-                    {{ stockItemById(ln.stock_item_id)?.pack_label || "عبوة" }}
-                  </button>
-                  <button
-                    type="button"
-                    class="cc-unit-btn cc-tap"
-                    :class="{ active: ln.by_unit }"
-                    @click="ln.by_unit = true; onInvoiceQtyChange(ln)"
-                  >
-                    {{ stockItemById(ln.stock_item_id)?.unit || "وحدة" }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="row" style="flex-wrap:nowrap; gap:8px;">
-                <span class="muted" style="font-size:0.8rem; white-space:nowrap;">التكلفة الإجمالية (مي):</span>
-                <input
-                  type="tel"
-                  inputmode="numeric"
-                  :value="ln.line_cost_mi_text"
-                  @input="ln.line_cost_mi_text = formatSpacedIntInput($event.target.value); resetInvoiceTxId()"
-                  required
-                  class="ltr"
-                  style="max-width:145px; text-align:center; font-weight:800; padding:7px 8px;"
-                  placeholder="25 000"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="field">
-            <label>ملاحظة</label>
-            <input type="text" v-model.trim="invoiceModal.note" maxlength="500" placeholder="اختياري" @input="resetInvoiceTxId" />
-          </div>
-
-          <label v-if="!isOwnerOnly" style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
-            <input type="checkbox" v-model="invoiceModal.auto_approve" />
-            اعتماد الفاتورة وإضافتها للمخزون فوراً
-          </label>
-
-          <div class="cc-sticky-footer">
-            <div class="row" style="margin-bottom:8px;">
-              <span>إجمالي الفاتورة ({{ invoiceModal.items.length }} مادة):</span>
-              <strong style="font-size:1.1rem; color:var(--primary);"><bdi class="num-ltr">{{ formatMi(invoiceFormTotalMi) }}</bdi> مي</strong>
-            </div>
-            <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !invoiceModal.items.length">
-              {{ busy ? "جارٍ الحفظ..." : "حفظ الفاتورة" }}
-            </button>
-          </div>
         </form>
       </div>
     </div>
