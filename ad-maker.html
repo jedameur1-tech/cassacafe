@@ -15,6 +15,13 @@
       color: #0f172a;
       padding: 14px;
     }
+    .num-ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate !important;
+      display: inline-block;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
     .wrap { max-width: 520px; margin: 0 auto; }
     .card {
       background: #fff;
@@ -36,7 +43,7 @@
       font-size: 0.95rem;
       font-weight: 700;
     }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -53,8 +60,6 @@
     }
     .btn-primary { background: #0f766e; color: #fff; }
     .btn-gold { background: #f59e0b; color: #111827; }
-    .btn-dark { background: #0f172a; color: #fff; }
-    .btn-out { background: #fff; color: #0f766e; border: 1.5px solid #0f766e; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -139,13 +144,13 @@
       margin-bottom: 16px;
     }
     .reel-title {
-      font-size: 1.9rem;
+      font-size: 1.85rem;
       font-weight: 900;
-      line-height: 1.35;
+      line-height: 1.38;
       margin: 0 0 14px;
     }
     .reel-sub {
-      font-size: 1.05rem;
+      font-size: 1.04rem;
       line-height: 1.65;
       color: #e2e8f0;
       margin: 0 0 18px;
@@ -175,16 +180,15 @@
       color: #0f172a;
       border-radius: 16px;
       padding: 14px;
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 900;
       margin-top: 12px;
     }
     .reel-phone {
-      margin-top: 10px;
+      margin-top: 12px;
       font-size: 1.35rem;
       font-weight: 900;
-      direction: ltr;
-      letter-spacing: 1px;
+      letter-spacing: 0.5px;
     }
     .reel-exit {
       position: fixed;
@@ -206,19 +210,16 @@
   <div class="wrap">
     <div class="card">
       <h1>📢 صانع الإعلانات الجاهزة</h1>
-      <p class="muted">أدخل رقم الواتساب الخاص بك، ثم حمّل الصور الجاهزة أو شغّل الفيديو وسجّل شاشة هاتفك.</p>
-
-      <label>رقم الواتساب / الهاتف (يظهر في الإعلان)</label>
-      <input id="phoneInput" type="tel" class="ltr" value="20 000 000" placeholder="مثلاً: 55 123 456" />
+      <p class="muted">أدخل رقم الواتساب وسعر الاشتراك، ثم حمّل الصور الجاهزة أو شغّل الفيديو وسجّل الشاشة.</p>
 
       <div class="grid2">
         <div>
-          <label>سعر الباقة الأساسية (د/شهر)</label>
-          <input id="basicPriceInput" type="number" class="ltr" value="30" />
+          <label>رقم الواتساب / الهاتف</label>
+          <input id="phoneInput" type="tel" class="ltr" value="20 000 000" placeholder="مثلاً: 55 123 456" />
         </div>
         <div>
-          <label>سعر الباقة الكاملة (د/شهر)</label>
-          <input id="fullPriceInput" type="number" class="ltr" value="50" />
+          <label>الاشتراك الشهري (د/شهر)</label>
+          <input id="priceInput" type="number" class="ltr" value="50" />
         </div>
       </div>
 
@@ -247,9 +248,9 @@
       </div>
 
       <div class="card poster-box">
-        <h3>3. صورة الأسعار والتجربة المجانية</h3>
+        <h3>3. صورة الاشتراك الشامل والتجربة المجانية</h3>
         <canvas id="c3" width="1080" height="1350"></canvas>
-        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'ad-prices.png')">⬇️ تحميل الصورة 3 (PNG)</button>
+        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'ad-price.png')">⬇️ تحميل الصورة 3 (PNG)</button>
       </div>
     </div>
 
@@ -282,11 +283,30 @@
   </div>
 
   <script>
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // عزل الأرقام والفراغات الداخلية حتى لا تنقلب في النصوص العربية (HTML)
+    function ltrHtml(val) {
+      const clean = escapeHtml(String(val ?? "").trim()).replace(/\s+/g, "&nbsp;");
+      return '<bdi class="num-ltr" dir="ltr">' + clean + "</bdi>";
+    }
+
+    // عزل الأرقام والفراغات الداخلية حتى لا تنقلب داخل Canvas RTL
+    function ltrCanvas(val) {
+      const clean = String(val ?? "").trim().replace(/\s+/g, "\u200E\u00A0\u200E");
+      return "\u2066\u200E" + clean + "\u200E\u2069";
+    }
+
     function getCfg() {
       return {
         phone: (document.getElementById("phoneInput").value || "").trim() || "20 000 000",
-        basic: (document.getElementById("basicPriceInput").value || "30").trim(),
-        full: (document.getElementById("fullPriceInput").value || "50").trim(),
+        price: (document.getElementById("priceInput").value || "50").trim(),
       };
     }
 
@@ -364,7 +384,7 @@
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "800 38px Cairo, sans-serif";
-      ctx.fillText("واتساب / هاتف:  " + phone, 540, 1260);
+      ctx.fillText("واتساب / هاتف:  " + ltrCanvas(phone), 540, 1260);
       ctx.restore();
     }
 
@@ -385,7 +405,7 @@
 
       ctx.fillStyle = "#ccfbf1";
       ctx.font = "700 34px Cairo, sans-serif";
-      ctx.fillText("من غير ماكينة كاسة بـ 1500 دينار ولا كرّاسة", 540, 412);
+      ctx.fillText("من غير ماكينة كاسة بـ " + ltrCanvas("1 500") + " دينار ولا كرّاسة", 540, 412);
 
       drawRoundRect(ctx, 70, 470, 940, 565, 30);
       ctx.fillStyle = "#ffffff";
@@ -418,7 +438,7 @@
       });
       ctx.restore();
 
-      drawCtaAndFooter(ctx, "🎁 جرّبه مجاناً 15 يوم في مقهاك", cfg.phone);
+      drawCtaAndFooter(ctx, "🎁 جرّبه مجاناً " + ltrCanvas("15") + " يوم في مقهاك", cfg.phone);
     }
 
     function drawPoster2(cfg) {
@@ -445,11 +465,11 @@
       ctx.fill();
       ctx.fillStyle = "#0f766e";
       ctx.font = "900 36px Cairo, sans-serif";
-      ctx.fillText("☕ مثال واقعي من شاشة التطبيق (دوزة 80 / كغ)", 540, 444);
+      ctx.fillText("☕ مثال واقعي من شاشة التطبيق (دوزة " + ltrCanvas("80") + " / كغ)", 540, 444);
 
       const lines = [
-        { k: "المستلم في البداية:", v: "2 000 غرام", y: 515 },
-        { k: "الباقي في نهاية الوردية:", v: "500 غرام", y: 615 },
+        { k: "المستلم في البداية:", v: ltrCanvas("2 000") + " غرام", y: 515 },
+        { k: "الباقي في نهاية الوردية:", v: ltrCanvas("500") + " غرام", y: 615 },
       ];
       lines.forEach((ln) => {
         drawRoundRect(ctx, 108, ln.y, 864, 82, 18);
@@ -480,10 +500,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#166534";
       ctx.font = "900 38px Cairo, sans-serif";
-      ctx.fillText("المستهلك: 1 500 غ  ←  120 قهوة", 540, 795);
+      ctx.fillText("المستهلك: " + ltrCanvas("1 500") + " غ   ←   " + ltrCanvas("120") + " قهوة", 540, 795);
       ctx.fillStyle = "#0f172a";
       ctx.font = "900 44px Cairo, sans-serif";
-      ctx.fillText("الصندوق المطلوب: 192 000 مي", 540, 868);
+      ctx.fillText("الصندوق المطلوب: " + ltrCanvas("192 000") + " مي", 540, 868);
 
       drawRoundRect(ctx, 70, 972, 940, 76, 18);
       ctx.fillStyle = "rgba(255,255,255,0.14)";
@@ -493,7 +513,7 @@
       ctx.fillText("ونفس الحساب للماء والقازوز والكايك (بالستيكة والكاجو)", 540, 1020);
       ctx.restore();
 
-      drawCtaAndFooter(ctx, "📩 ابعث ميساج لتجربة 15 يوم بلاش", cfg.phone);
+      drawCtaAndFooter(ctx, "📩 ابعث ميساج لتجربة " + ltrCanvas("15") + " يوم بلاش", cfg.phone);
     }
 
     function drawPoster3(cfg) {
@@ -512,33 +532,8 @@
       ctx.font = "900 62px Cairo, sans-serif";
       ctx.fillText("يرتّحلك راسك الشهر كامل", 540, 318);
 
-      // البطاقة اليمنى: الباقة الأساسية
-      drawRoundRect(ctx, 555, 405, 455, 520, 28);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-
-      ctx.fillStyle = "#334155";
-      ctx.font = "900 36px Cairo, sans-serif";
-      ctx.fillText("الباقة الأساسية", 782, 478);
-
-      ctx.fillStyle = "#0f766e";
-      ctx.font = "900 84px Cairo, sans-serif";
-      ctx.fillText(cfg.basic + " د", 782, 580);
-      ctx.fillStyle = "#64748b";
-      ctx.font = "700 28px Cairo, sans-serif";
-      ctx.fillText("في الشهر", 782, 628);
-
-      ctx.fillStyle = "#e2e8f0";
-      ctx.fillRect(595, 658, 375, 2);
-
-      ctx.fillStyle = "#1e293b";
-      ctx.font = "700 29px Cairo, sans-serif";
-      ctx.fillText("✓ كاسة المالك والعامل", 782, 718);
-      ctx.fillText("✓ حساب صافي الشهر", 782, 782);
-      ctx.fillText("✓ تسوية أجور العمال", 782, 846);
-
-      // البطاقة اليسرى: الباقة الكاملة
-      drawRoundRect(ctx, 70, 405, 455, 520, 28);
+      // بطاقة واحدة شاملة للباقة الموجودة
+      drawRoundRect(ctx, 80, 395, 920, 545, 30);
       ctx.fillStyle = "#fffbeb";
       ctx.fill();
       ctx.strokeStyle = "#fbbf24";
@@ -546,34 +541,39 @@
       ctx.stroke();
 
       ctx.fillStyle = "#b45309";
-      ctx.font = "900 36px Cairo, sans-serif";
-      ctx.fillText("★ الباقة الكاملة", 297, 478);
+      ctx.font = "900 38px Cairo, sans-serif";
+      ctx.fillText("★ الاشتراك الشهري الشامل", 540, 466);
 
       ctx.fillStyle = "#0f766e";
       ctx.font = "900 84px Cairo, sans-serif";
-      ctx.fillText(cfg.full + " د", 297, 580);
-      ctx.fillStyle = "#92400e";
-      ctx.font = "700 28px Cairo, sans-serif";
-      ctx.fillText("في الشهر", 297, 628);
+      ctx.fillText(ltrCanvas(cfg.price) + " دينار / شهر", 540, 566);
 
       ctx.fillStyle = "#fde68a";
-      ctx.fillRect(110, 658, 375, 3);
+      ctx.fillRect(140, 616, 800, 3);
 
+      const perks = [
+        "✓  كاسة المالك والعامل + حساب البنّ بالغرام والدوزة",
+        "✓  المخزن، الشراء بالجملة والمفرد، وجرد فعلي سريع",
+        "✓  ربح الشهر الحقيقي + المصاريف القارّة وكريدي المزوّد",
+        "✓  تسوية أجور العمال وإرسال الكشف على واتساب",
+      ];
+      ctx.textAlign = "right";
       ctx.fillStyle = "#1e293b";
-      ctx.font = "800 29px Cairo, sans-serif";
-      ctx.fillText("✓ كل مزايا الأساسية", 297, 718);
-      ctx.fillText("✓ المخزن وجرد البنّ", 297, 782);
-      ctx.fillText("✓ الشراء وكريدي المزوّد", 297, 846);
+      ctx.font = "800 31px Cairo, sans-serif";
+      perks.forEach((p, idx) => {
+        ctx.fillText(p, 945, 682 + idx * 66);
+      });
 
-      drawRoundRect(ctx, 70, 960, 940, 82, 20);
+      ctx.textAlign = "center";
+      drawRoundRect(ctx, 80, 965, 920, 80, 20);
       ctx.fillStyle = "rgba(255,255,255,0.14)";
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.font = "800 31px Cairo, sans-serif";
-      ctx.fillText("✅ بدون ماكينة كاسة   •   ✅ يعمل حتى بلا إنترنت", 540, 1012);
+      ctx.fillText("✅ بدون ماكينة كاسة   •   ✅ يعمل حتى بلا إنترنت", 540, 1015);
       ctx.restore();
 
-      drawCtaAndFooter(ctx, "🎁 15 يوم تجربة مجانية قبل أي دفع", cfg.phone);
+      drawCtaAndFooter(ctx, "🎁 " + ltrCanvas("15") + " يوم تجربة مجانية قبل أي دفع", cfg.phone);
     }
 
     async function renderAllPosters() {
@@ -618,7 +618,7 @@
         {
           pill: "لأصحاب المقاهي في تونس ☕",
           title: "تضيعلك القهوة والسلعة في الكرّاسة؟",
-          sub: "امسك حساب قهوتك من تليفونك فقط — بدون ماكينة كاسة بـ 1500 دينار.",
+          sub: "امسك حساب قهوتك من تليفونك فقط — بدون ماكينة كاسة بـ " + ltrHtml("1 500") + " دينار.",
           card: [
             "❌ لا أوراق تضيع",
             "❌ لا آلة حاسبة كل ليلة",
@@ -630,9 +630,9 @@
           title: "البداية والباقي فقط!",
           sub: "أدخل وزن البنّ وعدد الستيكات في البداية والباقي في النهاية.",
           card: [
-            "📥 البداية: 2 000 غ بنّ",
-            "📤 الباقي: 500 غ",
-            "⚡ النتيجة: 120 قهوة = 192 000 مي",
+            "📥 البداية: " + ltrHtml("2 000") + " غ بنّ",
+            "📤 الباقي: " + ltrHtml("500") + " غ",
+            "⚡ النتيجة: " + ltrHtml("120") + " قهوة = " + ltrHtml("192 000") + " مي",
           ],
         },
         {
@@ -657,10 +657,10 @@
         },
         {
           pill: "عرض الإطلاق 🎁",
-          title: "جرّبه 15 يوم مجاناً في مقهاك",
-          sub: "قبل ما تدفع أي مليم • بداية من " + cfg.basic + " د/شهر (أو " + cfg.full + " د شاملة المخزن).",
+          title: "جرّبه " + ltrHtml("15") + " يوم مجاناً في مقهاك",
+          sub: "قبل ما تدفع أي مليم • اشتراك شامل بـ " + ltrHtml(cfg.price) + " دينار في الشهر فقط.",
           cta: "📩 ابعث ميساج توا على واتساب",
-          phone: cfg.phone,
+          phoneHtml: ltrHtml(cfg.phone),
         },
       ];
     }
@@ -681,8 +681,8 @@
       if (s.cta) {
         html += '<div class="reel-cta">' + s.cta + "</div>";
       }
-      if (s.phone) {
-        html += '<div class="reel-phone">📞 ' + s.phone + "</div>";
+      if (s.phoneHtml) {
+        html += '<div class="reel-phone">📞 ' + s.phoneHtml + "</div>";
       }
 
       body.style.animation = "none";
