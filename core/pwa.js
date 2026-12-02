@@ -1,18 +1,34 @@
 // =====================================================================
-// CassaCafe v1.3.6 — Cross-Browser PWA Helper (SW + Smart Install UI)
+// Cross-Browser PWA Helper v1.3.6 (SW + Role-Aware Smart Install UI)
 // Supports: Chrome, Edge, Samsung, Brave, Opera, Safari (iOS), Firefox
 // =====================================================================
 (function () {
   "use strict";
 
-  const DISMISS_KEY = "cc_pwa_install_dismissed_at";
-  const INSTALLED_KEY = "cc_pwa_installed";
+  const pathLower = (window.location.pathname || "").toLowerCase();
+  const pageRole = pathLower.includes("owner")
+    ? "owner"
+    : pathLower.includes("worker")
+      ? "worker"
+      : "app";
+
+  const APP_NAME =
+    pageRole === "owner"
+      ? "تطبيق المالك"
+      : pageRole === "worker"
+        ? "تطبيق العامل"
+        : "إدارة المقهى";
+
+  const DISMISS_KEY = `cc_pwa_install_dismissed_at_${pageRole}`;
+  const INSTALLED_KEY = `cc_pwa_installed_${pageRole}`;
   const DISMISS_DAYS = 3;
 
-  // 1. تسجيل Service Worker
+  // 1. تسجيل Service Worker مع منع كاش HTTP على ملف sw.js
   if ("serviceWorker" in navigator) {
     const registerSw = () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .catch(() => {});
     };
     if (document.readyState === "complete") registerSw();
     else window.addEventListener("load", registerSw, { once: true });
@@ -268,7 +284,7 @@
 
     const img = document.createElement("img");
     img.src = "./icon-192.png";
-    img.alt = "CassaCafe";
+    img.alt = APP_NAME;
     img.className = "cc-pwa-ico";
     bar.appendChild(img);
 
@@ -316,7 +332,7 @@
     deferredPrompt = e;
 
     showBanner({
-      title: "تثبيت تطبيق CassaCafe",
+      title: `تثبيت ${APP_NAME}`,
       sub: "يعمل بملء الشاشة وبأيقونة مستقلة على هاتفك.",
       buttonText: "تثبيت",
       onAction: async () => {
@@ -348,7 +364,7 @@
 
       if (isInAppBrowser) {
         showBanner({
-          title: "لتثبيت CassaCafe على هاتفك",
+          title: `لتثبيت ${APP_NAME} على هاتفك`,
           sub: "افتح الرابط في Chrome أو Safari أولاً.",
           buttonText: "الطريقة",
           onAction: () => {
@@ -364,11 +380,11 @@
 
       if (isIOS) {
         showBanner({
-          title: "تثبيت CassaCafe على الآيفون",
+          title: `تثبيت ${APP_NAME} على الآيفون`,
           sub: "أضفه إلى الشاشة الرئيسية في خطوتين.",
           buttonText: "الطريقة",
           onAction: () => {
-            openGuideModal("تثبيت CassaCafe على iPhone", [
+            openGuideModal(`تثبيت ${APP_NAME} على iPhone`, [
               "تأكّد من فتح الرابط في متصفّح Safari.",
               "اضغط على زر المشاركة (⬆️) في أسفل الشاشة.",
               "اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen) ثم اضغط «إضافة».",
@@ -380,14 +396,14 @@
 
       if (isEdgeAndroid) {
         showBanner({
-          title: "تثبيت CassaCafe من Edge",
+          title: `تثبيت ${APP_NAME} من Edge`,
           sub: "أضف التطبيق إلى شاشة هاتفك بملء الشاشة.",
           buttonText: "الطريقة",
           onAction: () => {
             openGuideModal("تثبيت التطبيق في Microsoft Edge", [
               "اضغط على قائمة الخطوط الثلاثة (☰) في أسفل الشاشة.",
               "اسحب لوحة الأيقونات واختر «إضافة إلى الهاتف» (Add to phone).",
-              "اضغط «تثبيت» (Install) لتظهر أيقونة CassaCafe على شاشتك.",
+              `اضغط «تثبيت» (Install) لتظهر أيقونة ${APP_NAME} على شاشتك.`,
             ]);
           },
         });
@@ -396,7 +412,7 @@
 
       if (isFirefoxAndroid) {
         showBanner({
-          title: "تثبيت CassaCafe من Firefox",
+          title: `تثبيت ${APP_NAME} من Firefox`,
           sub: "أضفه كتطبيق مستقل على هاتفك.",
           buttonText: "الطريقة",
           onAction: () => {
