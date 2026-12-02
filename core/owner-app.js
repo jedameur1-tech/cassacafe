@@ -1,7 +1,7 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Owner Dashboard Application Module (Audited)
 // - Owner-only cafe isolation in checkSession & child queries
-// - Unified single Stock modal (Actual count + Waste + Moves)
+// - Simplified Stock UI: Edit modal (qty +/-, sale price, unit & pack cost) + Moves modal
 // - callRpc with timeouts + filtered technical error logging
 // - Double-tap & read-only guards on all write actions
 // - Tunisia timezone date handling + silent auto-refresh on resume
@@ -60,34 +60,6 @@ function saveOwnerEmail(email) {
   try {
     if (email) localStorage.setItem(OWNER_EMAIL_KEY, String(email).trim());
   } catch { /* ignore */ }
-}
-
-function formatCountInput(rawVal) {
-  const digits = String(rawVal ?? "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\D/g, "")
-    .slice(0, 9);
-  if (!digits) return "";
-  const n = parseInt(digits, 10);
-  if (!Number.isFinite(n)) return "";
-  if (n === 0) return "0";
-  return formatSpacedIntInput(String(n));
-}
-
-function resolvePackLabel(st) {
-  const lbl = String(st?.pack_label || "").trim();
-  const unit = String(st?.unit || "").trim();
-  if (lbl && lbl !== unit) return lbl;
-  return "عبوة";
-}
-
-function formatPackBreakdown(qty, packSize, packLabel, unit) {
-  const n = Math.round(Number(qty || 0));
-  if (packSize <= 1 || n < packSize) return "";
-  const packs = Math.floor(n / packSize);
-  const rem = n % packSize;
-  return rem > 0 ? `${packs} ${packLabel} و ${rem} ${unit}` : `${packs} ${packLabel}`;
 }
 
 function workerPortalUrl() {
@@ -162,7 +134,7 @@ createApp({
     const stockSubTab = ref("items"); // 'items' | 'invoices'
     const settingsSubTab = ref("catalog"); // 'catalog' | 'workers' | 'cafe'
 
-    const stockFilter = ref("all");
+    const stockFilter = ref("all"); // 'all' | 'low' | 'out'
     const feedbackNote = ref("");
     const shareCard = ref(null);
     const ownerCassaRef = ref(null);
@@ -371,7 +343,7 @@ createApp({
       },
       {
         title: "2. أدخل بضاعة المخزن عبر فاتورة شراء",
-        desc: "من «المخزن ← فواتير الشراء» اضغط «+ فاتورة شراء» لإدخال الكميات الموجودة لديك، فتظهر تلقائياً في الجرد وعند العامل.",
+        desc: "من «المخزن ← فواتير الشراء» اضغط «+ فاتورة شراء» لإدخال الكميات الموجودة لديك، فتظهر تلقائياً في الرصيد الحالي وعند العامل.",
       },
       {
         title: "3. سجّل اليوميات أو سلّم الرمز للعامل",
@@ -473,16 +445,15 @@ createApp({
         return {
           blocks: [
             {
-              heading: "📦 1. الكميات والجرد والتالف",
+              heading: "📦 1. الرصيد الحالي وتعديل السلع",
               highlight: tab.value === "stock" && stockSubTab.value === "items",
               items: [
-                "اضغط على أي مادة لتفتح نافذة واحدة مباشرةً للجرد والتالف وسجل التحركات.",
-                "<strong>جرد (الرصيد الفعلي):</strong> اكتب العدد الموجود فعلياً على الرف (بالوحدة أو بالعبوة) وسيحسب التطبيق الفرق تلقائياً.",
-                "<strong>تالف / ضياع:</strong> اكتب عدد القطع التالفة كرقم موجب عادي وسيُخصم من الرصيد تلقائياً.",
+                "<strong>✏️ تعديل:</strong> لتصحيح الكمية الحالية بالمخزون مباشرة (يقبل السالب عبر زر <strong>±</strong>) وتعديل سعر البيع أو سعر التكلفة.",
+                "<strong>📜 حركة السلعة:</strong> لعرض سجل كل عمليات البيع والشراء والتعديلات السابقة على هذه المادة.",
               ],
             },
             {
-              heading: "🧾 2. فواتير الشراء وكريدي المزوّدين",
+              heading: "🛒 2. فواتير الشراء وكريدي المزوّدين",
               highlight: tab.value === "stock" && stockSubTab.value === "invoices",
               items: [
                 "<strong>لإضافة فاتورة شراء:</strong> ادخل تبويب <strong>«فواتير الشراء»</strong> واضغط <strong>«+ فاتورة شراء»</strong> بالأعلى، اختر المزوّد وطريقة الدفع (نقداً / كاسة العامل / كريدي مزوّد)، ثم اختر المواد.",
@@ -611,17 +582,25 @@ createApp({
 
     const stockSummary = computed(() => {
       const actives = activeStockItems.value;
-      const lowCount = actives.filter((st) => st.low_threshold > 0 && st.current_qty <= st.low_threshold).length;
+      const outCount = actives.filter((st) => Number(st.current_qty || 0) <= 0).length;
+      const lowCount = actives.filter(
+        (st) => Number(st.current_qty || 0) > 0 && st.low_threshold > 0 && st.current_qty <= st.low_threshold
+      ).length;
       const totalValueMi = actives.reduce(
         (sum, st) => sum + Math.max(0, Number(st.current_qty || 0)) * Number(st.unit_cost_mi || 0),
         0
       );
-      return { count: actives.length, lowCount, totalValueMi };
+      return { count: actives.length, lowCount, outCount, totalValueMi };
     });
 
     const filteredStockItems = computed(() => {
+      if (stockFilter.value === "out") {
+        return stockItems.value.filter((st) => st.active && Number(st.current_qty || 0) <= 0);
+      }
       if (stockFilter.value === "low") {
-        return stockItems.value.filter((st) => st.active && st.low_threshold > 0 && st.current_qty <= st.low_threshold);
+        return stockItems.value.filter(
+          (st) => st.active && Number(st.current_qty || 0) > 0 && st.low_threshold > 0 && st.current_qty <= st.low_threshold
+        );
       }
       return stockItems.value;
     });
@@ -672,7 +651,7 @@ createApp({
       }
       if (tab.value === "stock") {
         return stockSubTab.value === "items"
-          ? { title: "المخزن — الكميات والجرد", sub: "اضغط على أي مادة للجرد والتالف" }
+          ? { title: "المخزن — الرصيد الحالي", sub: "تعديل الكميات والأسعار وحركة السلع" }
           : { title: "المخزن — فواتير الشراء", sub: `مشتريات شهر ${currentMonthLabel.value}` };
       }
       const setMap = {
@@ -1408,67 +1387,181 @@ createApp({
       }
     };
 
-    // ==================== نافذة المخزن الموحّدة (جرد فعلي + تالف + تحركات) ====================
-    const stockDetail = reactive({
+    // ==================== نافذة تعديل مادة المخزن + سجل حركتها ====================
+    const editStockModal = reactive({
       item: null,
-      tab: "adjust", // 'adjust' | 'moves'
-      mode: "inventory_count", // 'inventory_count' | 'waste'
-      usePack: false,
       qtyText: "",
+      salePriceText: "",
+      unitCostText: "",
+      packCostText: "",
+      linkedProduct: null,
+      sellMode: "none", // 'single' | 'multi' | 'none'
       note: "",
+    });
+
+    const editStockPackInfo = computed(() => {
+      const st = editStockModal.item;
+      if (!st) return { hasPack: false, packSize: 1, packLabel: "" };
+      const packSize = Math.max(1, Number(st.pack_size || 1));
+      const hasPack = packSize > 1;
+      const lbl = String(st.pack_label || "").trim();
+      const packLabel = lbl && lbl !== st.unit ? lbl : "العبوة";
+      return { hasPack, packSize, packLabel };
+    });
+
+    const openEditStockModal = (st) => {
+      if (!st || !canWrite.value) return;
+      const curQty = Math.round(Number(st.current_qty || 0));
+      const unitCost = Math.max(0, Math.round(Number(st.unit_cost_mi || 0)));
+      const packSize = Math.max(1, Number(st.pack_size || 1));
+
+      const linkedProds = products.value.filter(
+        (p) => p.active && p.stock_item_id === st.id && Number(p.stock_deduct_qty || 0) > 0
+      );
+
+      editStockModal.item = st;
+      editStockModal.qtyText = formatSpacedIntInput(String(curQty), { allowNegative: true });
+      editStockModal.unitCostText = formatSpacedIntInput(String(unitCost));
+      editStockModal.packCostText = packSize > 1 && unitCost > 0
+        ? formatSpacedIntInput(String(unitCost * packSize))
+        : "";
+      editStockModal.note = "";
+
+      if (linkedProds.length === 1) {
+        editStockModal.sellMode = "single";
+        editStockModal.linkedProduct = linkedProds[0];
+        editStockModal.salePriceText = formatSpacedIntInput(String(linkedProds[0].price_mi || 0));
+      } else if (linkedProds.length > 1) {
+        editStockModal.sellMode = "multi";
+        editStockModal.linkedProduct = null;
+        editStockModal.salePriceText = "";
+      } else {
+        editStockModal.sellMode = "none";
+        editStockModal.linkedProduct = null;
+        editStockModal.salePriceText = "";
+      }
+      pushHistoryGuard();
+    };
+
+    const onEditStockQtyInput = (rawVal) => {
+      editStockModal.qtyText = formatSpacedIntInput(rawVal, { allowNegative: true });
+    };
+
+    const toggleEditStockSign = () => {
+      const cur = String(editStockModal.qtyText ?? "").trim();
+      if (cur.startsWith("-")) {
+        editStockModal.qtyText = cur.slice(1);
+      } else if (cur === "" || cur === "0") {
+        editStockModal.qtyText = "-";
+      } else {
+        editStockModal.qtyText = `-${cur}`;
+      }
+    };
+
+    const onEditStockUnitCostInput = (rawVal) => {
+      editStockModal.unitCostText = formatSpacedIntInput(rawVal);
+      if (editStockPackInfo.value.hasPack) {
+        const unitMi = inputToMi(editStockModal.unitCostText);
+        const packMi = unitMi * editStockPackInfo.value.packSize;
+        editStockModal.packCostText = packMi > 0 ? formatSpacedIntInput(String(packMi)) : "";
+      }
+    };
+
+    const onEditStockPackCostInput = (rawVal) => {
+      editStockModal.packCostText = formatSpacedIntInput(rawVal);
+      if (editStockPackInfo.value.hasPack) {
+        const packMi = inputToMi(editStockModal.packCostText);
+        const unitMi = packMi > 0 ? Math.round(packMi / editStockPackInfo.value.packSize) : 0;
+        editStockModal.unitCostText = formatSpacedIntInput(String(unitMi));
+      }
+    };
+
+    const submitEditStockModal = async () => {
+      const st = editStockModal.item;
+      if (!st || !canWrite.value || busy.value) return;
+
+      const rawQty = String(editStockModal.qtyText ?? "").trim();
+      if (rawQty === "" || rawQty === "-") {
+        return notify("أدخل الكمية الحالية بالمخزون.", "err");
+      }
+
+      const newQty = inputToMi(rawQty, { allowNegative: true });
+      const oldQty = Math.round(Number(st.current_qty || 0));
+      const delta = newQty - oldQty;
+
+      const newCostMi = inputToMi(editStockModal.unitCostText);
+      const oldCostMi = Math.round(Number(st.unit_cost_mi || 0));
+
+      let newPriceMi = 0;
+      let oldPriceMi = 0;
+      if (editStockModal.sellMode === "single" && editStockModal.linkedProduct) {
+        newPriceMi = inputToMi(editStockModal.salePriceText);
+        oldPriceMi = Math.round(Number(editStockModal.linkedProduct.price_mi || 0));
+        if (newPriceMi <= 0) {
+          return notify("سعر البيع للوحدة يجب أن يكون أكبر من صفر.", "err");
+        }
+      }
+
+      const qtyChanged = delta !== 0;
+      const costChanged = newCostMi !== oldCostMi;
+      const priceChanged = editStockModal.sellMode === "single" && newPriceMi !== oldPriceMi;
+
+      if (!qtyChanged && !costChanged && !priceChanged) {
+        editStockModal.item = null;
+        return;
+      }
+
+      busy.value = true;
+      try {
+        const cid = cafe.value.id;
+        const nowIso = new Date().toISOString();
+
+        if (qtyChanged) {
+          await callRpc("adjust_stock", {
+            p_stock_item_id: st.id,
+            p_move_type: "manual",
+            p_qty_delta: Math.round(delta),
+            p_note: editStockModal.note || "تعديل الكمية من المخزن",
+          });
+        }
+
+        if (costChanged) {
+          const { error: costErr } = await supabase
+            .from("stock_items")
+            .update({ unit_cost_mi: newCostMi, updated_at: nowIso })
+            .eq("id", st.id)
+            .eq("cafe_id", cid);
+          if (costErr) throw costErr;
+        }
+
+        if (priceChanged && editStockModal.linkedProduct) {
+          const { error: priceErr } = await supabase
+            .from("products")
+            .update({ price_mi: newPriceMi, updated_at: nowIso })
+            .eq("id", editStockModal.linkedProduct.id)
+            .eq("cafe_id", cid);
+          if (priceErr) throw priceErr;
+        }
+
+        editStockModal.item = null;
+        notify("تم حفظ التعديل بنجاح.");
+        await refreshAll(false);
+      } catch (e) {
+        notify(recordOwnerError("owner:editStock", e), "err");
+      } finally {
+        busy.value = false;
+      }
+    };
+
+    const stockMovesModal = reactive({
+      item: null,
       loading: false,
       moves: [],
     });
 
-    const stockDetailPackInfo = computed(() => {
-      const st = stockDetail.item;
-      if (!st) return { hasPack: false, packSize: 1, packLabel: "عبوة", breakdown: "" };
-      const packSize = Math.max(1, Number(st.pack_size || 1));
-      const hasPack = packSize > 1;
-      const packLabel = resolvePackLabel(st);
-      const breakdown = hasPack
-        ? formatPackBreakdown(st.current_qty, packSize, packLabel, st.unit)
-        : "";
-      return { hasPack, packSize, packLabel, breakdown };
-    });
-
-    const stockDetailPreview = computed(() => {
-      const st = stockDetail.item;
-      if (!st) return { hasInput: false, unitsVal: 0, delta: 0, newQty: 0, valid: false };
-      const cur = Math.round(Number(st.current_qty || 0));
-      const raw = String(stockDetail.qtyText ?? "").trim();
-      if (raw === "") {
-        return { hasInput: false, unitsVal: 0, delta: 0, newQty: cur, valid: false };
-      }
-      const entered = inputToMi(raw);
-      const mult = (stockDetailPackInfo.value.hasPack && stockDetail.usePack)
-        ? stockDetailPackInfo.value.packSize
-        : 1;
-      const unitsVal = Math.round(entered * mult);
-
-      if (stockDetail.mode === "waste") {
-        const delta = -unitsVal;
-        return {
-          hasInput: true,
-          unitsVal,
-          delta,
-          newQty: cur + delta,
-          valid: unitsVal > 0,
-        };
-      }
-      const delta = unitsVal - cur;
-      return {
-        hasInput: true,
-        unitsVal,
-        delta,
-        newQty: unitsVal,
-        valid: delta !== 0,
-      };
-    });
-
     const loadStockMovements = async (stockItemId) => {
       if (!cafe.value || !stockItemId) return;
-      stockDetail.loading = true;
+      stockMovesModal.loading = true;
       try {
         const { data, error } = await supabase
           .from("stock_movements")
@@ -1478,81 +1571,21 @@ createApp({
           .order("created_at", { ascending: false })
           .limit(50);
         if (error) throw error;
-        stockDetail.moves = data || [];
+        stockMovesModal.moves = data || [];
       } catch (e) {
         notify(recordOwnerError("owner:loadStockMoves", e), "err");
-        stockDetail.moves = [];
+        stockMovesModal.moves = [];
       } finally {
-        stockDetail.loading = false;
+        stockMovesModal.loading = false;
       }
     };
 
-    const openStockDetail = async (st) => {
+    const openStockMovesModal = async (st) => {
       if (!st) return;
-      stockDetail.item = st;
-      stockDetail.tab = canWrite.value ? "adjust" : "moves";
-      stockDetail.mode = "inventory_count";
-      stockDetail.usePack = false;
-      stockDetail.qtyText = "";
-      stockDetail.note = "";
-      stockDetail.moves = [];
+      stockMovesModal.item = st;
+      stockMovesModal.moves = [];
       pushHistoryGuard();
       await loadStockMovements(st.id);
-    };
-
-    const switchStockDetailMode = (nextMode) => {
-      if (stockDetail.mode === nextMode) return;
-      stockDetail.mode = nextMode;
-      stockDetail.usePack = false;
-      stockDetail.qtyText = "";
-      stockDetail.note = "";
-    };
-
-    const setStockDetailUnitMode = (usePack) => {
-      const next = Boolean(usePack);
-      if (stockDetail.usePack === next) return;
-      stockDetail.usePack = next;
-      stockDetail.qtyText = "";
-    };
-
-    const onStockDetailQtyInput = (rawVal) => {
-      stockDetail.qtyText = formatCountInput(rawVal);
-    };
-
-    const submitStockAdjustment = async () => {
-      if (!stockDetail.item || !canWrite.value || busy.value) return;
-      const prev = stockDetailPreview.value;
-      if (!prev.hasInput) {
-        return notify(
-          stockDetail.mode === "waste" ? "أدخل الكمية التالفة أولاً." : "أدخل الرصيد الفعلي الموجود الآن.",
-          "err"
-        );
-      }
-      if (!prev.valid) {
-        return notify(
-          stockDetail.mode === "waste" ? "أدخل كمية أكبر من صفر." : "الرصيد المدخل مطابق للرصيد الحالي دون تغيير.",
-          "err"
-        );
-      }
-      busy.value = true;
-      try {
-        await callRpc("adjust_stock", {
-          p_stock_item_id: stockDetail.item.id,
-          p_move_type: stockDetail.mode,
-          p_qty_delta: Math.round(prev.delta),
-          p_note: stockDetail.note,
-        });
-        const msg = stockDetail.mode === "waste" ? "تم تسجيل التالف بنجاح." : "تم تحديث رصيد المخزون بنجاح.";
-        stockDetail.item = null;
-        stockDetail.qtyText = "";
-        stockDetail.note = "";
-        notify(msg);
-        await refreshAll(false);
-      } catch (e) {
-        notify(recordOwnerError("owner:adjustStock", e), "err");
-      } finally {
-        busy.value = false;
-      }
     };
 
     // ==================== صفحة تفاصيل اليومية المستقلة ====================
@@ -1792,10 +1825,9 @@ createApp({
       detailShift.dayShifts = [];
       detailShift.sales = [];
       detailShift.expenses = [];
-      stockDetail.item = null;
-      stockDetail.moves = [];
-      stockDetail.qtyText = "";
-      stockDetail.note = "";
+      editStockModal.item = null;
+      stockMovesModal.item = null;
+      stockMovesModal.moves = [];
       archiveDetail.month = null;
       archiveMonths.value = [];
       archiveLoadedYear.value = null;
@@ -1905,10 +1937,18 @@ createApp({
       accountingSubTab.value = "shifts";
       stockSubTab.value = "items";
       settingsSubTab.value = "catalog";
+      stockFilter.value = "all";
       archiveView.value = "daily";
       archiveMonths.value = [];
       archiveLoadedYear.value = null;
       dailySelectedDate.value = "";
+      detailShift.shift = null;
+      detailShift.dayShifts = [];
+      editStockModal.item = null;
+      stockMovesModal.item = null;
+      stockMovesModal.moves = [];
+      detailInvoice.inv = null;
+      archiveDetail.month = null;
       navStack.length = 0;
       pushHistoryGuard(true);
       await refreshAll(false);
@@ -1956,9 +1996,9 @@ createApp({
         creditInvoices.value = credRes.error ? [] : (credRes.data || []);
         recentSettlements.value = setRes.error ? [] : (setRes.data || []);
 
-        if (stockDetail.item) {
-          const updated = stockItems.value.find((x) => x.id === stockDetail.item.id);
-          stockDetail.item = updated || null;
+        if (stockMovesModal.item) {
+          const updated = stockItems.value.find((x) => x.id === stockMovesModal.item.id);
+          stockMovesModal.item = updated || null;
           if (updated) await loadStockMovements(updated.id);
         }
 
@@ -3049,7 +3089,8 @@ createApp({
       if (pinModal.worker) { pinModal.worker = null; return true; }
       if (resetModal.worker) { resetModal.worker = null; return true; }
       if (archiveDetail.month) { archiveDetail.month = null; return true; }
-      if (stockDetail.item) { stockDetail.item = null; return true; }
+      if (editStockModal.item) { editStockModal.item = null; return true; }
+      if (stockMovesModal.item) { stockMovesModal.item = null; return true; }
       if (shiftModal.open) { shiftModal.open = false; return true; }
       if (settleModal.worker) { settleModal.worker = null; return true; }
       if (invoiceModal.open) { invoiceModal.open = false; return true; }
@@ -3160,8 +3201,9 @@ createApp({
       archiveYear, archiveLoading, archiveMetric, archiveSelectedMonth, archiveYearTotals,
       archiveActiveMonths, archiveFocusMonth, archiveChart, archiveDetail,
       openYearlyArchiveView, changeArchiveYear, openArchiveMonthDetail,
-      stockDetail, stockDetailPackInfo, stockDetailPreview,
-      openStockDetail, switchStockDetailMode, setStockDetailUnitMode, onStockDetailQtyInput, submitStockAdjustment,
+      editStockModal, editStockPackInfo, openEditStockModal,
+      onEditStockQtyInput, toggleEditStockSign, onEditStockUnitCostInput, onEditStockPackCostInput, submitEditStockModal,
+      stockMovesModal, openStockMovesModal,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
       invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
