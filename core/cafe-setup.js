@@ -49,7 +49,7 @@ const QUICK_ITEM_PRESETS = [
   { name: "ليموناضة حاضرة (2 ل)", kind: "sell_stock", countMode: "bottle", unit: "كأس", packLabel: "قارورة", packSize: 8, price_mi: 2000, category: "ماء ومشروبات باردة", lowThreshold: 8 },
   { name: "عصير معلب", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 12, price_mi: 1500, category: "ماء ومشروبات باردة", lowThreshold: 12 },
   { name: "كرواسون", kind: "sell_stock", countMode: "unit", unit: "قطعة", packLabel: "قطعة", packSize: 1, price_mi: 1500, category: "حلويات ومأكولات", lowThreshold: 5 },
-  { name: "كايك", kind: "sell_stock", countMode: "pack", unit: "قطعة", packLabel: "علبة", packSize: 12, price_mi: 1000, category: "حلويات ومأكولات", lowThreshold: 6 },
+  { name: "كايك", kind: "sell_stock", countMode: "pack", unit: "قطعة", packLabel: "كرتون", packSize: 12, price_mi: 1000, category: "حلويات ومأكولات", lowThreshold: 6 },
   { name: "عصير برتقال / غلة", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 2500, category: "ماء ومشروبات باردة", lowThreshold: 0 },
   { name: "شاي أخضر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1000, category: "قهوة ومشروبات ساخنة", lowThreshold: 0 },
   { name: "شاي أحمر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1000, category: "قهوة ومشروبات ساخنة", lowThreshold: 0 },
@@ -70,7 +70,7 @@ const QUICK_BOTTLE_CUPS = [
   { cups: 6, label: "6 كؤوس (1.5 ل)" },
   { cups: 8, label: "8 كؤوس (2 ل)" },
 ];
-const PACK_LABEL_OPTIONS = ["ستيكة", "كاجو", "صندوق", "علبة"];
+const PACK_LABEL_OPTIONS = ["ستيكة", "كاجو", "صندوق", "كرتون"];
 const SELL_STOCK_UNITS = ["قارورة", "علبة", "قطعة", "كأس"];
 const STOCK_ONLY_UNITS = ["كغ", "لتر", "علبة", "قطعة", "كيس"];
 const SELL_ONLY_UNITS = ["كأس", "رأس", "طرح", "قطعة"];
@@ -80,6 +80,13 @@ function injectCafeSetupStyles() {
   const style = document.createElement("style");
   style.id = "cc-cafe-setup-css";
   style.textContent = `
+    .num-ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate !important;
+      display: inline-block;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
     .cc-setup-tabs-2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -805,29 +812,20 @@ export const CafeSetup = {
       return SELL_STOCK_UNITS;
     });
 
-    const itemModalSummary = computed(() => {
+    const itemModalPreview = computed(() => {
       const unit = String(itemModal.unit || "قطعة").trim();
       const pack = String(itemModal.packLabel || "ستيكة").trim();
       const size = Math.max(2, Math.round(Number(itemModal.packSize || 12)));
       const priceMi = inputToMi(itemModal.priceText);
-      const pricePart = priceMi > 0 ? `${formatMi(priceMi)} مي` : "—";
-
-      if (!hasStock.value || itemModal.itemKind === "sell_only") {
-        return `تُباع بـ ${pricePart} للـ${unit} • بالعدد فقط في المحاسبة (بدون مخزن).`;
-      }
-      if (itemModal.itemKind === "stock_only") {
-        if (itemModal.countMode === "pack") {
-          return `مادة للمخزن والشراء فقط • 1 ${pack} = ${size} ${unit}.`;
-        }
-        return `مادة للمخزن والشراء فقط • تُحسب بالـ${unit}.`;
-      }
-      if (itemModal.countMode === "bottle") {
-        return `تُباع بـ ${pricePart} للكأس • في المخزن: 1 قارورة = ${size} كؤوس.`;
-      }
-      if (itemModal.countMode === "pack") {
-        return `تُباع بـ ${pricePart} للـ${unit} • في المخزن: 1 ${pack} = ${size} ${unit}.`;
-      }
-      return `تُباع بـ ${pricePart} للـ${unit} • في المخزن والوردية بالـ${unit}.`;
+      const kind = !hasStock.value ? "sell_only" : itemModal.itemKind;
+      return {
+        kind,
+        countMode: itemModal.countMode,
+        unit,
+        pack,
+        size,
+        priceMi,
+      };
     });
 
     const openAddModal = () => {
@@ -941,7 +939,7 @@ export const CafeSetup = {
     const setPackLabel = (lbl) => {
       itemModal.packLabel = lbl;
       if (itemModal.unit === lbl) {
-        itemModal.unit = lbl === "علبة" ? "قطعة" : "قارورة";
+        itemModal.unit = itemModal.itemKind === "stock_only" ? "قطعة" : "قارورة";
       }
     };
 
@@ -1238,7 +1236,7 @@ export const CafeSetup = {
       modalNeedsStock,
       modalIsSellable,
       unitOptionsForModal,
-      itemModalSummary,
+      itemModalPreview,
       formatMi,
       inputToMi,
       formatSpacedIntInput,
@@ -1584,7 +1582,7 @@ export const CafeSetup = {
               <div class="muted" style="font-size:0.75rem; margin-top:3px;">
                 <template v-if="row.kind !== 'sell_only'">
                   <template v-if="row.packSize > 1">
-                    1 {{ row.packLabel }} = <bdi class="num-ltr">{{ row.packSize }}</bdi> {{ row.unit }}
+                    <bdi class="num-ltr">1</bdi> {{ row.packLabel }} = <bdi class="num-ltr">{{ formatMi(row.packSize) }}</bdi> {{ row.unit }}
                   </template>
                   <template v-else>
                     بالـ {{ row.unit }}
@@ -1687,7 +1685,7 @@ export const CafeSetup = {
 
             <!-- 3. ثمن البيع (للسلع التي تُباع فقط) -->
             <div v-if="modalIsSellable" class="field">
-              <label>ثمن البيع للـ {{ itemModal.countMode === 'bottle' ? 'كأس' : itemModal.unit }} (مي) *</label>
+              <label>ثمن البيع لكل {{ itemModal.countMode === 'bottle' ? 'كأس' : itemModal.unit }} (مي) *</label>
               <div class="cc-chips" style="margin-bottom:6px;">
                 <button
                   v-for="pr in QUICK_PRICES_MI"
@@ -1784,7 +1782,7 @@ export const CafeSetup = {
                 </div>
               </div>
 
-              <!-- ب) بالعبوة (ستيكة / كاجو / صندوق / علبة) -->
+              <!-- ب) بالعبوة (ستيكة / كاجو / صندوق / كرتون) -->
               <div v-else-if="itemModal.countMode === 'pack'">
                 <label style="display:block; font-size:0.76rem; font-weight:700; color:var(--muted); margin-bottom:4px;">
                   اسم العبوة (الجملة):
@@ -1819,7 +1817,7 @@ export const CafeSetup = {
                 </div>
 
                 <label style="display:block; font-size:0.76rem; font-weight:700; color:var(--muted); margin-bottom:5px;">
-                  1 {{ itemModal.packLabel }} = كم {{ itemModal.unit }}؟ *
+                  <bdi class="num-ltr">1</bdi> {{ itemModal.packLabel }} = كم {{ itemModal.unit }}؟ *
                 </label>
                 <div class="row" style="gap:6px; flex-wrap:nowrap;">
                   <div class="cc-chips" style="margin-bottom:0; flex-wrap:nowrap;">
@@ -1850,7 +1848,7 @@ export const CafeSetup = {
               <!-- ج) بالقارورة (عصير حاضر يُباع بالكأس) -->
               <div v-else>
                 <label style="display:block; font-size:0.76rem; font-weight:700; color:var(--muted); margin-bottom:5px;">
-                  1 قارورة تخرج كم كأس؟ *
+                  <bdi class="num-ltr">1</bdi> قارورة تخرج كم كأس؟ *
                 </label>
                 <div class="cc-chips" style="margin-bottom:6px;">
                   <button
@@ -1877,9 +1875,41 @@ export const CafeSetup = {
               </div>
             </div>
 
-            <!-- معاينة فورية واضحة قبل الحفظ -->
+            <!-- معاينة فورية واضحة قبل الحفظ (بأرقام معزولة غير مقلوبة) -->
             <div class="cc-setup-preview">
-              ✅ {{ itemModalSummary }}
+              <template v-if="itemModalPreview.kind === 'sell_only'">
+                ✅ تُباع بـ
+                <strong v-if="itemModalPreview.priceMi > 0"><bdi class="num-ltr">{{ formatMi(itemModalPreview.priceMi) }}</bdi> مي</strong>
+                <strong v-else>—</strong>
+                لكل {{ itemModalPreview.unit }} • بالعدد فقط في المحاسبة (بدون مخزن).
+              </template>
+              <template v-else-if="itemModalPreview.kind === 'stock_only'">
+                ✅ مادة للمخزن والشراء فقط •
+                <template v-if="itemModalPreview.countMode === 'pack'">
+                  <bdi class="num-ltr">1</bdi> {{ itemModalPreview.pack }} = <bdi class="num-ltr">{{ formatMi(itemModalPreview.size) }}</bdi> {{ itemModalPreview.unit }}.
+                </template>
+                <template v-else>
+                  تُحسب بالـ {{ itemModalPreview.unit }}.
+                </template>
+              </template>
+              <template v-else-if="itemModalPreview.countMode === 'bottle'">
+                ✅ تُباع بـ
+                <strong v-if="itemModalPreview.priceMi > 0"><bdi class="num-ltr">{{ formatMi(itemModalPreview.priceMi) }}</bdi> مي</strong>
+                <strong v-else>—</strong>
+                لكل كأس • في المخزن: <bdi class="num-ltr">1</bdi> قارورة = <bdi class="num-ltr">{{ formatMi(itemModalPreview.size) }}</bdi> كؤوس.
+              </template>
+              <template v-else-if="itemModalPreview.countMode === 'pack'">
+                ✅ تُباع بـ
+                <strong v-if="itemModalPreview.priceMi > 0"><bdi class="num-ltr">{{ formatMi(itemModalPreview.priceMi) }}</bdi> مي</strong>
+                <strong v-else>—</strong>
+                لكل {{ itemModalPreview.unit }} • في المخزن: <bdi class="num-ltr">1</bdi> {{ itemModalPreview.pack }} = <bdi class="num-ltr">{{ formatMi(itemModalPreview.size) }}</bdi> {{ itemModalPreview.unit }}.
+              </template>
+              <template v-else>
+                ✅ تُباع بـ
+                <strong v-if="itemModalPreview.priceMi > 0"><bdi class="num-ltr">{{ formatMi(itemModalPreview.priceMi) }}</bdi> مي</strong>
+                <strong v-else>—</strong>
+                لكل {{ itemModalPreview.unit }} • في المخزن والوردية بالـ {{ itemModalPreview.unit }}.
+              </template>
             </div>
 
             <div class="row" style="gap:8px; margin-top:4px;">
