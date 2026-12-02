@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>صانع الإعلانات الجاهزة</title>
+  <title>عرض تطبيق تسيير المقاهي</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <style>
@@ -32,9 +32,9 @@
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
     }
     h1 { margin: 0 0 6px; font-size: 1.2rem; color: #0f766e; }
-    .muted { color: #64748b; font-size: 0.84rem; margin: 0; line-height: 1.5; }
+    .muted { color: #64748b; font-size: 0.84rem; margin: 0; line-height: 1.55; }
     label { display: block; font-size: 0.82rem; font-weight: 800; margin: 10px 0 4px; color: #334155; }
-    input {
+    input[type="tel"], input[type="number"], input[type="text"] {
       width: 100%;
       padding: 10px 12px;
       border: 1.5px solid #cbd5e1;
@@ -57,9 +57,12 @@
       font-weight: 800;
       cursor: pointer;
       width: 100%;
+      text-decoration: none;
     }
     .btn-primary { background: #0f766e; color: #fff; }
     .btn-gold { background: #f59e0b; color: #111827; }
+    .btn-wa { background: #16a34a; color: #fff; }
+    .btn-out { background: #fff; color: #0f766e; border: 1.5px solid #0f766e; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -89,7 +92,96 @@
     }
     .ltr { direction: ltr; text-align: center; }
 
-    /* مشغّل الفيديو التلقائي بملء الشاشة (9:16) */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 12px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .toggle-row input { width: 18px; height: 18px; accent-color: #0f766e; }
+
+    /* تأثير اللمعان على زر ورقم الواتساب */
+    .wa-shine {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      color: #ffffff !important;
+      text-decoration: none;
+      border-radius: 16px;
+      padding: 13px 18px;
+      font-weight: 900;
+      font-size: 1.08rem;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 8px 24px rgba(34, 197, 94, 0.4);
+      border: 2px solid #bbf7d0;
+      animation: waPulse 2.1s infinite;
+    }
+    .wa-shine::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 65%;
+      height: 100%;
+      background: linear-gradient(
+        110deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.48) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      transform: skewX(-22deg);
+      animation: waSweep 2.4s infinite;
+    }
+    @keyframes waSweep {
+      0% { left: -120%; }
+      55% { left: 145%; }
+      100% { left: 145%; }
+    }
+    @keyframes waPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.025); }
+    }
+
+    /* شاشة الترحيب عند فتح الرابط التفاعلي من طرف الزبون (?view=1) */
+    .viewer-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: linear-gradient(160deg, #042f2e 0%, #0f766e 55%, #115e59 100%);
+      color: #fff;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px 18px;
+    }
+    .viewer-gate.open { display: flex; }
+    .play-circle {
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      border: 3px solid #fef08a;
+      background: #fbbf24;
+      color: #0f172a;
+      font-size: 2.3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      margin: 18px 0 14px;
+      box-shadow: 0 0 0 12px rgba(251, 191, 36, 0.22);
+    }
+
+    /* مشغّل الفيديو التفاعلي بالصوت بملء الشاشة (9:16) */
     .reel-overlay {
       position: fixed;
       inset: 0;
@@ -99,15 +191,21 @@
       display: none;
       flex-direction: column;
       justify-content: space-between;
-      padding: 20px 18px 28px;
+      padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
       overflow: hidden;
     }
     .reel-overlay.open { display: flex; }
+    .reel-top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
     .reel-bars {
+      flex: 1;
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 6px;
-      margin-bottom: 14px;
     }
     .reel-bar-bg {
       height: 5px;
@@ -120,6 +218,19 @@
       width: 0%;
       background: #fbbf24;
     }
+    .reel-ctrl {
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      height: 32px;
+      min-width: 32px;
+      padding: 0 9px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-family: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
     .reel-body {
       flex: 1;
       display: flex;
@@ -128,9 +239,10 @@
       align-items: center;
       text-align: center;
       animation: fadeSlide 0.45s ease;
+      padding: 6px 0;
     }
     @keyframes fadeSlide {
-      from { opacity: 0; transform: translateY(18px); }
+      from { opacity: 0; transform: translateY(16px); }
       to { opacity: 1; transform: translateY(0); }
     }
     .reel-pill {
@@ -139,21 +251,21 @@
       color: #fef08a;
       padding: 6px 16px;
       border-radius: 999px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 800;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .reel-title {
-      font-size: 1.85rem;
+      font-size: 1.78rem;
       font-weight: 900;
-      line-height: 1.38;
-      margin: 0 0 14px;
+      line-height: 1.36;
+      margin: 0 0 12px;
     }
     .reel-sub {
-      font-size: 1.04rem;
-      line-height: 1.65;
+      font-size: 1.02rem;
+      line-height: 1.62;
       color: #e2e8f0;
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       max-width: 360px;
     }
     .reel-card {
@@ -162,55 +274,58 @@
       background: rgba(255, 255, 255, 0.12);
       border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 18px;
-      padding: 16px;
+      padding: 14px 16px;
       text-align: right;
       backdrop-filter: blur(6px);
     }
     .reel-item {
-      padding: 9px 0;
+      padding: 8px 0;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       font-weight: 700;
     }
     .reel-item:last-child { border-bottom: none; }
-    .reel-cta {
+
+    .reel-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
       width: 100%;
-      max-width: 360px;
-      background: #fbbf24;
-      color: #0f172a;
-      border-radius: 16px;
-      padding: 14px;
-      font-size: 1.12rem;
-      font-weight: 900;
-      margin-top: 12px;
     }
-    .reel-phone {
-      margin-top: 12px;
-      font-size: 1.35rem;
-      font-weight: 900;
-      letter-spacing: 0.5px;
-    }
-    .reel-exit {
-      position: fixed;
-      top: 12px;
-      left: 12px;
-      z-index: 10000;
-      background: rgba(0, 0, 0, 0.35);
+    .reel-replay-btn {
+      background: rgba(255, 255, 255, 0.15);
       color: #fff;
-      border: none;
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      font-size: 1rem;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 12px;
+      padding: 8px 18px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.86rem;
       cursor: pointer;
+    }
+    .toast-msg {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      z-index: 10001;
+      display: none;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <!-- لوحة التعديل والتحميل (تختفي تلقائياً عند فتح الرابط التفاعلي للزبون ?view=1) -->
+  <div id="editorWrap" class="wrap">
     <div class="card">
-      <h1>📢 صانع الإعلانات الجاهزة</h1>
-      <p class="muted">أدخل رقم الواتساب وسعر الاشتراك، ثم حمّل الصور الجاهزة أو شغّل الفيديو وسجّل الشاشة.</p>
+      <h1>📢 صانع الإعلانات الصوتية والصور</h1>
+      <p class="muted">أدخل رقم الواتساب وسعر الاشتراك، ثم انسخ رابط العرض الصوتي أو شغّله لتسجيل الشاشة.</p>
 
       <div class="grid2">
         <div>
@@ -224,17 +339,49 @@
       </div>
 
       <button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="renderAllPosters()">
-        🔄 تحديث الصور والفيديو ببياناتي
+        🔄 تحديث الصور والرابط ببياناتي
       </button>
     </div>
 
     <div class="tabs">
-      <button type="button" id="tabPosters" class="tab-btn active" onclick="switchTab('posters')">🖼️ 3 صور جاهزة</button>
-      <button type="button" id="tabVideo" class="tab-btn" onclick="switchTab('video')">🎬 فيديو جاهز (25 ث)</button>
+      <button type="button" id="tabVideo" class="tab-btn active" onclick="switchTab('video')">🔊 الفيديو الصوتي والرابط</button>
+      <button type="button" id="tabPosters" class="tab-btn" onclick="switchTab('posters')">🖼️ 3 صور جاهزة</button>
+    </div>
+
+    <!-- قسم الفيديو الصوتي والرابط التفاعلي -->
+    <div id="sectionVideo">
+      <div class="card">
+        <h3 style="margin:0 0 6px;">🎬 فيديو صوتي تفاعلي + رقم واتساب لامع</h3>
+        <p class="muted">
+          • <strong>لإرساله كرابط تفاعلي (في واتساب أو فيسبوك):</strong> اضغط «نسخ رابط العرض التفاعلي»، وعندما يضغط الزبون على الرقم اللامع ينتقل مباشرةً إلى واتسابك.<br />
+          • <strong>لتحويله إلى فيديو Reels/TikTok:</strong> شغّل مسجّل الشاشة في هاتفك (مع صوت الجهاز) ثم اضغط «تشغيل الفيديو بالصوت».
+        </p>
+
+        <label class="toggle-row">
+          <input id="voiceToggle" type="checkbox" checked />
+          <span>🔊 تفعيل التعليق الصوتي التلقائي للشرح</span>
+        </label>
+
+        <div style="display:grid; gap:9px;">
+          <button type="button" class="btn btn-primary" onclick="startReel(false)">
+            ▶ تشغيل الفيديو بالصوت (ملء الشاشة)
+          </button>
+          <button type="button" class="btn btn-wa" onclick="copyInteractiveLink()">
+            🔗 نسخ رابط العرض التفاعلي للزبائن
+          </button>
+        </div>
+
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0; text-align:center;">
+          <div class="muted" style="margin-bottom:8px;">معاينة زر الرقم اللامع (جرّب الضغط عليه):</div>
+          <a id="previewWaLink" class="wa-shine" href="#" target="_blank" rel="noopener">
+            💬 واتساب مباشر: <bdi id="previewWaNum" class="num-ltr" dir="ltr">20&nbsp;000&nbsp;000</bdi>
+          </a>
+        </div>
+      </div>
     </div>
 
     <!-- قسم الصور الـ 3 -->
-    <div id="sectionPosters">
+    <div id="sectionPosters" style="display:none;">
       <div class="card poster-box">
         <h3>1. الصورة الرئيسية (للإعلان الأساسي)</h3>
         <canvas id="c1" width="1080" height="1350"></canvas>
@@ -253,36 +400,60 @@
         <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'ad-price.png')">⬇️ تحميل الصورة 3 (PNG)</button>
       </div>
     </div>
-
-    <!-- قسم الفيديو المتحرّك الجاهز -->
-    <div id="sectionVideo" style="display:none;">
-      <div class="card">
-        <h3 style="margin:0 0 8px;">🎬 فيديو إعلاني جاهز بدون مونتاج (25 ثانية)</h3>
-        <p class="muted" style="margin-bottom:12px;">
-          1. شغّل <strong>تسجيل الشاشة</strong> في هاتفك.<br />
-          2. اضغط الزر الأخضر بالأسفل لتشغيل الإعلان بملء الشاشة.<br />
-          3. بعد 25 ثانية ينتهي تلقائياً ← أوقف التسجيل وانشر الفيديو مباشرةً على فيسبوك Reels أو TikTok أو WhatsApp.
-        </p>
-        <button type="button" class="btn btn-primary" onclick="startReel()">▶ تشغيل الإعلان بملء الشاشة (25 ثانية)</button>
-      </div>
-    </div>
   </div>
 
-  <!-- شاشة تشغيل الفيديو التلقائي -->
+  <!-- شاشة الترحيب للزبون عند فتح الرابط التفاعلي (?view=1) -->
+  <div id="viewerGate" class="viewer-gate">
+    <div class="reel-pill">تطبيق خاص بالمقهى التونسي ☕</div>
+    <h2 class="reel-title" style="max-width:360px;">امسك حساب قهوتك والمخزون والعمال من هاتفك فقط</h2>
+    <p class="reel-sub" style="margin-bottom:6px;">شاهد الشرح الصوتي السريع في 30 ثانية</p>
+    <button type="button" class="play-circle" onclick="startReel(true)" aria-label="تشغيل العرض بالصوت">▶</button>
+    <div style="font-size:0.9rem; font-weight:800; color:#fef08a; margin-bottom:22px;">اضغط هنا للتشغيل بالصوت 🔊</div>
+    <a id="gateWaLink" class="wa-shine" href="#" target="_blank" rel="noopener">
+      💬 واتساب مباشر: <bdi id="gateWaNum" class="num-ltr" dir="ltr"></bdi>
+    </a>
+  </div>
+
+  <!-- شاشة مشغّل الفيديو التفاعلي بالصوت -->
   <div id="reelOverlay" class="reel-overlay">
-    <button type="button" class="reel-exit" onclick="stopReel()" title="إغلاق">✕</button>
-    <div class="reel-bars">
-      <div class="reel-bar-bg"><div id="rb0" class="reel-bar-fill"></div></div>
-      <div class="reel-bar-bg"><div id="rb1" class="reel-bar-fill"></div></div>
-      <div class="reel-bar-bg"><div id="rb2" class="reel-bar-fill"></div></div>
-      <div class="reel-bar-bg"><div id="rb3" class="reel-bar-fill"></div></div>
-      <div class="reel-bar-bg"><div id="rb4" class="reel-bar-fill"></div></div>
+    <div class="reel-top-row">
+      <div class="reel-bars">
+        <div class="reel-bar-bg"><div id="rb0" class="reel-bar-fill"></div></div>
+        <div class="reel-bar-bg"><div id="rb1" class="reel-bar-fill"></div></div>
+        <div class="reel-bar-bg"><div id="rb2" class="reel-bar-fill"></div></div>
+        <div class="reel-bar-bg"><div id="rb3" class="reel-bar-fill"></div></div>
+        <div class="reel-bar-bg"><div id="rb4" class="reel-bar-fill"></div></div>
+      </div>
+      <button type="button" id="reelMuteBtn" class="reel-ctrl" onclick="toggleReelVoice()" title="الصوت">🔊</button>
+      <button type="button" id="reelCloseBtn" class="reel-ctrl" onclick="stopReel()" title="إغلاق">✕</button>
     </div>
+
     <div id="reelBody" class="reel-body"></div>
-    <div style="text-align:center; font-size:0.8rem; opacity:0.75;">تطبيق تسيير المقاهي • تونس</div>
+
+    <div class="reel-footer">
+      <a id="reelWaBtn" class="wa-shine" href="#" target="_blank" rel="noopener">
+        💬 اضغط للتواصل واتساب: <bdi id="reelWaNum" class="num-ltr" dir="ltr"></bdi>
+      </a>
+      <button type="button" id="reelReplayBtn" class="reel-replay-btn" style="display:none;" onclick="startReel(isViewerMode)">
+        🔄 إعادة مشاهدة الشرح
+      </button>
+    </div>
   </div>
+
+  <div id="toastMsg" class="toast-msg"></div>
 
   <script>
+    const params = new URLSearchParams(window.location.search);
+    const isViewerMode = params.get("view") === "1";
+
+    function showToast(txt) {
+      const el = document.getElementById("toastMsg");
+      el.textContent = txt;
+      el.style.display = "block";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.style.display = "none"; }, 2800);
+    }
+
     function escapeHtml(s) {
       return String(s ?? "")
         .replace(/&/g, "&amp;")
@@ -291,23 +462,48 @@
         .replace(/"/g, "&quot;");
     }
 
-    // عزل الأرقام والفراغات الداخلية حتى لا تنقلب في النصوص العربية (HTML)
     function ltrHtml(val) {
       const clean = escapeHtml(String(val ?? "").trim()).replace(/\s+/g, "&nbsp;");
       return '<bdi class="num-ltr" dir="ltr">' + clean + "</bdi>";
     }
 
-    // عزل الأرقام والفراغات الداخلية حتى لا تنقلب داخل Canvas RTL
     function ltrCanvas(val) {
       const clean = String(val ?? "").trim().replace(/\s+/g, "\u200E\u00A0\u200E");
       return "\u2066\u200E" + clean + "\u200E\u2069";
     }
 
+    function formatWaDigits(phone) {
+      let digits = String(phone || "")
+        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/\D/g, "");
+      if (digits.startsWith("00")) digits = digits.slice(2);
+      if (digits.length === 8) digits = "216" + digits;
+      return digits;
+    }
+
+    function buildWhatsAppUrl(phone) {
+      const d = formatWaDigits(phone);
+      const msg = "السلام عليكم، شاهدت عرض تطبيق تسيير المقاهي وأرغب في التجربة المجانية لمدة 15 يوماً.";
+      if (!d) return "https://wa.me/?text=" + encodeURIComponent(msg);
+      return "https://wa.me/" + d + "?text=" + encodeURIComponent(msg);
+    }
+
     function getCfg() {
-      return {
-        phone: (document.getElementById("phoneInput").value || "").trim() || "20 000 000",
-        price: (document.getElementById("priceInput").value || "50").trim(),
-      };
+      const phone = (document.getElementById("phoneInput").value || "").trim() || "20 000 000";
+      const price = (document.getElementById("priceInput").value || "50").trim();
+      return { phone, price, waUrl: buildWhatsAppUrl(phone) };
+    }
+
+    function syncWaButtons(cfg) {
+      const cleanNum = cfg.phone.replace(/\s+/g, "\u00A0");
+      ["previewWaLink", "gateWaLink", "reelWaBtn"].forEach((id) => {
+        const a = document.getElementById(id);
+        if (a) a.href = cfg.waUrl;
+      });
+      ["previewWaNum", "gateWaNum", "reelWaNum"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = cleanNum;
+      });
     }
 
     function switchTab(t) {
@@ -315,8 +511,22 @@
       document.getElementById("sectionVideo").style.display = t === "video" ? "block" : "none";
       document.getElementById("tabPosters").classList.toggle("active", t === "posters");
       document.getElementById("tabVideo").classList.toggle("active", t === "video");
+      if (t === "posters") renderAllPosters();
     }
 
+    async function copyInteractiveLink() {
+      const cfg = getCfg();
+      const base = window.location.origin + window.location.pathname;
+      const url = base + "?view=1&p=" + encodeURIComponent(cfg.phone) + "&price=" + encodeURIComponent(cfg.price);
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("✓ تم نسخ رابط العرض التفاعلي — الصقه في واتساب أو فيسبوك");
+      } catch (e) {
+        prompt("انسخ رابط العرض التفاعلي:", url);
+      }
+    }
+
+    // ==================== رسم الصور الـ 3 (باقة شاملة واحدة) ====================
     function drawRoundRect(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
@@ -532,7 +742,6 @@
       ctx.font = "900 62px Cairo, sans-serif";
       ctx.fillText("يرتّحلك راسك الشهر كامل", 540, 318);
 
-      // بطاقة واحدة شاملة للباقة الموجودة
       drawRoundRect(ctx, 80, 395, 920, 545, 30);
       ctx.fillStyle = "#fffbeb";
       ctx.fill();
@@ -577,12 +786,14 @@
     }
 
     async function renderAllPosters() {
+      const cfg = getCfg();
+      syncWaButtons(cfg);
+      if (isViewerMode) return;
       try {
         if (document.fonts && document.fonts.ready) {
           await document.fonts.ready;
         }
       } catch (e) {}
-      const cfg = getCfg();
       drawPoster1(cfg);
       drawPoster2(cfg);
       drawPoster3(cfg);
@@ -609,65 +820,106 @@
       }
     }
 
-    // ==================== مشغّل الفيديو التلقائي (5 شرائح × 5 ثوانٍ) ====================
+    // ==================== التعليق الصوتي التلقائي (Web Speech API) ====================
+    let cachedArabicVoice = null;
+    let reelVoiceOn = true;
     let reelTimer = null;
     let reelRaf = null;
+    let reelSessionId = 0;
+
+    function pickArabicVoice() {
+      if (!("speechSynthesis" in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      cachedArabicVoice =
+        voices.find((v) => /^ar(-|_)?(tn|sa|eg|ae|ma)/i.test(v.lang)) ||
+        voices.find((v) => String(v.lang || "").toLowerCase().startsWith("ar")) ||
+        null;
+      return cachedArabicVoice;
+    }
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.onvoiceschanged = pickArabicVoice;
+      pickArabicVoice();
+    }
+
+    function stopSpeech() {
+      try {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      } catch (e) {}
+    }
+
+    function toggleReelVoice() {
+      reelVoiceOn = !reelVoiceOn;
+      document.getElementById("reelMuteBtn").textContent = reelVoiceOn ? "🔊" : "🔇";
+      if (!reelVoiceOn) stopSpeech();
+    }
 
     function buildSlides(cfg) {
       return [
         {
           pill: "لأصحاب المقاهي في تونس ☕",
-          title: "تضيعلك القهوة والسلعة في الكرّاسة؟",
-          sub: "امسك حساب قهوتك من تليفونك فقط — بدون ماكينة كاسة بـ " + ltrHtml("1 500") + " دينار.",
+          title: "هل تضيع القهوة والسلعة في الأوراق؟",
+          sub: "امسك حساب مقهاك من هاتفك فقط — بدون ماكينة كاسة بـ " + ltrHtml("1 500") + " دينار.",
           card: [
-            "❌ لا أوراق تضيع",
+            "❌ لا أوراق ولا دفاتر تضيع",
             "❌ لا آلة حاسبة كل ليلة",
-            "✅ كل شيء واضح على هاتفك",
+            "✅ كل شيء واضح ومنظّم على هاتفك",
           ],
+          voice: "لأصحاب المقاهي في تونس. هل تضيع القهوة والسلعة في الأوراق؟ الآن يمكنك إدارة حساب مقهاك من هاتفك فقط، بدون شراء ماكينة كاسة غالية.",
         },
         {
           pill: "حساب البنّ بالغرام والدوزة ☕",
-          title: "البداية والباقي فقط!",
-          sub: "أدخل وزن البنّ وعدد الستيكات في البداية والباقي في النهاية.",
+          title: "أدخل البداية والباقي فقط!",
+          sub: "سجّل وزن البنّ وعدد السلع في البداية، والباقي في نهاية الوردية.",
           card: [
             "📥 البداية: " + ltrHtml("2 000") + " غ بنّ",
             "📤 الباقي: " + ltrHtml("500") + " غ",
             "⚡ النتيجة: " + ltrHtml("120") + " قهوة = " + ltrHtml("192 000") + " مي",
           ],
+          voice: "أدخل وزن البن وعدد السلع في بداية الوردية، والباقي في النهاية. والتطبيق يحسب لك تلقائياً عدد القهاوي المباعة والمبلغ المطلوب في الصندوق.",
         },
         {
           pill: "سريّة وحماية كاملة 🔒",
           title: "تطبيق خاص للعامل وحده",
-          sub: "العامل يشتغل بسهولة على هاتفه بدون ما يشوف أسرار مقهاك.",
+          sub: "العامل يعمل بسهولة على هاتفه بدون رؤية أسرار مقهاك.",
           card: [
             "🔒 لا يرى أرباحك الشهرية",
             "🔒 لا يرى أسعار الشراء",
-            "🔒 لا يغيّر يومية بعد إرسالها",
+            "🔒 لا يغيّر اليومية بعد إرسالها",
           ],
+          voice: "يوفّر التطبيق واجهة خاصة للعامل فقط، بسريّة تامّة. لا يرى أرباحك الشهرية ولا أسعار الشراء، ولا يستطيع تغيير أي يومية بعد إرسالها.",
         },
         {
           pill: "مخزون وربح شهري حقيقي 📊",
-          title: "اعرف وين مشات فلوسك",
-          sub: "شاشة واحدة تجمع كل مداخيلك ومصاريفك بدقّة.",
+          title: "اعرف أين تذهب أموالك بدقّة",
+          sub: "شاشة واحدة تجمع المداخيل والمصاريف والمخزون.",
           card: [
             "📦 شراء بالجملة والمفرد + جرد فعلي",
-            "🧾 الكراء، STEG، وbeIN وكريدي المزوّدين",
-            "💰 تسوية العامل وإرسال الكشف على واتساب",
+            "🧾 الكراء والكهرباء والـ beIN وكريدي المزوّدين",
+            "💰 تسوية العامل وإرسال الكشف عبر واتساب",
           ],
+          voice: "وعلى هاتفك أنت، تتابع صافي ربح الشهر، وجرد المخزون، وديون المزوّدين، وتسوّي حساب العمال مع إرسال الكشف عبر واتساب بضغطة زر.",
         },
         {
           pill: "عرض الإطلاق 🎁",
-          title: "جرّبه " + ltrHtml("15") + " يوم مجاناً في مقهاك",
-          sub: "قبل ما تدفع أي مليم • اشتراك شامل بـ " + ltrHtml(cfg.price) + " دينار في الشهر فقط.",
-          cta: "📩 ابعث ميساج توا على واتساب",
-          phoneHtml: ltrHtml(cfg.phone),
+          title: "جرّبه " + ltrHtml("15") + " يوماً مجاناً",
+          sub: "قبل دفع أي مليم • اشتراك شامل بـ " + ltrHtml(cfg.price) + " دينار في الشهر فقط. اضغط على الرقم بالأسفل للتواصل عبر واتساب.",
+          card: [
+            "✅ يعمل على أي هاتف (حتى عند انقطاع الإنترنت)",
+            "✅ تركيب وتهيئة كاملة لمقهاك مجاناً",
+          ],
+          voice: "جرّب التطبيق خمسة عشر يوماً مجاناً في مقهاك قبل دفع أي مليم. الاشتراك الشامل " + cfg.price + " ديناراً في الشهر فقط. اضغط الآن على الرقم بالأسفل للتواصل معنا مباشرة عبر واتساب.",
         },
       ];
     }
 
-    function showReelSlide(slides, idx) {
+    function showReelSlide(slides, idx, sessionId) {
+      if (sessionId !== reelSessionId) return;
       const s = slides[idx];
+      const isLast = idx === slides.length - 1;
       const body = document.getElementById("reelBody");
+
       let html =
         '<div class="reel-pill">' + s.pill + "</div>" +
         '<h2 class="reel-title">' + s.title + "</h2>" +
@@ -678,58 +930,128 @@
           s.card.map((x) => '<div class="reel-item">' + x + "</div>").join("") +
           "</div>";
       }
-      if (s.cta) {
-        html += '<div class="reel-cta">' + s.cta + "</div>";
-      }
-      if (s.phoneHtml) {
-        html += '<div class="reel-phone">📞 ' + s.phoneHtml + "</div>";
-      }
 
       body.style.animation = "none";
       body.offsetHeight;
       body.style.animation = "fadeSlide 0.45s ease";
       body.innerHTML = html;
 
+      document.getElementById("reelReplayBtn").style.display = "none";
+
       for (let i = 0; i < 5; i++) {
         const fill = document.getElementById("rb" + i);
         fill.style.width = i < idx ? "100%" : "0%";
       }
 
+      const wordCount = String(s.voice || "").trim().split(/\s+/).length;
+      const estDuration = Math.max(5500, wordCount * 380);
       const startTs = performance.now();
-      const duration = 5000;
+
+      cancelAnimationFrame(reelRaf);
       const tick = (now) => {
-        const pct = Math.min(100, ((now - startTs) / duration) * 100);
+        if (sessionId !== reelSessionId) return;
+        const pct = Math.min(100, ((now - startTs) / estDuration) * 100);
         document.getElementById("rb" + idx).style.width = pct + "%";
         if (pct < 100) {
           reelRaf = requestAnimationFrame(tick);
         }
       };
-      cancelAnimationFrame(reelRaf);
       reelRaf = requestAnimationFrame(tick);
 
-      reelTimer = setTimeout(() => {
-        if (idx + 1 < slides.length) {
-          showReelSlide(slides, idx + 1);
+      let moved = false;
+      const goNext = () => {
+        if (moved || sessionId !== reelSessionId) return;
+        moved = true;
+        clearTimeout(reelTimer);
+        cancelAnimationFrame(reelRaf);
+        document.getElementById("rb" + idx).style.width = "100%";
+
+        if (!isLast) {
+          showReelSlide(slides, idx + 1, sessionId);
         } else {
-          stopReel();
+          document.getElementById("reelReplayBtn").style.display = "inline-block";
         }
-      }, duration);
+      };
+
+      stopSpeech();
+      let spoke = false;
+
+      if (reelVoiceOn && "speechSynthesis" in window && s.voice) {
+        try {
+          const utter = new SpeechSynthesisUtterance(s.voice);
+          utter.lang = "ar-SA";
+          utter.rate = 0.96;
+          utter.pitch = 1;
+          const v = cachedArabicVoice || pickArabicVoice();
+          if (v) utter.voice = v;
+
+          utter.onend = () => {
+            if (sessionId !== reelSessionId) return;
+            const elapsed = performance.now() - startTs;
+            const waitMore = Math.max(500, 2600 - elapsed);
+            clearTimeout(reelTimer);
+            reelTimer = setTimeout(goNext, waitMore);
+          };
+          utter.onerror = () => {
+            if (sessionId !== reelSessionId) return;
+            clearTimeout(reelTimer);
+            reelTimer = setTimeout(goNext, Math.max(1200, estDuration - (performance.now() - startTs)));
+          };
+
+          window.speechSynthesis.speak(utter);
+          spoke = true;
+        } catch (e) {
+          spoke = false;
+        }
+      }
+
+      // مؤقت أمان حتى لا يتوقف العرض أبداً إذا لم يدعم الهاتف الصوت العربي
+      reelTimer = setTimeout(goNext, spoke ? estDuration + 4500 : 5500);
     }
 
-    function startReel() {
+    function startReel(fromViewer) {
       stopReel();
-      const slides = buildSlides(getCfg());
+      const cfg = getCfg();
+      syncWaButtons(cfg);
+      reelVoiceOn = fromViewer ? true : Boolean(document.getElementById("voiceToggle").checked);
+      document.getElementById("reelMuteBtn").textContent = reelVoiceOn ? "🔊" : "🔇";
+      document.getElementById("reelCloseBtn").style.display = isViewerMode ? "none" : "inline-block";
+      document.getElementById("viewerGate").classList.remove("open");
       document.getElementById("reelOverlay").classList.add("open");
-      showReelSlide(slides, 0);
+
+      reelSessionId += 1;
+      const slides = buildSlides(cfg);
+      showReelSlide(slides, 0, reelSessionId);
     }
 
     function stopReel() {
+      reelSessionId += 1;
       clearTimeout(reelTimer);
       cancelAnimationFrame(reelRaf);
+      stopSpeech();
       document.getElementById("reelOverlay").classList.remove("open");
+      if (isViewerMode) {
+        document.getElementById("viewerGate").classList.add("open");
+      }
     }
 
-    window.addEventListener("load", renderAllPosters);
+    window.addEventListener("load", () => {
+      if (params.get("p")) {
+        document.getElementById("phoneInput").value = params.get("p");
+      }
+      if (params.get("price")) {
+        document.getElementById("priceInput").value = params.get("price");
+      }
+      const cfg = getCfg();
+      syncWaButtons(cfg);
+
+      if (isViewerMode) {
+        document.getElementById("editorWrap").style.display = "none";
+        document.getElementById("viewerGate").classList.add("open");
+      } else {
+        renderAllPosters();
+      }
+    });
   </script>
 </body>
 </html>
