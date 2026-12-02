@@ -1,8 +1,14 @@
 // =====================================================================
-// CassaCafe v1.3.4 — Unified Cafe Setup Component (Owner + Super Admin)
+// CassaCafe v1.3.6 — Unified Cafe Setup Component (Owner + Super Admin)
 // 2 Clear Tabs:
-//   1) ☕ القهوة (Unchanged: Dosage, Unified/Split Pricing, Paper Cup)
-//   2) 📋 سلع المقهى (One unified list + 2-question modal + Unit/Pack/Bottle)
+//   1) ☕ القهوة (Dosage, Unified/Split Pricing, Paper Cup)
+//   2) 📋 سلع المقهى (Unified catalog + 2-question modal + Unit/Pack/Bottle)
+// - Disables gobelet stock item when paper cup is turned off
+// - Deterministic stock_deduct_qty check (replaces fragile timestamp diff)
+// - Protects standalone coffee products & prevents hidden catalog entries
+// - Duplicate name validation (add/edit + split coffee types)
+// - Protects unsaved coffee edits from background refreshes (coffeeDirty)
+// - Unified error tracking (cafeId + role + screen + _logged guard)
 // =====================================================================
 
 import {
@@ -19,13 +25,14 @@ import {
   inputToMi,
   formatSpacedIntInput,
   translateError,
+  logAppError,
 } from "./supabase.js?v=1.3.6";
 import {
   normalizeCafeWorkSettings,
   isCoffeeBeanStockItem,
   isGobeletItem,
   isLikelyCoffeeProduct,
-} from "./finance.js?v=1.3.2";
+} from "./finance.js?v=1.3.6";
 
 const COFFEE_PRESET_TYPES = [
   { name: "إكسبراس", price_mi: 1600 },
@@ -166,6 +173,7 @@ export const CafeSetup = {
     products: { type: Array, default: () => [] },
     stockItems: { type: Array, default: () => [] },
     canWrite: { type: Boolean, default: true },
+    role: { type: String, default: "owner" }, // 'owner' | 'super_admin'
   },
   emits: ["saved", "notify", "modal-open"],
   setup(props, { emit, expose }) {
@@ -175,8 +183,35 @@ export const CafeSetup = {
     const hasStock = computed(() => Boolean(props.cafe?.features?.stock));
     const activeSection = ref(hasStock.value ? "coffee" : "catalog");
     const catalogFilter = ref("all");
+    const coffeeDirty = ref(false);
 
-    // ==================== 1. البنّ والقهوة والكوب الورقي (كما هي دون تغيير) ====================
+    // تسجيل الأخطاء بشكل موحّد مع منع الازدواجية عبر _logged
+    const recordSetupError = (screen, err) => {
+      const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
+      if (!alreadyLogged) {
+        const msg = String(typeof err === "string" ? err : err?.message || err || "Unknown error");
+        logAppError({
+          cafeId: props.cafe?.id || null,
+          role: props.role || "owner",
+          screen,
+          message: msg,
+        });
+        if (err && typeof err === "object") {
+          try { err._logged = true; } catch { /* ignore */ }
+        }
+      }
+      return translateError(err, {
+        silentLog: true,
+        screen,
+        cafeId: props.cafe?.id || null,
+      });
+    };
+
+    const markCoffeeDirty = () => {
+      coffeeDirty.value = true;
+    };
+
+    // ==================== 1. البنّ والقهوة والكوب الورقي ====================
     const coffeeForm = reactive({
       yieldPerKg: 80,
       pricingMode: "weight_unified",
@@ -218,19 +253,22 @@ export const CafeSetup = {
       const unifiedProd =
         props.products.find((p) => p.id === ws.coffeeBaseProductId && p.active) ||
         props.products.find((p) => String(p.name || "").trim() === "قهوة") ||
-        props.products.find((p) => p.active && isLikelyCoffeeProduct(p, beanId)) ||
+        props.products.find((p) => p.active && ((beanId && p.stock_item_id === beanId) || (!p.stock_item_id && isLikelyCoffeeProduct(p, beanId)))) ||
         null;
       coffeeForm.unifiedPriceText = unifiedProd && Number(unifiedProd.price_mi) > 0
         ? formatMi(unifiedProd.price_mi)
         : "1 600";
 
-      let candidates = props.products.filter(
-        (p) => p.active && isLikelyCoffeeProduct(p, beanId) && String(p.name || "").trim() !== "قهوة"
-      );
+      const isManagedCoffeeType = (p) => {
+        if (!p || isGobeletItem(p)) return false;
+        if (String(p.name || "").trim() === "قهوة") return false;
+        if (beanId && p.stock_item_id === beanId) return true;
+        return !p.stock_item_id && isLikelyCoffeeProduct(p, beanId);
+      };
+
+      let candidates = props.products.filter((p) => p.active && isManagedCoffeeType(p));
       if (!candidates.length) {
-        candidates = props.products.filter(
-          (p) => isLikelyCoffeeProduct(p, beanId) && String(p.name || "").trim() !== "قهوة"
-        );
+        candidates = props.products.filter((p) => isManagedCoffeeType(p));
       }
 
       if (candidates.length) {
@@ -265,6 +303,8 @@ export const CafeSetup = {
       coffeeForm.gobeletPackSize = gobStock && Number(gobStock.pack_size) > 0
         ? Number(gobStock.pack_size)
         : 50;
+
+      coffeeDirty.value = false;
     };
 
     const addPresetCoffeeType = (preset) => {
@@ -277,10 +317,12 @@ export const CafeSetup = {
         name: preset.name,
         priceText: formatMi(preset.price_mi),
       });
+      markCoffeeDirty();
     };
 
     const addBlankCoffeeType = () => {
       coffeeForm.coffeeTypes.push({ id: null, name: "", priceText: "" });
+      markCoffeeDirty();
     };
 
     const removeCoffeeType = (idx) => {
@@ -291,6 +333,7 @@ export const CafeSetup = {
       } else if (idx < coffeeForm.baseIndex) {
         coffeeForm.baseIndex -= 1;
       }
+      markCoffeeDirty();
     };
 
     const saveCoffeeSettings = async () => {
@@ -317,9 +360,16 @@ export const CafeSetup = {
         if (!cleanedTypes.length) {
           return emit("notify", { text: "أضف نوع قهوة واحد على الأقل.", type: "err" });
         }
-        const invalidPrice = cleanedTypes.find((t) => t.priceMi <= 0);
-        if (invalidPrice) {
-          return emit("notify", { text: `أدخل ثمناً صحيحاً لـ «${invalidPrice.name}».`, type: "err" });
+        const seenNames = new Set();
+        for (const t of cleanedTypes) {
+          const lower = t.name.toLowerCase();
+          if (seenNames.has(lower)) {
+            return emit("notify", { text: `نوع القهوة «${t.name}» مكرّر — احذف التكرار أولاً.`, type: "err" });
+          }
+          seenNames.add(lower);
+          if (t.priceMi <= 0) {
+            return emit("notify", { text: `أدخل ثمناً صحيحاً لـ «${t.name}».`, type: "err" });
+          }
         }
         if (!cleanedTypes.some((t) => t.isBase)) {
           cleanedTypes[0].isBase = true;
@@ -472,11 +522,13 @@ export const CafeSetup = {
           }
         }
 
+        // قصر التعطيل التلقائي على السلع المربوطة فعلياً بمادة البنّ أو المسمّاة «قهوة» لحماية السلع المستقلة
         const toDeactivate = props.products.filter(
           (p) =>
             p.active &&
             !keptProductIds.has(p.id) &&
-            isLikelyCoffeeProduct(p, beanStock.id)
+            !isGobeletItem(p) &&
+            (p.stock_item_id === beanStock.id || String(p.name || "").trim() === "قهوة")
         );
         for (const oldP of toDeactivate) {
           const { error: dErr } = await supabase
@@ -556,6 +608,7 @@ export const CafeSetup = {
             if (gpInsErr) throw gpInsErr;
           }
         } else {
+          // إيقاف السلعة وصف المخزن معاً حتى لا يبقى القوبلي ظاهراً في الجرد والفواتير
           if (gobProd && gobProd.active) {
             const { error: gpOffErr } = await supabase
               .from("products")
@@ -563,6 +616,14 @@ export const CafeSetup = {
               .eq("id", gobProd.id)
               .eq("cafe_id", cid);
             if (gpOffErr) throw gpOffErr;
+          }
+          if (gobStock && gobStock.active) {
+            const { error: gsOffErr } = await supabase
+              .from("stock_items")
+              .update({ active: false, updated_at: nowIso })
+              .eq("id", gobStock.id)
+              .eq("cafe_id", cid);
+            if (gsOffErr) throw gsOffErr;
           }
         }
 
@@ -576,10 +637,11 @@ export const CafeSetup = {
           p_coffee_base_product_id: baseProductId,
         });
 
+        coffeeDirty.value = false;
         emit("notify", { text: "تم حفظ إعدادات القهوة بنجاح.", type: "ok" });
         emit("saved");
       } catch (e) {
-        emit("notify", { text: translateError(e), type: "err" });
+        emit("notify", { text: recordSetupError("cafe-setup:saveCoffee", e), type: "err" });
       } finally {
         busy.value = false;
       }
@@ -590,15 +652,11 @@ export const CafeSetup = {
     const beanStockId = computed(() => findBeanStock()?.id || "");
 
     const isCoffeeSectionProduct = (p) => {
-      if (!hasStock.value) return false;
-      return isGobeletItem(p) || isLikelyCoffeeProduct(p, beanStockId.value);
-    };
-
-    const wasPausedTogether = (st, pr) => {
-      if (!st || !pr || st.active || pr.active) return false;
-      const stMs = Date.parse(st.updated_at || 0);
-      const prMs = Date.parse(pr.updated_at || 0);
-      return Number.isFinite(stMs) && Number.isFinite(prMs) && Math.abs(stMs - prMs) < 3500;
+      if (!hasStock.value || !p) return false;
+      if (isGobeletItem(p)) return true;
+      if (beanStockId.value && p.stock_item_id === beanStockId.value) return true;
+      if (String(p.name || "").trim() === "قهوة") return true;
+      return !p.stock_item_id && isLikelyCoffeeProduct(p, beanStockId.value);
     };
 
     const catalogRows = computed(() => {
@@ -609,21 +667,27 @@ export const CafeSetup = {
         if (hasStock.value && p.stock_item_id && stockById.value.has(p.stock_item_id)) return false;
         return true;
       });
-      const activeDirectNames = new Set(
-        directList.filter((p) => p.active).map((p) => String(p.name || "").trim().toLowerCase())
+      const directNames = new Set(
+        directList.map((p) => String(p.name || "").trim().toLowerCase())
       );
 
       if (hasStock.value) {
         for (const st of props.stockItems) {
           if (st.id === beanStockId.value || isCoffeeBeanStockItem(st) || isGobeletItem(st)) continue;
           const lower = String(st.name || "").trim().toLowerCase();
-          if (!st.active && activeDirectNames.has(lower)) continue;
+          if (!st.active && directNames.has(lower)) continue;
 
+          // تمييز حتمي عبر stock_deduct_qty > 0 بدلاً من فارق التوقيت
           const activeProd = props.products.find(
             (p) => p.active && p.stock_item_id === st.id && Number(p.stock_deduct_qty || 0) > 0
           ) || null;
-          const anyProd = activeProd || props.products.find((p) => p.stock_item_id === st.id) || null;
-          const isSellStock = Boolean(activeProd || wasPausedTogether(st, anyProd));
+          const pausedLinkedProd = !activeProd && !st.active
+            ? props.products.find(
+                (p) => !p.active && p.stock_item_id === st.id && Number(p.stock_deduct_qty || 0) > 0
+              ) || null
+            : null;
+          const anyProd = activeProd || pausedLinkedProd || props.products.find((p) => p.stock_item_id === st.id) || null;
+          const isSellStock = Boolean(activeProd || pausedLinkedProd);
 
           rows.push({
             key: `st_${st.id}`,
@@ -631,8 +695,8 @@ export const CafeSetup = {
             name: st.name,
             active: Boolean(st.active),
             stockItem: st,
-            product: activeProd || anyProd,
-            priceMi: isSellStock ? Number((activeProd || anyProd)?.price_mi || 0) : 0,
+            product: anyProd,
+            priceMi: isSellStock ? Number((activeProd || pausedLinkedProd)?.price_mi || 0) : 0,
             unit: st.unit || "قطعة",
             packLabel: st.pack_label || st.unit || "ستيكة",
             packSize: Number(st.pack_size || 1),
@@ -772,9 +836,19 @@ export const CafeSetup = {
       itemModal.isSellable = Boolean(val);
       if (!itemModal.isSellable) {
         itemModal.inStock = true;
+        itemModal.category = "مواد استهلاك";
         if (itemModal.countMode === "bottle") {
           itemModal.countMode = "unit";
+        }
+        if (itemModal.unit === "قطعة" || itemModal.unit === "كأس") {
           itemModal.unit = "كغ";
+        }
+      } else {
+        if (itemModal.category === "مواد استهلاك") {
+          itemModal.category = itemModal.inStock ? "ماء ومشروبات باردة" : "قهوة ومشروبات ساخنة";
+        }
+        if (itemModal.unit === "كغ") {
+          itemModal.unit = "قطعة";
         }
       }
     };
@@ -816,7 +890,31 @@ export const CafeSetup = {
       const nowIso = new Date().toISOString();
       const lowerName = cleanName.toLowerCase();
 
-      if (!itemModal.isEdit && existingNames.value.has(lowerName)) {
+      // توجيه البنّ والقهوة والقوبلي لتبويب القهوة حتى لا تختفي السلعة بعد حفظها
+      if (
+        hasStock.value &&
+        (
+          isGobeletItem({ name: cleanName }) ||
+          isCoffeeBeanStockItem({ name: cleanName }) ||
+          (!itemModal.isEdit && isLikelyCoffeeProduct({ name: cleanName }))
+        )
+      ) {
+        return emit("notify", {
+          text: "إعدادات البنّ والقهوة والكوب الورقي تُضبط من تبويب «1. ☕ القهوة».",
+          type: "err",
+        });
+      }
+
+      // فحص تكرار الاسم في الإضافة والتعديل
+      const isDuplicate = catalogRows.value.some((r) => {
+        if (String(r.name || "").trim().toLowerCase() !== lowerName) return false;
+        if (itemModal.isEdit) {
+          if (itemModal.stockId && r.stockItem?.id === itemModal.stockId) return false;
+          if (itemModal.productId && r.product?.id === itemModal.productId) return false;
+        }
+        return true;
+      });
+      if (isDuplicate) {
         return emit("notify", { text: "هذه السلعة موجودة بالفعل في القائمة.", type: "err" });
       }
 
@@ -898,9 +996,10 @@ export const CafeSetup = {
             finalStockId = newStock.id;
           }
         } else if (itemModal.stockId) {
+          // توحيد الاسم مع الإيقاف حتى لا يبقى صف مخزن موقوف باسم قديم ظاهراً في القائمة
           const { error: stOffErr } = await supabase
             .from("stock_items")
-            .update({ active: false, updated_at: new Date(Date.now() - 8000).toISOString() })
+            .update({ name: cleanName, active: false, updated_at: nowIso })
             .eq("id", itemModal.stockId)
             .eq("cafe_id", cid);
           if (stOffErr) throw stOffErr;
@@ -945,12 +1044,14 @@ export const CafeSetup = {
             if (pInsErr) throw pInsErr;
           }
         } else if (targetProduct) {
+          // ضبط stock_deduct_qty = 0 صراحةً للتمييز الحتمي بين «للمخزن فقط» و«موقوفة مؤقتاً»
           const { error: pOffErr } = await supabase
             .from("products")
             .update({
               stock_item_id: finalStockId,
+              stock_deduct_qty: 0,
               active: false,
-              updated_at: new Date(Date.now() - 8000).toISOString(),
+              updated_at: nowIso,
             })
             .eq("id", targetProduct.id)
             .eq("cafe_id", cid);
@@ -959,19 +1060,25 @@ export const CafeSetup = {
 
         if (keepOpen === true && !itemModal.isEdit) {
           emit("notify", { text: `تمت إضافة «${cleanName}» — أضف السلعة التالية.`, type: "ok" });
+          itemModal.stockId = null;
+          itemModal.productId = null;
           itemModal.name = "";
           itemModal.priceText = "";
           itemModal.countMode = "unit";
           itemModal.packSize = 12;
-          itemModal.unit = "قطعة";
           itemModal.packLabel = "ستيكة";
+          itemModal.unit = itemModal.isSellable ? "قطعة" : "كغ";
+          itemModal.category = itemModal.isSellable
+            ? (itemModal.inStock ? "ماء ومشروبات باردة" : "قهوة ومشروبات ساخنة")
+            : "مواد استهلاك";
+          itemModal.lowThreshold = 5;
         } else {
           itemModal.open = false;
           emit("notify", { text: itemModal.isEdit ? "تم حفظ التعديل بنجاح." : `تمت إضافة «${cleanName}» بنجاح.`, type: "ok" });
         }
         emit("saved");
       } catch (e) {
-        emit("notify", { text: translateError(e), type: "err" });
+        emit("notify", { text: recordSetupError("cafe-setup:saveItem", e), type: "err" });
       } finally {
         busy.value = false;
       }
@@ -1000,11 +1107,19 @@ export const CafeSetup = {
             .eq("id", row.product.id)
             .eq("cafe_id", cid);
           if (pErr) throw pErr;
+        } else if (row.product && row.kind === "stock_only" && Number(row.product.stock_deduct_qty || 0) > 0) {
+          // تطبيع السلع المحوّلة سابقاً لـ «مخزن فقط» حتى تبقى ثابتة عند الإيقاف والتفعيل
+          const { error: pNormErr } = await supabase
+            .from("products")
+            .update({ stock_deduct_qty: 0, active: false, updated_at: nowIso })
+            .eq("id", row.product.id)
+            .eq("cafe_id", cid);
+          if (pNormErr) throw pNormErr;
         }
         emit("notify", { text: nextActive ? "تم التفعيل بنجاح." : "تم الإيقاف بنجاح.", type: "ok" });
         emit("saved");
       } catch (e) {
-        emit("notify", { text: translateError(e), type: "err" });
+        emit("notify", { text: recordSetupError("cafe-setup:toggleActive", e), type: "err" });
       } finally {
         busy.value = false;
       }
@@ -1020,11 +1135,22 @@ export const CafeSetup = {
 
     expose({ closeTopModal });
 
+    // إعادة المزامنة الكاملة عند تغيّر المقهى فقط
     watch(
-      () => [props.cafe?.id, props.cafe?.settings, props.products, props.stockItems],
+      () => props.cafe?.id,
       () => {
         if (!hasStock.value) activeSection.value = "catalog";
+        coffeeDirty.value = false;
         syncCoffeeFromProps();
+      }
+    );
+
+    // تحديث نموذج القهوة من الخلفية فقط إذا لم تكن هناك تعديلات غير محفوظة
+    watch(
+      () => [props.cafe?.settings, props.products, props.stockItems],
+      () => {
+        if (!hasStock.value) activeSection.value = "catalog";
+        if (!coffeeDirty.value) syncCoffeeFromProps();
       }
     );
 
@@ -1054,6 +1180,7 @@ export const CafeSetup = {
       formatMi,
       inputToMi,
       formatSpacedIntInput,
+      markCoffeeDirty,
       addPresetCoffeeType,
       addBlankCoffeeType,
       removeCoffeeType,
@@ -1093,7 +1220,7 @@ export const CafeSetup = {
         </button>
       </div>
 
-      <!-- ==================== 1. البنّ والقهوة والكوب الورقي (كما هي) ==================== -->
+      <!-- ==================== 1. البنّ والقهوة والكوب الورقي ==================== -->
       <div v-if="hasStock && activeSection === 'coffee'" class="card">
         <h3 style="margin:0 0 4px;">☕ البنّ والقهوة والكوب الورقي</h3>
         <p class="muted" style="margin:0 0 12px; font-size:0.79rem;">
@@ -1111,7 +1238,7 @@ export const CafeSetup = {
                 class="cc-chip cc-tap num-ltr"
                 :class="{ active: Number(coffeeForm.yieldPerKg) === y }"
                 :disabled="!canWrite"
-                @click="coffeeForm.yieldPerKg = y"
+                @click="coffeeForm.yieldPerKg = y; markCoffeeDirty()"
               >
                 {{ y }}
               </button>
@@ -1123,6 +1250,7 @@ export const CafeSetup = {
                 max="500"
                 step="1"
                 v-model.number="coffeeForm.yieldPerKg"
+                @input="markCoffeeDirty"
                 :disabled="!canWrite"
                 class="ltr"
                 style="text-align:center; font-weight:800; flex:1;"
@@ -1141,7 +1269,7 @@ export const CafeSetup = {
                 class="cc-seg-btn cc-tap"
                 :class="{ active: coffeeForm.pricingMode === 'weight_unified' }"
                 :disabled="!canWrite"
-                @click="coffeeForm.pricingMode = 'weight_unified'"
+                @click="coffeeForm.pricingMode = 'weight_unified'; markCoffeeDirty()"
               >
                 نفس الثمن للكل
               </button>
@@ -1150,7 +1278,7 @@ export const CafeSetup = {
                 class="cc-seg-btn cc-tap"
                 :class="{ active: coffeeForm.pricingMode === 'weight_split' }"
                 :disabled="!canWrite"
-                @click="coffeeForm.pricingMode = 'weight_split'"
+                @click="coffeeForm.pricingMode = 'weight_split'; markCoffeeDirty()"
               >
                 حسب النوع
               </button>
@@ -1168,7 +1296,7 @@ export const CafeSetup = {
                   class="cc-chip cc-tap num-ltr"
                   :class="{ active: coffeeForm.unifiedPriceText === formatMi(pr) }"
                   :disabled="!canWrite"
-                  @click="coffeeForm.unifiedPriceText = formatMi(pr)"
+                  @click="coffeeForm.unifiedPriceText = formatMi(pr); markCoffeeDirty()"
                 >
                   {{ formatMi(pr) }}
                 </button>
@@ -1177,7 +1305,7 @@ export const CafeSetup = {
                 type="tel"
                 inputmode="numeric"
                 :value="coffeeForm.unifiedPriceText"
-                @input="coffeeForm.unifiedPriceText = formatSpacedIntInput($event.target.value)"
+                @input="coffeeForm.unifiedPriceText = formatSpacedIntInput($event.target.value); markCoffeeDirty()"
                 :disabled="!canWrite"
                 class="ltr"
                 style="text-align:center; font-weight:800; background:#fff;"
@@ -1199,6 +1327,7 @@ export const CafeSetup = {
                   <input
                     type="text"
                     v-model.trim="row.name"
+                    @input="markCoffeeDirty"
                     :disabled="!canWrite"
                     maxlength="50"
                     placeholder="اسم النوع (مثلاً: إكسبراس)"
@@ -1208,7 +1337,7 @@ export const CafeSetup = {
                     type="tel"
                     inputmode="numeric"
                     :value="row.priceText"
-                    @input="row.priceText = formatSpacedIntInput($event.target.value)"
+                    @input="row.priceText = formatSpacedIntInput($event.target.value); markCoffeeDirty()"
                     :disabled="!canWrite"
                     class="ltr"
                     placeholder="مي"
@@ -1230,7 +1359,7 @@ export const CafeSetup = {
                   :class="{ active: coffeeForm.baseIndex === idx }"
                   :disabled="!canWrite"
                   style="padding:3px 8px; font-size:0.74rem;"
-                  @click="coffeeForm.baseIndex = idx"
+                  @click="coffeeForm.baseIndex = idx; markCoffeeDirty()"
                 >
                   {{ coffeeForm.baseIndex === idx ? '★ النوع الأساسي (تلقائي من الميزان)' : 'تعيين كنوع أساسي' }}
                 </button>
@@ -1267,7 +1396,7 @@ export const CafeSetup = {
                 class="cc-seg-btn cc-tap"
                 :class="{ active: !coffeeForm.gobeletEnabled }"
                 :disabled="!canWrite"
-                @click="coffeeForm.gobeletEnabled = false"
+                @click="coffeeForm.gobeletEnabled = false; markCoffeeDirty()"
               >
                 لا يُحسب
               </button>
@@ -1276,7 +1405,7 @@ export const CafeSetup = {
                 class="cc-seg-btn cc-tap"
                 :class="{ active: coffeeForm.gobeletEnabled }"
                 :disabled="!canWrite"
-                @click="coffeeForm.gobeletEnabled = true"
+                @click="coffeeForm.gobeletEnabled = true; markCoffeeDirty()"
               >
                 يُحسب ثمنه
               </button>
@@ -1291,7 +1420,7 @@ export const CafeSetup = {
                   class="cc-chip cc-tap num-ltr"
                   :class="{ active: coffeeForm.gobeletPriceText === formatMi(pr) }"
                   :disabled="!canWrite"
-                  @click="coffeeForm.gobeletPriceText = formatMi(pr)"
+                  @click="coffeeForm.gobeletPriceText = formatMi(pr); markCoffeeDirty()"
                 >
                   {{ formatMi(pr) }}
                 </button>
@@ -1303,7 +1432,7 @@ export const CafeSetup = {
                     type="tel"
                     inputmode="numeric"
                     :value="coffeeForm.gobeletPriceText"
-                    @input="coffeeForm.gobeletPriceText = formatSpacedIntInput($event.target.value)"
+                    @input="coffeeForm.gobeletPriceText = formatSpacedIntInput($event.target.value); markCoffeeDirty()"
                     :disabled="!canWrite"
                     class="ltr"
                     style="text-align:center; font-weight:800; background:#fff;"
@@ -1317,6 +1446,7 @@ export const CafeSetup = {
                     min="1"
                     max="10000"
                     v-model.number="coffeeForm.gobeletPackSize"
+                    @input="markCoffeeDirty"
                     :disabled="!canWrite"
                     class="ltr"
                     style="text-align:center; font-weight:800; background:#fff;"
@@ -1600,7 +1730,7 @@ export const CafeSetup = {
                   />
                 </div>
                 <div class="cc-q-hint">
-                  عند الوردية أو الفاتورة تختار بحريّتك الإدخال بالقطعة أو بالستيكة.
+                  عند الوردية أو الفاتورة يضاف +1 ستيكة بضغطة واحدة أو بالقطعة بحرّيتك.
                 </div>
               </div>
 
