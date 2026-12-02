@@ -3,12 +3,13 @@
 // 2 Clear Tabs:
 //   1) ☕ القهوة (Dosage, Unified/Split Pricing, Paper Cup)
 //   2) 📋 سلع المقهى (Unified catalog + 2-question modal + Unit/Pack/Bottle)
+// - Hides stock balances when opened by super_admin
 // - Disables gobelet stock item when paper cup is turned off
 // - Deterministic stock_deduct_qty check (replaces fragile timestamp diff)
 // - Protects standalone coffee products & prevents hidden catalog entries
 // - Duplicate name validation (add/edit + split coffee types)
 // - Protects unsaved coffee edits from background refreshes (coffeeDirty)
-// - Unified error tracking (cafeId + role + screen + _logged guard)
+// - Double-tap guards (busy) + unified error tracking (_logged guard)
 // =====================================================================
 
 import {
@@ -337,7 +338,7 @@ export const CafeSetup = {
     };
 
     const saveCoffeeSettings = async () => {
-      if (!props.cafe?.id || !props.canWrite) return;
+      if (!props.cafe?.id || !props.canWrite || busy.value) return;
 
       const yieldVal = Math.max(20, Math.min(500, Math.round(Number(coffeeForm.yieldPerKg || 80))));
       coffeeForm.yieldPerKg = yieldVal;
@@ -882,7 +883,7 @@ export const CafeSetup = {
     };
 
     const saveItemModal = async (keepOpen = false) => {
-      if (!props.cafe?.id || !props.canWrite) return;
+      if (!props.cafe?.id || !props.canWrite || busy.value) return;
       const cleanName = String(itemModal.name || "").trim();
       if (!cleanName) return emit("notify", { text: "اكتب اسم السلعة أولاً.", type: "err" });
 
@@ -896,7 +897,7 @@ export const CafeSetup = {
         (
           isGobeletItem({ name: cleanName }) ||
           isCoffeeBeanStockItem({ name: cleanName }) ||
-          (!itemModal.isEdit && isLikelyCoffeeProduct({ name: cleanName }))
+          isLikelyCoffeeProduct({ name: cleanName })
         )
       ) {
         return emit("notify", {
@@ -1085,7 +1086,7 @@ export const CafeSetup = {
     };
 
     const toggleRowActive = async (row) => {
-      if (!props.canWrite || !row) return;
+      if (!props.canWrite || !row || busy.value) return;
       const nextActive = !row.active;
       const nowIso = new Date().toISOString();
       const cid = props.cafe.id;
@@ -1528,7 +1529,9 @@ export const CafeSetup = {
                   <template v-else>
                     بالـ {{ row.unit }}
                   </template>
-                  • الرصيد: <strong class="num-ltr">{{ row.currentQty }}</strong> {{ row.unit }}
+                  <template v-if="role !== 'super_admin'">
+                    • الرصيد: <strong class="num-ltr">{{ row.currentQty }}</strong> {{ row.unit }}
+                  </template>
                 </template>
                 <template v-else>
                   تُحسب بالعدد فقط في المحاسبة
