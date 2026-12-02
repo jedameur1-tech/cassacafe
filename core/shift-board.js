@@ -1,14 +1,12 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
-// - 3 Steps: Opening (Local) -> Closing & Refills -> Accounting
-// - Free Unit / Pack toggle for pack-based stock items (safe reset on switch)
-// - worker_owner: Half Day | Full Day (auto slot allocation)
-// - two_workers: Morning | Evening | Full Day
-// - Auto-advance to next available date when day is already full
-// - Guards against missing closing counts, duplicate expense overwrites,
-//   discontinued products on reopened shifts, and cross-month owner slots
-// - Debounced localStorage writes (lightweight for low-memory devices)
-// - Full screen + cafeId error logging with duplicate prevention (_logged)
+// - Worker sees clean guided steps (no distracting top jump bar)
+// - Mixed pack + loose unit counting via one-tap (+1 pack) button & live breakdown
+// - Zero-gram coffee closing preserved ("0" instead of empty), opening clears at 0
+// - Optional short reason for miscellaneous daily expenses
+// - Reopened-shift shortcut to edit stock/coffee counts directly
+// - Debounced localStorage writes + safe cancelPendingDraftSave on clearDraft
+// - Full screen + cafeId error logging with _logged duplicate guard & slot timeout
 // =====================================================================
 
 import {
@@ -155,31 +153,17 @@ function injectShiftBoardStyles() {
       font-family: inherit;
       touch-action: manipulation;
     }
-    .cc-sb-unit-toggle {
-      display: inline-grid;
-      grid-template-columns: auto auto;
-      background: #e5e7eb;
-      padding: 2px;
-      border-radius: 9px;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    .cc-sb-unit-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 0.72rem;
+    .cc-sb-pack-btn {
+      border: 1px solid #99f6e4;
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 0.74rem;
       font-weight: 800;
       font-family: inherit;
-      padding: 4px 8px;
-      border-radius: 7px;
       white-space: nowrap;
       touch-action: manipulation;
-    }
-    .cc-sb-unit-btn.active {
-      background: var(--surface);
-      color: var(--primary-dark);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     }
     .cc-sb-split-row {
       background: #fff;
@@ -240,6 +224,20 @@ function injectShiftBoardStyles() {
   document.head.appendChild(style);
 }
 
+// تطبيع إدخال الأعداد مع الحفاظ على الصفر "0" وتقييد الطول بـ 9 خانات
+function formatCountInput(rawVal) {
+  const digits = String(rawVal ?? "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "")
+    .slice(0, 9);
+  if (!digits) return "";
+  const n = parseInt(digits, 10);
+  if (!Number.isFinite(n)) return "";
+  if (n === 0) return "0";
+  return formatSpacedIntInput(String(n));
+}
+
 function addDaysIso(isoDate, deltaDays) {
   const parts = String(isoDate || "").trim().split("-").map(Number);
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return "";
@@ -274,6 +272,14 @@ function resolvePackLabel(st) {
   const unit = String(st?.unit || "").trim();
   if (lbl && lbl !== unit) return lbl;
   return "ستيكة";
+}
+
+function formatPackBreakdown(qty, packSize, packLabel, unit) {
+  const n = Math.max(0, Math.round(Number(qty || 0)));
+  if (packSize <= 1 || n < packSize) return "";
+  const packs = Math.floor(n / packSize);
+  const rem = n % packSize;
+  return rem > 0 ? `${packs} ${packLabel} + ${rem} ${unit}` : `${packs} ${packLabel}`;
 }
 
 let sharedAudioCtx = null;
@@ -338,14 +344,13 @@ export const ShiftBoard = {
     const oldPriceByProduct = reactive({});
     const expenses = ref([]);
     const unclassifiedExpText = ref("");
+    const unclassifiedExpLabel = ref("");
 
     const handoverState = reactive({
       lockedOpening: false,
       startedAt: "",
       opening: {},
       closing: {},
-      openingUnitMode: {},
-      closingUnitMode: {},
       refills: {},
       coffeeOpening: "",
       coffeeClosing: "",
@@ -378,7 +383,7 @@ export const ShiftBoard = {
     const confirmIncompleteAck = ref(false);
     const resetConfirmOpen = ref(false);
 
-    // تسجيل جميع الأخطاء مع منع الازدواجية عبر _logged
+    // تسجيل الأخطاء مع منع الازدواجية عبر _logged
     const recordBoardError = (screen, err) => {
       const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
       if (!alreadyLogged) {
@@ -593,14 +598,12 @@ export const ShiftBoard = {
       return v > 0 && v < 50;
     });
 
-    // ===== حساب بقية المواد المعدودة (بالقطعة أو بالستيكة) =====
+    // ===== حساب بقية المواد المعدودة (الوحدة الأساسية + زر ستيكة سريع) =====
     const handoverRows = computed(() =>
       shiftCountSplit.value.countable.map(({ product, stockItem }) => {
         const packSize = Math.max(1, Number(stockItem?.pack_size || 1));
         const hasPack = packSize > 1;
         const packLabel = resolvePackLabel(stockItem);
-        const openPackMode = hasPack && handoverState.openingUnitMode[product.id] === "pack";
-        const closePackMode = hasPack && handoverState.closingUnitMode[product.id] === "pack";
 
         const rawOpen = String(handoverState.opening[product.id] ?? "").trim();
         const rawClose = String(handoverState.closing[product.id] ?? "").trim();
@@ -608,10 +611,8 @@ export const ShiftBoard = {
         const hasClosing = rawClose !== "";
         const hasBoth = hasOpening && hasClosing;
 
-        const openEntered = hasOpening ? inputToMi(rawOpen) : 0;
-        const closeEntered = hasClosing ? inputToMi(rawClose) : 0;
-        const openVal = openEntered * (openPackMode ? packSize : 1);
-        const closeVal = closeEntered * (closePackMode ? packSize : 1);
+        const openVal = hasOpening ? inputToMi(rawOpen) : 0;
+        const closeVal = hasClosing ? inputToMi(rawClose) : 0;
 
         const added = (handoverState.refills[product.id] || []).reduce(
           (sum, r) => sum + Math.max(0, Number(r.qty || 0)),
@@ -627,15 +628,13 @@ export const ShiftBoard = {
           packSize,
           hasPack,
           packLabel,
-          openPackMode,
-          closePackMode,
           hasOpening,
           hasClosing,
           hasBoth,
-          openEntered,
-          closeEntered,
           openVal,
           closeVal,
+          openBreakdown: hasPack ? formatPackBreakdown(openVal, packSize, packLabel, stockItem.unit) : "",
+          closeBreakdown: hasPack ? formatPackBreakdown(closeVal, packSize, packLabel, stockItem.unit) : "",
           added,
           consumed,
           isInvalid,
@@ -661,12 +660,12 @@ export const ShiftBoard = {
       const list = [];
       if (coffeeConfig.value.active) {
         const cs = coffeeSummary.value;
-        if ((cs.hasOpening || cs.refillVal > 0) && !cs.hasClosing) {
+        if ((cs.openVal > 0 || cs.refillVal > 0) && !cs.hasClosing) {
           list.push(coffeeConfig.value.stockItem?.name || "بن قهوة");
         }
       }
       for (const row of handoverRows.value) {
-        if ((row.hasOpening || row.added > 0) && !row.hasClosing) {
+        if ((row.openVal > 0 || row.added > 0) && !row.hasClosing) {
           list.push(row.product.name);
         }
       }
@@ -838,8 +837,6 @@ export const ShiftBoard = {
               startedAt: handoverState.startedAt,
               opening: { ...handoverState.opening },
               closing: { ...handoverState.closing },
-              openingUnitMode: { ...handoverState.openingUnitMode },
-              closingUnitMode: { ...handoverState.closingUnitMode },
               refills: handoverState.refills || {},
               coffeeOpening: handoverState.coffeeOpening,
               coffeeClosing: handoverState.coffeeClosing,
@@ -887,6 +884,7 @@ export const ShiftBoard = {
       Object.keys(oldPriceByProduct).forEach((k) => delete oldPriceByProduct[k]);
       expenses.value = [];
       unclassifiedExpText.value = "";
+      unclassifiedExpLabel.value = "";
       shiftNote.value = "";
       selectedWorkerId.value = "";
       reopenShiftId.value = null;
@@ -899,8 +897,6 @@ export const ShiftBoard = {
       handoverState.startedAt = "";
       handoverState.opening = {};
       handoverState.closing = {};
-      handoverState.openingUnitMode = {};
-      handoverState.closingUnitMode = {};
       handoverState.refills = {};
       handoverState.coffeeOpening = "";
       handoverState.coffeeClosing = "";
@@ -914,6 +910,7 @@ export const ShiftBoard = {
 
     const clearDraft = () => {
       resetLocalFields();
+      cancelPendingDraftSave();
       const k = draftKey();
       if (k) {
         try { localStorage.removeItem(k); } catch { /* ignore */ }
@@ -985,8 +982,6 @@ export const ShiftBoard = {
             handoverState.startedAt = d.handoverState.startedAt || "";
             handoverState.opening = { ...(d.handoverState.opening || {}) };
             handoverState.closing = { ...(d.handoverState.closing || {}) };
-            handoverState.openingUnitMode = { ...(d.handoverState.openingUnitMode || {}) };
-            handoverState.closingUnitMode = { ...(d.handoverState.closingUnitMode || {}) };
             handoverState.refills = d.handoverState.refills && typeof d.handoverState.refills === "object"
               ? d.handoverState.refills
               : {};
@@ -1010,19 +1005,22 @@ export const ShiftBoard = {
     };
 
     const loadOwnerRemoteSlots = async (targetDate = workDate.value) => {
-      if (!isOwner.value || !props.cafe?.id || !targetDate) return;
+      if (!isOwner.value || !props.cafe?.id || !targetDate || !navigator.onLine) return;
       if (isOwnerDateInLoadedMonth(targetDate)) {
         ownerRemoteDate.value = "";
         ownerRemoteSlots.value = [];
         return;
       }
       const reqId = ++slotsReqSeq;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15_000);
       try {
-        const { data, error } = await supabase
+        const q = supabase
           .from("daily_shifts")
           .select("shift_type")
           .eq("cafe_id", props.cafe.id)
           .eq("work_date", targetDate);
+        const { data, error } = await (q.abortSignal ? q.abortSignal(controller.signal) : q);
         if (error) throw error;
         if (reqId !== slotsReqSeq || workDate.value !== targetDate) return;
         ownerRemoteDate.value = targetDate;
@@ -1031,22 +1029,27 @@ export const ShiftBoard = {
           pickDefaultShiftType();
         }
       } catch (e) {
-        recordBoardError("shift-board:ownerSlots", e);
+        if (e?.name !== "AbortError") {
+          recordBoardError("shift-board:ownerSlots", e);
+        }
         if (reqId === slotsReqSeq && workDate.value === targetDate) {
           ownerRemoteDate.value = targetDate;
           ownerRemoteSlots.value = [];
         }
+      } finally {
+        clearTimeout(timer);
       }
     };
 
     const loadWorkerTakenSlots = async () => {
-      if (!isWorker.value || !props.cafe?.id || !workDate.value) return;
+      if (!isWorker.value || !props.cafe?.id || !workDate.value || !navigator.onLine) return;
       const targetDate = workDate.value;
       const reqId = ++slotsReqSeq;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15_000);
       try {
-        const { data, error } = await supabase.rpc("get_day_taken_slots", {
-          p_work_date: targetDate,
-        });
+        const q = supabase.rpc("get_day_taken_slots", { p_work_date: targetDate });
+        const { data, error } = await (q.abortSignal ? q.abortSignal(controller.signal) : q);
         if (error) throw error;
         if (reqId !== slotsReqSeq || workDate.value !== targetDate) return;
         workerTakenSlots.value = Array.isArray(data) ? data : [];
@@ -1055,10 +1058,14 @@ export const ShiftBoard = {
           if (free) shiftType.value = free.val;
         }
       } catch (e) {
-        recordBoardError("shift-board:workerSlots", e);
+        if (e?.name !== "AbortError") {
+          recordBoardError("shift-board:workerSlots", e);
+        }
         if (reqId === slotsReqSeq && workDate.value === targetDate) {
           workerTakenSlots.value = [];
         }
+      } finally {
+        clearTimeout(timer);
       }
     };
 
@@ -1091,7 +1098,7 @@ export const ShiftBoard = {
     const saveOpeningAndNext = () => {
       if (!hasAnyOpeningInput.value) {
         return emit("notify", {
-          text: "أدخل المستلم لمادة واحدة على الأقل، أو انتقل لتبويب «3. المحاسبة» مباشرة.",
+          text: "أدخل المستلم لمادة واحدة على الأقل (أو اضغط «تخطّي الجرد» بالأسفل).",
           type: "err",
         });
       }
@@ -1206,9 +1213,10 @@ export const ShiftBoard = {
       emit("notify", { text: "تم البدء بوردية اليوم الجديد.", type: "ok" });
     };
 
+    // يحفظ الصفر "0" في الباقي، ويفرّغ المستلم عند الرجوع للصفر بالزر
     const onCoffeeWeightInput = (field, rawVal) => {
-      handoverState[field] = formatSpacedIntInput(rawVal);
-      if (field === "coffeeOpening" && !handoverState.startedAt) {
+      handoverState[field] = formatCountInput(rawVal);
+      if (field === "coffeeOpening" && handoverState[field] !== "" && !handoverState.startedAt) {
         handoverState.startedAt = new Date(getServerNowMs()).toISOString();
       }
       resetTxId();
@@ -1217,7 +1225,11 @@ export const ShiftBoard = {
     const bumpCoffeeWeight = (field, delta) => {
       const cur = inputToMi(handoverState[field] ?? "");
       const next = Math.max(0, cur + delta);
-      onCoffeeWeightInput(field, next > 0 ? String(next) : "");
+      if (field === "coffeeOpening" && next === 0) {
+        onCoffeeWeightInput(field, "");
+        return;
+      }
+      onCoffeeWeightInput(field, String(next));
     };
 
     const changeSplitCoffeeQty = (prodId, delta) => {
@@ -1235,22 +1247,9 @@ export const ShiftBoard = {
       resetTxId();
     };
 
-    const setHandoverUnitMode = (side, prodId, mode) => {
-      const nextMode = mode === "pack" ? "pack" : "unit";
-      const mapKey = side === "opening" ? "openingUnitMode" : "closingUnitMode";
-      const prevMode = handoverState[mapKey][prodId] === "pack" ? "pack" : "unit";
-      if (prevMode === nextMode) return;
-      handoverState[mapKey][prodId] = nextMode;
-      if (String(handoverState[side][prodId] ?? "").trim() !== "") {
-        handoverState[side][prodId] = "";
-        emit("notify", { text: "تم تغيير الوحدة — أعد إدخال العدد بالوحدة الجديدة.", type: "ok" });
-      }
-      resetTxId();
-    };
-
     const onHandoverInput = (side, prodId, rawVal) => {
-      handoverState[side][prodId] = formatSpacedIntInput(rawVal);
-      if (side === "opening" && !handoverState.startedAt) {
+      handoverState[side][prodId] = formatCountInput(rawVal);
+      if (side === "opening" && handoverState[side][prodId] !== "" && !handoverState.startedAt) {
         handoverState.startedAt = new Date(getServerNowMs()).toISOString();
       }
       resetTxId();
@@ -1258,7 +1257,12 @@ export const ShiftBoard = {
 
     const bumpHandoverVal = (side, prodId, delta) => {
       const cur = inputToMi(handoverState[side][prodId] ?? "");
-      onHandoverInput(side, prodId, String(Math.max(0, cur + delta)));
+      const next = Math.max(0, cur + delta);
+      if (side === "opening" && next === 0) {
+        onHandoverInput(side, prodId, "");
+        return;
+      }
+      onHandoverInput(side, prodId, String(next));
     };
 
     const refillModalLog = computed(() => {
@@ -1427,8 +1431,10 @@ export const ShiftBoard = {
     const addUnclassifiedExpense = () => {
       const amt = inputToMi(unclassifiedExpText.value);
       if (amt <= 0) return emit("notify", { text: "أدخل المبلغ بالمليم أولاً.", type: "err" });
-      expenses.value.push({ label: "مصروف غير مصنف", amount_mi: amt, time: currentTimeHHMM() });
+      const label = String(unclassifiedExpLabel.value || "").trim() || "مصروف آخر";
+      expenses.value.push({ label, amount_mi: amt, time: currentTimeHHMM() });
       unclassifiedExpText.value = "";
+      unclassifiedExpLabel.value = "";
       playFeedbackTone(true);
       resetTxId();
     };
@@ -1476,17 +1482,15 @@ export const ShiftBoard = {
           handoverState.startedAt = rs.handover_data.started_at || "";
           if (rs.handover_data.coffee) {
             const c = rs.handover_data.coffee;
-            handoverState.coffeeOpening = formatMi(c.opening_grams);
-            handoverState.coffeeClosing = formatMi(c.closing_grams);
+            handoverState.coffeeOpening = formatCountInput(c.opening_grams);
+            handoverState.coffeeClosing = formatCountInput(c.closing_grams);
             handoverState.coffeeRefills = Array.isArray(c.refills_log) ? [...c.refills_log] : [];
           }
           if (Array.isArray(rs.handover_data.items)) {
             for (const item of rs.handover_data.items) {
               if (item.product_id) {
-                handoverState.opening[item.product_id] = formatMi(item.opening_qty);
-                handoverState.closing[item.product_id] = formatMi(item.closing_qty);
-                handoverState.openingUnitMode[item.product_id] = "unit";
-                handoverState.closingUnitMode[item.product_id] = "unit";
+                handoverState.opening[item.product_id] = formatCountInput(item.opening_qty);
+                handoverState.closing[item.product_id] = formatCountInput(item.closing_qty);
                 if (Array.isArray(item.refills_log) && item.refills_log.length) {
                   handoverState.refills[item.product_id] = [...item.refills_log];
                 }
@@ -1720,7 +1724,6 @@ export const ShiftBoard = {
       isEditingReopen: () => Boolean(reopenShiftId.value),
     });
 
-    // لا يعيد تحميل المسوّدة إلا عند تغيّر المقهى أو العامل فعلياً
     watch(
       () => `${props.cafe?.id || ""}|${props.member?.id || ""}`,
       () => {
@@ -1804,6 +1807,7 @@ export const ShiftBoard = {
       qtyByProduct,
       expenses,
       unclassifiedExpText,
+      unclassifiedExpLabel,
       recordedSalesList,
       salesTotalMi,
       expensesTotalMi,
@@ -1840,7 +1844,6 @@ export const ShiftBoard = {
       bumpCoffeeWeight,
       changeSplitCoffeeQty,
       setSplitCoffeeQty,
-      setHandoverUnitMode,
       onHandoverInput,
       bumpHandoverVal,
       openCoffeeRefillModal,
@@ -1872,9 +1875,19 @@ export const ShiftBoard = {
     <div>
       <!-- شريط تعديل يومية مُعاد فتحها -->
       <div v-if="reopenShiftId" class="cc-alert">
-        <div class="row">
+        <div class="row" style="gap:6px;">
           <strong>تعديل يومية مُعاد فتحها (<bdi class="num-ltr">{{ workDate }}</bdi>)</strong>
-          <button type="button" class="btn btn-sm btn-outline" @click="cancelReopenEdit">إلغاء</button>
+          <div class="row" style="gap:5px;">
+            <button
+              v-if="hasHandoverSection && viewStep === 3"
+              type="button"
+              class="btn btn-sm btn-primary"
+              @click="goToStep(2)"
+            >
+              تعديل الجرد
+            </button>
+            <button type="button" class="btn btn-sm btn-outline" @click="cancelReopenEdit">إلغاء</button>
+          </div>
         </div>
       </div>
 
@@ -1886,8 +1899,8 @@ export const ShiftBoard = {
         </div>
       </div>
 
-      <!-- شريط المراحل الـ 3 (يظهر عند وجود سلع جرد / بنّ) -->
-      <div v-if="hasHandoverSection" class="cc-sb-wizard">
+      <!-- شريط المراحل الـ 3 (يظهر للمالك فقط؛ العامل يتنقّل تسلسلياً بالأزرار السفلية) -->
+      <div v-if="hasHandoverSection && isOwner" class="cc-sb-wizard">
         <button
           type="button"
           class="cc-sb-step-btn cc-tap"
@@ -2034,7 +2047,7 @@ export const ShiftBoard = {
             <div>
               <strong style="font-size:0.98rem;">📦 بداية الوردية (المستلم)</strong>
               <div class="muted" style="font-size:0.76rem;">
-                أدخل ما استلمته الآن في بداية العمل ثم اضغط حفظ
+                أدخل ما استلمته في بداية العمل ثم اضغط حفظ
               </div>
             </div>
             <span class="cc-sb-local-tag">💾 ذاكرة الهاتف</span>
@@ -2046,7 +2059,7 @@ export const ShiftBoard = {
                 ☕ {{ coffeeConfig.stockItem?.name || 'بن قهوة' }} (بالغرام)
               </strong>
               <div class="muted" style="font-size:0.74rem;">
-                الدوزة: <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ
+                الدوزة: <strong class="num-ltr">{{ coffeeConfig.yieldPerKg }}</strong> قهوة / كغ • 1 كغ = <bdi class="num-ltr">1 000</bdi> غ
               </div>
             </div>
 
@@ -2065,6 +2078,7 @@ export const ShiftBoard = {
                 placeholder="مثال: 1 500"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeOpening', 500)">+500</button>
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeOpening', 1000)">+1 كغ</button>
             </div>
 
             <div
@@ -2089,24 +2103,14 @@ export const ShiftBoard = {
                 </div>
               </div>
 
-              <div v-if="row.hasPack" class="cc-sb-unit-toggle">
-                <button
-                  type="button"
-                  class="cc-sb-unit-btn cc-tap"
-                  :class="{ active: !row.openPackMode }"
-                  @click="setHandoverUnitMode('opening', row.product.id, 'unit')"
-                >
-                  {{ row.stockItem.unit }}
-                </button>
-                <button
-                  type="button"
-                  class="cc-sb-unit-btn cc-tap"
-                  :class="{ active: row.openPackMode }"
-                  @click="setHandoverUnitMode('opening', row.product.id, 'pack')"
-                >
-                  {{ row.packLabel }} (×<bdi class="num-ltr">{{ row.packSize }}</bdi>)
-                </button>
-              </div>
+              <button
+                v-if="row.hasPack"
+                type="button"
+                class="cc-sb-pack-btn cc-tap"
+                @click="bumpHandoverVal('opening', row.product.id, row.packSize)"
+              >
+                +1 {{ row.packLabel }} (<bdi class="num-ltr">+{{ row.packSize }}</bdi>)
+              </button>
             </div>
 
             <div class="cc-stepper" style="width:100%;">
@@ -2118,23 +2122,24 @@ export const ShiftBoard = {
                 style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
                 :value="handoverState.opening[row.product.id] ?? ''"
                 @input="onHandoverInput('opening', row.product.id, $event.target.value)"
-                :placeholder="row.openPackMode ? ('عدد الـ ' + row.packLabel) : ('المستلم (' + row.stockItem.unit + ')')"
+                :placeholder="'المستلم (' + row.stockItem.unit + ')'"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('opening', row.product.id, 1)">+1</button>
               <button
+                v-if="!row.hasPack"
                 type="button"
                 class="cc-step-btn plus cc-tap"
-                @click="bumpHandoverVal('opening', row.product.id, row.openPackMode ? 5 : (row.hasPack ? row.packSize : 5))"
+                @click="bumpHandoverVal('opening', row.product.id, 5)"
               >
-                +{{ row.openPackMode ? 5 : (row.hasPack ? row.packSize : 5) }}
+                +5
               </button>
             </div>
 
             <div
-              v-if="row.openPackMode && row.openEntered > 0"
+              v-if="row.openBreakdown"
               style="margin-top:5px; font-size:0.76rem; color:var(--primary-dark); font-weight:700;"
             >
-              = <bdi class="num-ltr">{{ formatMi(row.openVal) }}</bdi> {{ row.stockItem.unit }}
+              = {{ row.openBreakdown }}
             </div>
           </div>
 
@@ -2144,7 +2149,17 @@ export const ShiftBoard = {
             style="min-height:48px; font-size:0.96rem; margin-top:6px;"
             @click="saveOpeningAndNext"
           >
-            💾 حفظ في ذاكرة الهاتف والمتابعة للباقي ⬅
+            💾 حفظ البداية والمتابعة للباقي ⬅
+          </button>
+
+          <button
+            v-if="!hasAnyOpeningInput"
+            type="button"
+            class="btn btn-outline btn-block"
+            style="margin-top:8px; font-size:0.84rem;"
+            @click="goToStep(3)"
+          >
+            تخطّي الجرد ← الانتقال للمحاسبة
           </button>
         </div>
       </template>
@@ -2173,7 +2188,7 @@ export const ShiftBoard = {
           <div style="margin-bottom:10px;">
             <strong style="font-size:0.98rem;">📦 ما بقي في نهاية الوردية</strong>
             <div class="muted" style="font-size:0.76rem;">
-              أدخل الباقي الآن (ويمكنك تسجيل أي «+ تزويد» وصلك أثناء العمل)
+              أدخل الباقي الآن (وسجّل أي «+ تزويد» وصلك أثناء العمل)
             </div>
           </div>
 
@@ -2214,6 +2229,7 @@ export const ShiftBoard = {
                 placeholder="0"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeClosing', 50)">+50</button>
+              <button type="button" class="cc-step-btn plus cc-tap" @click="bumpCoffeeWeight('coffeeClosing', 500)">+500</button>
             </div>
 
             <div
@@ -2234,10 +2250,10 @@ export const ShiftBoard = {
                 </strong>
               </div>
               <div v-else-if="!coffeeSummary.hasOpening" class="muted" style="font-size:0.75rem; color:var(--warn);">
-                لم يُسجّل وزن المستلم في الصفحة 1.
+                لم يُسجّل وزن المستلم في البداية.
               </div>
               <div v-else class="muted" style="font-size:0.75rem;">
-                أدخل الوزن الباقي لحساب عدد القهاوي تلقائياً.
+                أدخل الوزن الباقي (أو 0 إن فرغت المطحنة) لحساب عدد القهاوي تلقائياً.
               </div>
             </div>
           </div>
@@ -2263,28 +2279,6 @@ export const ShiftBoard = {
               </button>
             </div>
 
-            <div v-if="row.hasPack" class="row" style="margin-bottom:6px; gap:6px;">
-              <span class="muted" style="font-size:0.74rem; font-weight:700;">الباقي بـ:</span>
-              <div class="cc-sb-unit-toggle">
-                <button
-                  type="button"
-                  class="cc-sb-unit-btn cc-tap"
-                  :class="{ active: !row.closePackMode }"
-                  @click="setHandoverUnitMode('closing', row.product.id, 'unit')"
-                >
-                  {{ row.stockItem.unit }}
-                </button>
-                <button
-                  type="button"
-                  class="cc-sb-unit-btn cc-tap"
-                  :class="{ active: row.closePackMode }"
-                  @click="setHandoverUnitMode('closing', row.product.id, 'pack')"
-                >
-                  {{ row.packLabel }} (×<bdi class="num-ltr">{{ row.packSize }}</bdi>)
-                </button>
-              </div>
-            </div>
-
             <div class="cc-stepper" style="width:100%;">
               <button type="button" class="cc-step-btn cc-tap" @click="bumpHandoverVal('closing', row.product.id, -1)">-</button>
               <input
@@ -2294,16 +2288,25 @@ export const ShiftBoard = {
                 style="flex:1; background:#fff; font-size:1.05rem; height:40px;"
                 :value="handoverState.closing[row.product.id] ?? ''"
                 @input="onHandoverInput('closing', row.product.id, $event.target.value)"
-                :placeholder="row.closePackMode ? ('الباقي بـ ' + row.packLabel) : ('الباقي (' + row.stockItem.unit + ')')"
+                :placeholder="'الباقي (' + row.stockItem.unit + ')'"
               />
               <button type="button" class="cc-step-btn plus cc-tap" @click="bumpHandoverVal('closing', row.product.id, 1)">+1</button>
+              <button
+                v-if="row.hasPack"
+                type="button"
+                class="cc-sb-pack-btn cc-tap"
+                style="height:40px;"
+                @click="bumpHandoverVal('closing', row.product.id, row.packSize)"
+              >
+                +{{ row.packLabel }}
+              </button>
             </div>
 
             <div
-              v-if="row.closePackMode && row.closeEntered > 0"
+              v-if="row.closeBreakdown"
               style="margin-top:4px; font-size:0.75rem; color:var(--primary-dark); font-weight:700;"
             >
-              الباقي = <bdi class="num-ltr">{{ formatMi(row.closeVal) }}</bdi> {{ row.stockItem.unit }}
+              الباقي = {{ row.closeBreakdown }}
             </div>
 
             <div class="row" style="margin-top:6px; font-size:0.79rem;">
@@ -2570,17 +2573,26 @@ export const ShiftBoard = {
             </button>
           </div>
 
-          <form @submit.prevent="addUnclassifiedExpense" class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
-            <input
-              type="tel"
-              inputmode="numeric"
-              :value="unclassifiedExpText"
-              @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
-              class="ltr"
-              style="flex:1; text-align:center; font-weight:700;"
-              placeholder="مصروف آخر بالمليم..."
-            />
-            <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
+          <form @submit.prevent="addUnclassifiedExpense" style="margin-bottom:6px;">
+            <div class="row" style="gap:6px; flex-wrap:nowrap;">
+              <input
+                type="text"
+                v-model.trim="unclassifiedExpLabel"
+                maxlength="40"
+                style="flex:1.1; min-width:0;"
+                placeholder="السبب (اختياري)..."
+              />
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="unclassifiedExpText"
+                @input="unclassifiedExpText = formatSpacedIntInput($event.target.value)"
+                class="ltr"
+                style="flex:1; min-width:0; text-align:center; font-weight:700;"
+                placeholder="المبلغ (مي)"
+              />
+              <button type="submit" class="btn btn-outline" style="border-color:var(--primary); color:var(--primary-dark); flex-shrink:0;">إضافة</button>
+            </div>
           </form>
 
           <div v-if="!expenses.length" class="muted" style="text-align:center; padding:4px 0; font-size:0.82rem;">
