@@ -44,6 +44,33 @@
       font-weight: 700;
     }
     .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+    .shots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .shot-picker {
+      background: #f8fafc;
+      border: 1.5px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .shot-picker.loaded {
+      border-style: solid;
+      border-color: #0f766e;
+      background: #f0fdfa;
+    }
+    .shot-thumb {
+      width: 100%;
+      max-height: 145px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      display: none;
+    }
+    .shot-picker input[type="file"] { display: none; }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -59,10 +86,12 @@
       width: 100%;
       text-decoration: none;
     }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 9px; }
     .btn-primary { background: #0f766e; color: #fff; }
     .btn-gold { background: #f59e0b; color: #111827; }
     .btn-wa { background: #16a34a; color: #fff; }
     .btn-out { background: #fff; color: #0f766e; border: 1.5px solid #0f766e; }
+    .btn-danger-soft { background: #fee2e2; color: #b91c1c; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -96,8 +125,8 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 10px 0 12px;
-      font-size: 0.88rem;
+      margin: 8px 0;
+      font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -115,9 +144,9 @@
       color: #ffffff !important;
       text-decoration: none;
       border-radius: 16px;
-      padding: 13px 18px;
+      padding: 12px 18px;
       font-weight: 900;
-      font-size: 1.08rem;
+      font-size: 1.05rem;
       width: 100%;
       max-width: 360px;
       box-shadow: 0 8px 24px rgba(34, 197, 94, 0.4);
@@ -191,7 +220,7 @@
       display: none;
       flex-direction: column;
       justify-content: space-between;
-      padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+      padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
       overflow: hidden;
     }
     .reel-overlay.open { display: flex; }
@@ -199,7 +228,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .reel-bars {
       flex: 1;
@@ -239,7 +268,8 @@
       align-items: center;
       text-align: center;
       animation: fadeSlide 0.45s ease;
-      padding: 6px 0;
+      padding: 4px 0;
+      min-height: 0;
     }
     @keyframes fadeSlide {
       from { opacity: 0; transform: translateY(16px); }
@@ -249,25 +279,66 @@
       background: rgba(251, 191, 36, 0.2);
       border: 1.5px solid #fbbf24;
       color: #fef08a;
-      padding: 6px 16px;
+      padding: 5px 15px;
       border-radius: 999px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 800;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .reel-title {
-      font-size: 1.78rem;
+      font-size: 1.72rem;
       font-weight: 900;
-      line-height: 1.36;
-      margin: 0 0 12px;
+      line-height: 1.35;
+      margin: 0 0 10px;
     }
     .reel-sub {
-      font-size: 1.02rem;
-      line-height: 1.62;
+      font-size: 1rem;
+      line-height: 1.58;
       color: #e2e8f0;
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       max-width: 360px;
     }
+    .reel-body.has-shot .reel-pill {
+      margin-bottom: 6px;
+      font-size: 0.8rem;
+      padding: 4px 12px;
+    }
+    .reel-body.has-shot .reel-title {
+      font-size: 1.32rem;
+      margin-bottom: 8px;
+    }
+    .reel-shot-frame {
+      border-radius: 20px;
+      border: 3px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+      overflow: hidden;
+      background: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      max-height: 55vh;
+      max-width: 82vw;
+    }
+    .reel-shot-img {
+      display: block;
+      max-height: 55vh;
+      max-width: 82vw;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      animation: shotZoom 6.5s ease-out forwards;
+    }
+    @keyframes shotZoom {
+      from { transform: scale(1); }
+      to { transform: scale(1.045); }
+    }
+    .reel-shot-caption {
+      margin-top: 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #fef08a;
+    }
+
     .reel-card {
       width: 100%;
       max-width: 360px;
@@ -281,7 +352,7 @@
     .reel-item {
       padding: 8px 0;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       font-weight: 700;
     }
     .reel-item:last-child { border-bottom: none; }
@@ -292,16 +363,17 @@
       align-items: center;
       gap: 8px;
       width: 100%;
+      margin-top: 8px;
     }
     .reel-replay-btn {
       background: rgba(255, 255, 255, 0.15);
       color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.3);
       border-radius: 12px;
-      padding: 8px 18px;
+      padding: 7px 18px;
       font-family: inherit;
       font-weight: 800;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       cursor: pointer;
     }
     .toast-msg {
@@ -313,19 +385,21 @@
       color: #fff;
       padding: 10px 18px;
       border-radius: 999px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 700;
       z-index: 10001;
       display: none;
+      text-align: center;
+      max-width: 90vw;
     }
   </style>
 </head>
 <body>
-  <!-- لوحة التعديل والتحميل (تختفي تلقائياً عند فتح الرابط التفاعلي للزبون ?view=1) -->
+  <!-- لوحة التعديل والتحميل -->
   <div id="editorWrap" class="wrap">
     <div class="card">
       <h1>📢 صانع الإعلانات الصوتية والصور</h1>
-      <p class="muted">أدخل رقم الواتساب وسعر الاشتراك، ثم انسخ رابط العرض الصوتي أو شغّله لتسجيل الشاشة.</p>
+      <p class="muted">أدخل رقمك واختر صورة أو صورتين من تطبيقك ليظهرا داخل الفيديو الصوتي.</p>
 
       <div class="grid2">
         <div>
@@ -348,31 +422,63 @@
       <button type="button" id="tabPosters" class="tab-btn" onclick="switchTab('posters')">🖼️ 3 صور جاهزة</button>
     </div>
 
-    <!-- قسم الفيديو الصوتي والرابط التفاعلي -->
+    <!-- قسم الفيديو الصوتي والصور الحقيقية -->
     <div id="sectionVideo">
       <div class="card">
-        <h3 style="margin:0 0 6px;">🎬 فيديو صوتي تفاعلي + رقم واتساب لامع</h3>
-        <p class="muted">
-          • <strong>لإرساله كرابط تفاعلي (في واتساب أو فيسبوك):</strong> اضغط «نسخ رابط العرض التفاعلي»، وعندما يضغط الزبون على الرقم اللامع ينتقل مباشرةً إلى واتسابك.<br />
-          • <strong>لتحويله إلى فيديو Reels/TikTok:</strong> شغّل مسجّل الشاشة في هاتفك (مع صوت الجهاز) ثم اضغط «تشغيل الفيديو بالصوت».
-        </p>
+        <h3 style="margin:0 0 4px;">📱 صور التطبيق داخل الفيديو (اختياري: صورة أو 2)</h3>
+        <p class="muted">اختر لقطة شاشة أو لقطتين من هاتفك لتظهر داخل إطار هاتف أثناء الشرح الصوتي.</p>
+
+        <div class="shots-grid">
+          <div id="shotBox1" class="shot-picker">
+            <strong style="font-size:0.82rem; color:#0f766e;">صورة 1 (الكاسة / البنّ)</strong>
+            <img id="shot1Preview" class="shot-thumb" alt="معاينة صورة 1" />
+            <input id="shot1File" type="file" accept="image/*" onchange="onShotFileChange(1, this)" />
+            <button type="button" class="btn btn-sm btn-out" onclick="document.getElementById('shot1File').click()">
+              📷 اختر صورة 1
+            </button>
+            <button id="shot1Clear" type="button" class="btn btn-sm btn-danger-soft" style="display:none;" onclick="clearShot(1)">
+              حذف
+            </button>
+          </div>
+
+          <div id="shotBox2" class="shot-picker">
+            <strong style="font-size:0.82rem; color:#0f766e;">صورة 2 (المخزن / الأرباح)</strong>
+            <img id="shot2Preview" class="shot-thumb" alt="معاينة صورة 2" />
+            <input id="shot2File" type="file" accept="image/*" onchange="onShotFileChange(2, this)" />
+            <button type="button" class="btn btn-sm btn-out" onclick="document.getElementById('shot2File').click()">
+              📷 اختر صورة 2
+            </button>
+            <button id="shot2Clear" type="button" class="btn btn-sm btn-danger-soft" style="display:none;" onclick="clearShot(2)">
+              حذف
+            </button>
+          </div>
+        </div>
+
+        <label class="toggle-row" style="margin-top:10px;">
+          <input id="cropToggle" type="checkbox" checked onchange="reprocessAllShots()" />
+          <span>✂️ قصّ شريط المتصفّح وأزرار الهاتف تلقائياً من الصورتين</span>
+        </label>
 
         <label class="toggle-row">
           <input id="voiceToggle" type="checkbox" checked />
           <span>🔊 تفعيل التعليق الصوتي التلقائي للشرح</span>
         </label>
 
-        <div style="display:grid; gap:9px;">
+        <div style="display:grid; gap:9px; margin-top:10px;">
           <button type="button" class="btn btn-primary" onclick="startReel(false)">
-            ▶ تشغيل الفيديو بالصوت (ملء الشاشة)
+            ▶ تشغيل الفيديو بالصوت والصور (ملء الشاشة)
           </button>
           <button type="button" class="btn btn-wa" onclick="copyInteractiveLink()">
             🔗 نسخ رابط العرض التفاعلي للزبائن
           </button>
         </div>
 
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0; text-align:center;">
-          <div class="muted" style="margin-bottom:8px;">معاينة زر الرقم اللامع (جرّب الضغط عليه):</div>
+        <p class="muted" style="margin-top:10px; font-size:0.77rem;">
+          💡 لكي تظهر الصورتان أيضاً في «الرابط التفاعلي» عند الزبون، ارفعهما في المجلد الرئيسي على GitHub باسم <strong dir="ltr">shot1.jpg</strong> و<strong dir="ltr">shot2.jpg</strong>. أما لتسجيل فيديو Reels من هاتفك، فيكفي اختيارهما من معرض هاتفك بالأعلى.
+        </p>
+
+        <div style="margin-top:10px; padding-top:10px; border-top:1px solid #e2e8f0; text-align:center;">
+          <div class="muted" style="margin-bottom:8px;">معاينة زر الواتساب اللامع:</div>
           <a id="previewWaLink" class="wa-shine" href="#" target="_blank" rel="noopener">
             💬 واتساب مباشر: <bdi id="previewWaNum" class="num-ltr" dir="ltr">20&nbsp;000&nbsp;000</bdi>
           </a>
@@ -380,7 +486,7 @@
       </div>
     </div>
 
-    <!-- قسم الصور الـ 3 -->
+    <!-- قسم الصور الـ 3 الجاهزة للتحميل -->
     <div id="sectionPosters" style="display:none;">
       <div class="card poster-box">
         <h3>1. الصورة الرئيسية (للإعلان الأساسي)</h3>
@@ -446,12 +552,17 @@
     const params = new URLSearchParams(window.location.search);
     const isViewerMode = params.get("view") === "1";
 
+    // مخزن الصور الحقيقية المختارة للفيديو (1: الكاسة، 2: المخزن)
+    const rawShots = { 1: "", 2: "" };
+    const processedShots = { 1: "", 2: "" };
+    const blobUrls = { 1: "", 2: "" };
+
     function showToast(txt) {
       const el = document.getElementById("toastMsg");
       el.textContent = txt;
       el.style.display = "block";
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { el.style.display = "none"; }, 2800);
+      showToast._t = setTimeout(() => { el.style.display = "none"; }, 3000);
     }
 
     function escapeHtml(s) {
@@ -514,10 +625,124 @@
       if (t === "posters") renderAllPosters();
     }
 
+    // ==================== معالجة وقصّ صور لقطات الشاشة ====================
+    function processShot(num) {
+      const src = rawShots[num];
+      const shouldCrop = isViewerMode
+        ? params.get("crop") !== "0"
+        : Boolean(document.getElementById("cropToggle").checked);
+
+      const applyResult = (finalSrc) => {
+        processedShots[num] = finalSrc;
+        const imgEl = document.getElementById("shot" + num + "Preview");
+        const clrBtn = document.getElementById("shot" + num + "Clear");
+        const boxEl = document.getElementById("shotBox" + num);
+        if (!imgEl || !clrBtn || !boxEl) return;
+        if (finalSrc) {
+          imgEl.src = finalSrc;
+          imgEl.style.display = "block";
+          clrBtn.style.display = "inline-flex";
+          boxEl.classList.add("loaded");
+        } else {
+          imgEl.removeAttribute("src");
+          imgEl.style.display = "none";
+          clrBtn.style.display = "none";
+          boxEl.classList.remove("loaded");
+        }
+      };
+
+      if (!src) {
+        applyResult("");
+        return;
+      }
+      if (!shouldCrop) {
+        applyResult(src);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          applyResult(src);
+          return;
+        }
+        const topPx = Math.round(h * 0.102);
+        const botPx = Math.round(h * 0.112);
+        const cropH = Math.max(120, h - topPx - botPx);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = cropH;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, topPx, w, cropH, 0, 0, w, cropH);
+        try {
+          applyResult(canvas.toDataURL("image/jpeg", 0.92));
+        } catch (e) {
+          applyResult(src);
+        }
+      };
+      img.onerror = () => applyResult(src);
+      img.src = src;
+    }
+
+    function reprocessAllShots() {
+      processShot(1);
+      processShot(2);
+    }
+
+    function onShotFileChange(num, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (blobUrls[num]) {
+        URL.revokeObjectURL(blobUrls[num]);
+        blobUrls[num] = "";
+      }
+      const url = URL.createObjectURL(file);
+      blobUrls[num] = url;
+      rawShots[num] = url;
+      processShot(num);
+      showToast("✓ تم تجهيز الصورة " + num + " داخل الفيديو");
+    }
+
+    function clearShot(num) {
+      if (blobUrls[num]) {
+        URL.revokeObjectURL(blobUrls[num]);
+        blobUrls[num] = "";
+      }
+      rawShots[num] = "";
+      const fileInput = document.getElementById("shot" + num + "File");
+      if (fileInput) fileInput.value = "";
+      processShot(num);
+    }
+
+    // تحميل تلقائي لملفَي shot1.jpg / shot2.jpg إذا وُجدا على GitHub
+    function probeHostedShot(num) {
+      const candidates = ["./shot" + num + ".jpg", "./shot" + num + ".png"];
+      const tryNext = (idx) => {
+        if (idx >= candidates.length || rawShots[num]) return;
+        const img = new Image();
+        img.onload = () => {
+          if (!rawShots[num]) {
+            rawShots[num] = candidates[idx];
+            processShot(num);
+          }
+        };
+        img.onerror = () => tryNext(idx + 1);
+        img.src = candidates[idx];
+      };
+      tryNext(0);
+    }
+
     async function copyInteractiveLink() {
       const cfg = getCfg();
+      const cropFlag = document.getElementById("cropToggle").checked ? "1" : "0";
       const base = window.location.origin + window.location.pathname;
-      const url = base + "?view=1&p=" + encodeURIComponent(cfg.phone) + "&price=" + encodeURIComponent(cfg.price);
+      const url =
+        base +
+        "?view=1&p=" + encodeURIComponent(cfg.phone) +
+        "&price=" + encodeURIComponent(cfg.price) +
+        "&crop=" + cropFlag;
       try {
         await navigator.clipboard.writeText(url);
         showToast("✓ تم نسخ رابط العرض التفاعلي — الصقه في واتساب أو فيسبوك");
@@ -856,6 +1081,9 @@
     }
 
     function buildSlides(cfg) {
+      const shot1 = processedShots[1] || "";
+      const shot2 = processedShots[2] || "";
+
       return [
         {
           pill: "لأصحاب المقاهي في تونس ☕",
@@ -869,15 +1097,17 @@
           voice: "لأصحاب المقاهي في تونس. هل تضيع القهوة والسلعة في الأوراق؟ الآن يمكنك إدارة حساب مقهاك من هاتفك فقط، بدون شراء ماكينة كاسة غالية.",
         },
         {
-          pill: "حساب البنّ بالغرام والدوزة ☕",
-          title: "أدخل البداية والباقي فقط!",
-          sub: "سجّل وزن البنّ وعدد السلع في البداية، والباقي في نهاية الوردية.",
+          pill: "من داخل التطبيق • الكاسة والبنّ ☕",
+          title: shot1 ? "البداية والباقي ← الحساب أوتوماتيكياً" : "أدخل البداية والباقي فقط!",
+          sub: shot1 ? "" : "سجّل وزن البنّ وعدد السلع في البداية، والباقي في نهاية الوردية.",
+          shot: shot1,
+          shotCaption: "وزن البنّ بالغرام والدوزة + عدّ السلع في خطوات واضحة",
           card: [
             "📥 البداية: " + ltrHtml("2 000") + " غ بنّ",
             "📤 الباقي: " + ltrHtml("500") + " غ",
             "⚡ النتيجة: " + ltrHtml("120") + " قهوة = " + ltrHtml("192 000") + " مي",
           ],
-          voice: "أدخل وزن البن وعدد السلع في بداية الوردية، والباقي في النهاية. والتطبيق يحسب لك تلقائياً عدد القهاوي المباعة والمبلغ المطلوب في الصندوق.",
+          voice: "شاهد بساطة الكاسة من داخل التطبيق. أدخل وزن البن وعدد السلع في بداية الوردية والباقي في النهاية، والتطبيق يحسب لك تلقائياً المبيعات والمبلغ المطلوب في الصندوق.",
         },
         {
           pill: "سريّة وحماية كاملة 🔒",
@@ -891,15 +1121,17 @@
           voice: "يوفّر التطبيق واجهة خاصة للعامل فقط، بسريّة تامّة. لا يرى أرباحك الشهرية ولا أسعار الشراء، ولا يستطيع تغيير أي يومية بعد إرسالها.",
         },
         {
-          pill: "مخزون وربح شهري حقيقي 📊",
-          title: "اعرف أين تذهب أموالك بدقّة",
-          sub: "شاشة واحدة تجمع المداخيل والمصاريف والمخزون.",
+          pill: "من داخل التطبيق • المخزن والأرباح 📦",
+          title: shot2 ? "المخزن والجرد الفعلي في شاشة واحدة" : "اعرف أين تذهب أموالك بدقّة",
+          sub: shot2 ? "" : "شاشة واحدة تجمع المداخيل والمصاريف والمخزون.",
+          shot: shot2,
+          shotCaption: "الرصيد الحالي • شراء البضاعة • الجرد الفعلي • صافي الشهر",
           card: [
             "📦 شراء بالجملة والمفرد + جرد فعلي",
             "🧾 الكراء والكهرباء والـ beIN وكريدي المزوّدين",
             "💰 تسوية العامل وإرسال الكشف عبر واتساب",
           ],
-          voice: "وعلى هاتفك أنت، تتابع صافي ربح الشهر، وجرد المخزون، وديون المزوّدين، وتسوّي حساب العمال مع إرسال الكشف عبر واتساب بضغطة زر.",
+          voice: "وعلى هاتفك أنت، تتابع الرصيد الحالي للمخزون، وتسجّل الشراء والجرد الفعلي وكريدي المزوّدين، وتعرف صافي ربح الشهر وتسوّي حساب العمال بضغطة زر.",
         },
         {
           pill: "عرض الإطلاق 🎁",
@@ -920,15 +1152,27 @@
       const isLast = idx === slides.length - 1;
       const body = document.getElementById("reelBody");
 
+      body.classList.toggle("has-shot", Boolean(s.shot));
+
       let html =
         '<div class="reel-pill">' + s.pill + "</div>" +
-        '<h2 class="reel-title">' + s.title + "</h2>" +
-        '<p class="reel-sub">' + s.sub + "</p>";
+        '<h2 class="reel-title">' + s.title + "</h2>";
 
-      if (s.card) {
-        html += '<div class="reel-card">' +
-          s.card.map((x) => '<div class="reel-item">' + x + "</div>").join("") +
+      if (s.shot) {
+        html +=
+          '<div class="reel-shot-frame">' +
+            '<img class="reel-shot-img" src="' + s.shot + '" alt="صورة من التطبيق" />' +
           "</div>";
+        if (s.shotCaption) {
+          html += '<div class="reel-shot-caption">' + s.shotCaption + "</div>";
+        }
+      } else {
+        if (s.sub) html += '<p class="reel-sub">' + s.sub + "</p>";
+        if (s.card) {
+          html += '<div class="reel-card">' +
+            s.card.map((x) => '<div class="reel-item">' + x + "</div>").join("") +
+            "</div>";
+        }
       }
 
       body.style.animation = "none";
@@ -944,7 +1188,7 @@
       }
 
       const wordCount = String(s.voice || "").trim().split(/\s+/).length;
-      const estDuration = Math.max(5500, wordCount * 380);
+      const estDuration = Math.max(5800, wordCount * 380);
       const startTs = performance.now();
 
       cancelAnimationFrame(reelRaf);
@@ -988,7 +1232,7 @@
           utter.onend = () => {
             if (sessionId !== reelSessionId) return;
             const elapsed = performance.now() - startTs;
-            const waitMore = Math.max(500, 2600 - elapsed);
+            const waitMore = Math.max(550, 2800 - elapsed);
             clearTimeout(reelTimer);
             reelTimer = setTimeout(goNext, waitMore);
           };
@@ -1005,8 +1249,7 @@
         }
       }
 
-      // مؤقت أمان حتى لا يتوقف العرض أبداً إذا لم يدعم الهاتف الصوت العربي
-      reelTimer = setTimeout(goNext, spoke ? estDuration + 4500 : 5500);
+      reelTimer = setTimeout(goNext, spoke ? estDuration + 4500 : 5800);
     }
 
     function startReel(fromViewer) {
@@ -1044,6 +1287,10 @@
       }
       const cfg = getCfg();
       syncWaButtons(cfg);
+
+      // إذا وُجدت shot1.jpg / shot2.jpg على GitHub تُحمّل تلقائياً
+      probeHostedShot(1);
+      probeHostedShot(2);
 
       if (isViewerMode) {
         document.getElementById("editorWrap").style.display = "none";
