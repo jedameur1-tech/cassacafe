@@ -1,6 +1,7 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Unified 3-Step Shift & Cassa Board (Worker + Owner)
 // - Worker sees clean guided steps (no distracting top jump bar)
+// - Owner 3-step top indicator locked against jumping forward (back-only)
 // - Mixed pack + loose unit counting via one-tap (+1 pack) button & live breakdown
 // - Zero-gram coffee closing preserved ("0" instead of empty), opening clears at 0
 // - Optional short reason for miscellaneous daily expenses
@@ -86,6 +87,13 @@ function injectShiftBoardStyles() {
       border-color: #86efac;
       background: #f0fdf4;
       color: var(--ok);
+    }
+    .cc-sb-step-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      background: #f3f4f6;
+      border-color: var(--border);
+      color: var(--muted);
     }
 
     .cc-sb-hero {
@@ -1136,6 +1144,12 @@ export const ShiftBoard = {
       scrollTopSmooth();
     };
 
+    // يمنع القفز للأمام في شريط المراحل ويسمح بالرجوع فقط
+    const onWizardStepClick = (target) => {
+      if (target >= viewStep.value) return;
+      goToStep(target);
+    };
+
     const shiftTypeLabel = (t) => {
       if (isWorkerOwnerPattern.value) {
         return ({ full: "يوم كامل", half: "نصف يوم", morning: "نصف يوم", evening: "نصف يوم" }[t] || t);
@@ -1840,6 +1854,7 @@ export const ShiftBoard = {
       saveOpeningAndNext,
       goToAccountingStep,
       goToStep,
+      onWizardStepClick,
       onCoffeeWeightInput,
       bumpCoffeeWeight,
       changeSplitCoffeeQty,
@@ -1899,13 +1914,13 @@ export const ShiftBoard = {
         </div>
       </div>
 
-      <!-- شريط المراحل الـ 3 (يظهر للمالك فقط؛ العامل يتنقّل تسلسلياً بالأزرار السفلية) -->
+      <!-- شريط المراحل الـ 3 (يظهر للمالك كمؤشّر تقدّم مع منع القفز للأمام) -->
       <div v-if="hasHandoverSection && isOwner" class="cc-sb-wizard">
         <button
           type="button"
-          class="cc-sb-step-btn cc-tap"
-          :class="{ active: viewStep === 1, done: viewStep > 1 && hasAnyOpeningInput }"
-          @click="goToStep(1)"
+          class="cc-sb-step-btn"
+          :class="{ 'cc-tap': viewStep > 1, active: viewStep === 1, done: viewStep > 1 && hasAnyOpeningInput }"
+          @click="onWizardStepClick(1)"
         >
           <strong>{{ viewStep > 1 && hasAnyOpeningInput ? '✓ 1. البداية' : '1. البداية' }}</strong>
           <small>المستلم</small>
@@ -1913,21 +1928,23 @@ export const ShiftBoard = {
 
         <button
           type="button"
-          class="cc-sb-step-btn cc-tap"
-          :class="{ active: viewStep === 2, done: viewStep === 3 && hasAnyClosingInput }"
-          @click="goToStep(2)"
+          class="cc-sb-step-btn"
+          :class="{ 'cc-tap': viewStep > 2, active: viewStep === 2, done: viewStep === 3 && hasAnyClosingInput }"
+          :disabled="viewStep < 2"
+          @click="onWizardStepClick(2)"
         >
-          <strong>{{ viewStep === 3 && hasAnyClosingInput ? '✓ 2. الباقي' : '2. الباقي' }}</strong>
+          <strong>{{ viewStep < 2 ? '🔒 2. الباقي' : (viewStep === 3 && hasAnyClosingInput ? '✓ 2. الباقي' : '2. الباقي') }}</strong>
           <small>+ التزويد</small>
         </button>
 
         <button
           type="button"
-          class="cc-sb-step-btn cc-tap"
+          class="cc-sb-step-btn"
           :class="{ active: viewStep === 3 }"
-          @click="goToStep(3)"
+          :disabled="viewStep < 3"
+          @click="onWizardStepClick(3)"
         >
-          <strong>3. المحاسبة</strong>
+          <strong>{{ viewStep < 3 ? '🔒 3. المحاسبة' : '3. المحاسبة' }}</strong>
           <small>البقية والمصاريف</small>
         </button>
       </div>
