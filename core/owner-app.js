@@ -1,8 +1,10 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Owner Dashboard Application Module
-// 4 Main Tabs: Home | Accounting (Shifts/Fixed/Settlements/Archive) |
-//              Stock (Qty & Invoices + Supplier Credit) | Settings
-// + Contextual Help (Aide ?) + Audit Log + WhatsApp Settlement Share
+// - Unified single Stock modal (Inventory by actual balance + Waste + Moves)
+// - callRpc with timeouts + full error tracking (_logged duplicate guard)
+// - Tunisia timezone date handling + silent auto-refresh on resume
+// - Logout confirmation + complete state reset on sign-out
+// - Direct worker.html welcome link in PIN / reset WhatsApp cards
 // =====================================================================
 
 import {
@@ -16,6 +18,7 @@ import {
 } from "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js";
 import {
   supabase,
+  callRpc,
   callManageAccounts,
   getServerTime,
   formatMi,
@@ -35,6 +38,20 @@ import { ShiftBoard } from "./shift-board.js?v=1.3.6";
 import { CafeSetup } from "./cafe-setup.js?v=1.3.6";
 
 const OWNER_EMAIL_KEY = "cc_last_owner_email";
+const AUTO_REFRESH_INTERVAL_MS = 120000;
+
+function getTunisTodayIso() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Tunis",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
 
 function loadSavedOwnerEmail() {
   try { return localStorage.getItem(OWNER_EMAIL_KEY) || ""; } catch { return ""; }
@@ -43,6 +60,42 @@ function saveOwnerEmail(email) {
   try {
     if (email) localStorage.setItem(OWNER_EMAIL_KEY, String(email).trim());
   } catch { /* ignore */ }
+}
+
+function formatCountInput(rawVal) {
+  const digits = String(rawVal ?? "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "")
+    .slice(0, 9);
+  if (!digits) return "";
+  const n = parseInt(digits, 10);
+  if (!Number.isFinite(n)) return "";
+  if (n === 0) return "0";
+  return formatSpacedIntInput(String(n));
+}
+
+function resolvePackLabel(st) {
+  const lbl = String(st?.pack_label || "").trim();
+  const unit = String(st?.unit || "").trim();
+  if (lbl && lbl !== unit) return lbl;
+  return "عبوة";
+}
+
+function formatPackBreakdown(qty, packSize, packLabel, unit) {
+  const n = Math.round(Number(qty || 0));
+  if (packSize <= 1 || n < packSize) return "";
+  const packs = Math.floor(n / packSize);
+  const rem = n % packSize;
+  return rem > 0 ? `${packs} ${packLabel} و ${rem} ${unit}` : `${packs} ${packLabel}`;
+}
+
+function workerPortalUrl() {
+  try {
+    return new URL("./worker.html", window.location.href).href;
+  } catch {
+    return "./worker.html";
+  }
 }
 
 function addDaysIso(isoDate, deltaDays) {
@@ -78,7 +131,7 @@ createApp({
       "جوي", "أوت", "سبت", "أكت", "نوف", "ديس",
     ];
 
-    const QUICK_EXPENSE_LABELS = ["ثلج", "ماء", "حليب", "تنظيف", "غاز", "خبز", "نقل"];
+    const QUICK_EXPENSE_LABELS = ["ثلج", "ماء مصفّى", "حليب", "نعناع", "تنظيف", "غاز", "نقل"];
     const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
     const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
     const BEIN_DURATIONS = [
@@ -87,6 +140,8 @@ createApp({
       { months: 6, label: "6 أشهر" },
       { months: 12, label: "سنة" },
     ];
+
+    const initialToday = getTunisTodayIso();
 
     const booting = ref(true);
     const busy = ref(false);
@@ -97,9 +152,9 @@ createApp({
     const cafe = ref(null);
 
     const serverToday = ref("");
-    const serverDateStr = ref(new Date().toISOString().slice(0, 10));
+    const serverDateStr = ref(initialToday);
     const serverEpochMs = ref(Date.now());
-    const currentServerMonth = ref(new Date().toISOString().slice(0, 7));
+    const currentServerMonth = ref(initialToday.slice(0, 7));
 
     // التبويبات الرئيسية والفرعية
     const tab = ref("home"); // 'home' | 'cassa' | 'accounting' | 'shift_detail' | 'stock' | 'settings'
@@ -129,12 +184,34 @@ createApp({
     const loginForm = reactive({ email: loadSavedOwnerEmail(), password: "" });
     const toast = reactive({ text: "", type: "" });
     let toastTimer = null;
+    let lastRefreshAt = 0;
 
     const notify = (text, type = "ok") => {
       toast.text = text;
       toast.type = type;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { toast.text = ""; }, 4000);
+    };
+
+    const recordOwnerError = (screen, err) => {
+      const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
+      if (!alreadyLogged) {
+        const msg = String(typeof err === "string" ? err : err?.message || err || "Unknown error");
+        logAppError({
+          cafeId: cafe.value?.id || null,
+          role: isSuperAdmin.value ? "super_admin" : "owner",
+          screen,
+          message: msg,
+        });
+        if (err && typeof err === "object") {
+          try { err._logged = true; } catch { /* ignore */ }
+        }
+      }
+      return translateError(err, {
+        silentLog: true,
+        screen,
+        cafeId: cafe.value?.id || null,
+      });
     };
 
     const generateTxId = (prefix) => {
@@ -284,7 +361,7 @@ createApp({
     // ==================== المساعدة الذكية حسب الصفحة (Aide) ====================
     const helpModal = reactive({
       open: false,
-      view: "current", // 'current' | 'quickstart'
+      view: "current",
       topic: "home",
     });
 
@@ -312,7 +389,7 @@ createApp({
       },
       {
         title: "3. سجّل اليوميات أو سلّم الرمز للعامل",
-        desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رمز المقهى ورقم PIN من «الإعدادات ← العمال».",
+        desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رابط الدخول ورمز المقهى ورقم PIN من «الإعدادات ← العمال».",
       },
       {
         title: "4. راقب الخزينة والرقابة بانتظام",
@@ -349,7 +426,7 @@ createApp({
               heading: "☕ كيف تعمل الكاسة (3 خطوات)؟",
               highlight: tab.value === "cassa",
               items: [
-                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ (بالغرام) وعدد السلع المستلمة في بداية الوردية، أو اضغط <strong>«📋 نسخ آخر باقٍ»</strong>، ثم اضغط <strong>«حفظ في ذاكرة الهاتف»</strong>.",
+                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ (بالغرام) وعدد السلع المستلمة في بداية الوردية، ثم اضغط <strong>«حفظ البداية والمتابعة للباقي»</strong>.",
                 "<strong>2. الباقي والتزويد:</strong> إذا أضفت بضاعة أثناء العمل اضغط <strong>«+ تزويد»</strong> بجانب الصنف. وعند نهاية الوردية أدخل ما بقي.",
                 "<strong>3. المحاسبة والإغلاق:</strong> اضغط على السلع التي تُحسب بالعدد (شاي، عصير، شيشة...) وأضف المصاريف اليومية، ثم اضغط <strong>«حفظ وإغلاق الكاسة»</strong>.",
               ],
@@ -410,11 +487,12 @@ createApp({
         return {
           blocks: [
             {
-              heading: "📦 1. الكميات والجرد",
+              heading: "📦 1. الكميات والجرد والتالف",
               highlight: tab.value === "stock" && stockSubTab.value === "items",
               items: [
-                "يعرض الرصيد الحالي لكل مادة في المخزن بالقطعة/الوحدة الأساسية.",
-                "<strong>للجرد أو تسجيل تالف:</strong> اضغط على أي مادة لفتح سجل تحركاتها، ثم اختر <strong>«جرد / تعديل الكمية»</strong> أو <strong>«⚠️ تالف (-1)»</strong>.",
+                "اضغط على أي مادة لتفتح نافذة واحدة مباشرةً للجرد والتالف وسجل التحركات.",
+                "<strong>جرد (الرصيد الفعلي):</strong> اكتب العدد الموجود فعلياً على الرف (بالوحدة أو بالعبوة) وسيحسب التطبيق الفرق تلقائياً.",
+                "<strong>تالف / ضياع:</strong> اكتب عدد القطع التالفة كرقم موجب عادي وسيُخصم من الرصيد تلقائياً.",
               ],
             },
             {
@@ -432,7 +510,6 @@ createApp({
         };
       }
 
-      // settings
       return {
         blocks: [
           {
@@ -449,7 +526,7 @@ createApp({
                   heading: "👷 2. إدارة العمال",
                   highlight: tab.value === "settings" && settingsSubTab.value === "workers",
                   items: [
-                    "لتغيير اسم العامل أو أجره اليومي، أو توليد رمز <strong>PIN</strong> جديد وإرساله له عبر واتساب.",
+                    "لتغيير اسم العامل أو أجره اليومي، أو توليد رمز <strong>PIN</strong> جديد وإرسال رسالة الدخول له عبر واتساب.",
                     "عند قدوم عامل جديد، استخدم <strong>«تصفير لعامل جديد»</strong> لطرد الجلسة السابقة وحماية السجلات القديمة.",
                   ],
                 },
@@ -779,7 +856,6 @@ createApp({
     );
     const pendingCount = computed(() => pendingShifts.value.length + pendingInvoices.value.length);
 
-    // تذكير المصاريف القارّة المستحقة
     const dueFixedAlerts = computed(() => {
       const todayMs = Date.parse(`${serverDateStr.value}T00:00:00Z`);
       const byId = new Map();
@@ -861,7 +937,7 @@ createApp({
       };
     };
 
-    // ==================== الأرشيف: يومي (الشهر الحالي) + سنوي (الأشهر المنقضية) ====================
+    // ==================== الأرشيف: يومي + سنوي ====================
     const archiveView = ref("daily");
     const dailyChartMetric = ref("net");
     const dailySelectedDate = ref("");
@@ -999,7 +1075,7 @@ createApp({
       return { zeroY, bars, activeDaysCount };
     });
 
-    const archiveYear = ref(new Date().getFullYear());
+    const archiveYear = ref(Number(initialToday.slice(0, 4)) || new Date().getFullYear());
     const archiveLoadedYear = ref(null);
     const archiveLoading = ref(false);
     const archiveMetric = ref("net");
@@ -1113,13 +1189,9 @@ createApp({
         archiveLoadedYear.value = year;
 
         const active = buckets.filter((b) => b.hasData);
-        if (active.length) {
-          archiveSelectedMonth.value = active[active.length - 1].monthKey;
-        } else {
-          archiveSelectedMonth.value = buckets[0].monthKey;
-        }
+        archiveSelectedMonth.value = active.length ? active[active.length - 1].monthKey : buckets[0].monthKey;
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:loadArchiveYear", e), "err");
       } finally {
         archiveLoading.value = false;
       }
@@ -1249,7 +1321,7 @@ createApp({
         archiveDetail.invoices = miRes.error ? [] : (miRes.data || []).filter((i) => i.status !== "reversed");
         archiveDetail.fixed = feRes.error ? [] : (feRes.data || []);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:archiveMonthDetail", e), "err");
       } finally {
         archiveDetail.loading = false;
       }
@@ -1348,32 +1420,62 @@ createApp({
       }
     };
 
-    // --- مفصل تحركات مادة المخزن ---
-    const stockDetail = reactive({ item: null, loading: false, moves: [] });
+    // ==================== نافذة المخزن الموحّدة (جرد فعلي + تالف + تحركات) ====================
+    const stockDetail = reactive({
+      item: null,
+      tab: "adjust", // 'adjust' | 'moves'
+      mode: "inventory_count", // 'inventory_count' | 'waste'
+      usePack: false,
+      qtyText: "",
+      note: "",
+      loading: false,
+      moves: [],
+    });
 
-    const stockDetailSummary = computed(() => {
-      let inQty = 0;
-      let saleQty = 0;
-      let wasteQty = 0;
-      let otherOutQty = 0;
-      for (const mv of stockDetail.moves) {
-        const d = Number(mv.qty_delta || 0);
-        if (d > 0) {
-          inQty += d;
-        } else if (d < 0) {
-          const absD = Math.abs(d);
-          const mt = String(mv.move_type || "");
-          const rt = String(mv.ref_type || "");
-          if (mt === "waste") {
-            wasteQty += absD;
-          } else if (mt.includes("sale") || mt === "shift" || rt === "daily_shift" || rt === "shift") {
-            saleQty += absD;
-          } else {
-            otherOutQty += absD;
-          }
-        }
+    const stockDetailPackInfo = computed(() => {
+      const st = stockDetail.item;
+      if (!st) return { hasPack: false, packSize: 1, packLabel: "عبوة", breakdown: "" };
+      const packSize = Math.max(1, Number(st.pack_size || 1));
+      const hasPack = packSize > 1;
+      const packLabel = resolvePackLabel(st);
+      const breakdown = hasPack
+        ? formatPackBreakdown(st.current_qty, packSize, packLabel, st.unit)
+        : "";
+      return { hasPack, packSize, packLabel, breakdown };
+    });
+
+    const stockDetailPreview = computed(() => {
+      const st = stockDetail.item;
+      if (!st) return { hasInput: false, unitsVal: 0, delta: 0, newQty: 0, valid: false };
+      const cur = Math.round(Number(st.current_qty || 0));
+      const raw = String(stockDetail.qtyText ?? "").trim();
+      if (raw === "") {
+        return { hasInput: false, unitsVal: 0, delta: 0, newQty: cur, valid: false };
       }
-      return { inQty, saleQty, wasteQty, otherOutQty };
+      const entered = inputToMi(raw);
+      const mult = (stockDetailPackInfo.value.hasPack && stockDetail.usePack)
+        ? stockDetailPackInfo.value.packSize
+        : 1;
+      const unitsVal = Math.round(entered * mult);
+
+      if (stockDetail.mode === "waste") {
+        const delta = -unitsVal;
+        return {
+          hasInput: true,
+          unitsVal,
+          delta,
+          newQty: cur + delta,
+          valid: unitsVal > 0,
+        };
+      }
+      const delta = unitsVal - cur;
+      return {
+        hasInput: true,
+        unitsVal,
+        delta,
+        newQty: unitsVal,
+        valid: delta !== 0,
+      };
     });
 
     const loadStockMovements = async (stockItemId) => {
@@ -1390,7 +1492,7 @@ createApp({
         if (error) throw error;
         stockDetail.moves = data || [];
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:loadStockMoves", e), "err");
         stockDetail.moves = [];
       } finally {
         stockDetail.loading = false;
@@ -1399,9 +1501,69 @@ createApp({
 
     const openStockDetail = async (st) => {
       stockDetail.item = st;
+      stockDetail.tab = canWrite.value ? "adjust" : "moves";
+      stockDetail.mode = "inventory_count";
+      stockDetail.usePack = false;
+      stockDetail.qtyText = "";
+      stockDetail.note = "";
       stockDetail.moves = [];
       pushHistoryGuard();
       await loadStockMovements(st.id);
+    };
+
+    const switchStockDetailMode = (nextMode) => {
+      if (stockDetail.mode === nextMode) return;
+      stockDetail.mode = nextMode;
+      stockDetail.usePack = false;
+      stockDetail.qtyText = "";
+      stockDetail.note = "";
+    };
+
+    const setStockDetailUnitMode = (usePack) => {
+      const next = Boolean(usePack);
+      if (stockDetail.usePack === next) return;
+      stockDetail.usePack = next;
+      stockDetail.qtyText = "";
+    };
+
+    const onStockDetailQtyInput = (rawVal) => {
+      stockDetail.qtyText = formatCountInput(rawVal);
+    };
+
+    const submitStockAdjustment = async () => {
+      if (!stockDetail.item || !canWrite.value) return;
+      const prev = stockDetailPreview.value;
+      if (!prev.hasInput) {
+        return notify(
+          stockDetail.mode === "waste" ? "أدخل الكمية التالفة أولاً." : "أدخل الرصيد الفعلي الموجود الآن.",
+          "err"
+        );
+      }
+      if (!prev.valid) {
+        return notify(
+          stockDetail.mode === "waste" ? "أدخل كمية أكبر من صفر." : "الرصيد المدخل مطابق للرصيد الحالي دون تغيير.",
+          "err"
+        );
+      }
+      busy.value = true;
+      try {
+        await callRpc("adjust_stock", {
+          p_stock_item_id: stockDetail.item.id,
+          p_move_type: stockDetail.mode,
+          p_qty_delta: Math.round(prev.delta),
+          p_note: stockDetail.note,
+        });
+        const msg = stockDetail.mode === "waste" ? "تم تسجيل التالف بنجاح." : "تم تحديث رصيد المخزون بنجاح.";
+        stockDetail.item = null;
+        stockDetail.qtyText = "";
+        stockDetail.note = "";
+        notify(msg);
+        await refreshAll(false);
+      } catch (e) {
+        notify(recordOwnerError("owner:adjustStock", e), "err");
+      } finally {
+        busy.value = false;
+      }
     };
 
     // ==================== صفحة تفاصيل اليومية المستقلة ====================
@@ -1416,10 +1578,12 @@ createApp({
           supabase.from("shift_sales").select("*").eq("shift_id", s.id),
           supabase.from("shift_expenses").select("*").eq("shift_id", s.id),
         ]);
+        if (sRes.error) throw sRes.error;
+        if (eRes.error) throw eRes.error;
         detailShift.sales = sRes.data || [];
         detailShift.expenses = eRes.data || [];
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:shiftDetailLines", e), "err");
       } finally {
         detailShift.loading = false;
       }
@@ -1597,7 +1761,7 @@ createApp({
           summary: formatAuditSummary(row),
         }));
       } catch (e) {
-        notify(translateError(e, { screen: "owner:audit_logs", cafeId: cafe.value?.id }), "err");
+        notify(recordOwnerError("owner:auditLogs", e), "err");
       } finally {
         auditModal.loading = false;
       }
@@ -1611,10 +1775,17 @@ createApp({
 
     // ==================== الجلسة والبيانات ====================
     const clearState = () => {
+      if (uiDialog.resolve) closeUiDialog(false);
       currentUserId.value = null;
       isSuperAdmin.value = false;
       availableCafes.value = [];
       cafe.value = null;
+      tab.value = "home";
+      accountingSubTab.value = "shifts";
+      stockSubTab.value = "items";
+      settingsSubTab.value = "catalog";
+      stockFilter.value = "all";
+      feedbackNote.value = "";
       members.value = [];
       products.value = [];
       stockItems.value = [];
@@ -1633,15 +1804,26 @@ createApp({
       detailShift.expenses = [];
       stockDetail.item = null;
       stockDetail.moves = [];
+      stockDetail.qtyText = "";
+      stockDetail.note = "";
       archiveDetail.month = null;
       archiveMonths.value = [];
       archiveLoadedYear.value = null;
+      shiftModal.open = false;
+      approveShiftModal.shift = null;
+      settleModal.worker = null;
+      workerEditModal.worker = null;
+      pinModal.worker = null;
+      resetModal.worker = null;
+      invoiceModal.open = false;
+      fixedModal.open = false;
       payCreditModal.inv = null;
       detailInvoice.inv = null;
       auditModal.open = false;
       auditModal.logs = [];
       helpModal.open = false;
       shareCard.value = null;
+      lastRefreshAt = 0;
       navStack.length = 0;
       loginForm.email = loadSavedOwnerEmail();
       loginForm.password = "";
@@ -1720,7 +1902,7 @@ createApp({
           await selectCafe(matched.id);
         }
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:checkSession", e), "err");
       } finally {
         if (!silent) booting.value = false;
       }
@@ -1744,9 +1926,12 @@ createApp({
     };
 
     const refreshAll = async (showFeedback = false) => {
-      if (!cafe.value) return;
+      if (!cafe.value || refreshing.value) return;
       const shouldNotify = showFeedback === true;
-      busy.value = true;
+      if (!navigator.onLine) {
+        if (shouldNotify) notify("لا يوجد اتصال بالإنترنت حالياً.", "err");
+        return;
+      }
       refreshing.value = true;
       try {
         const cid = cafe.value.id;
@@ -1793,12 +1978,11 @@ createApp({
         if (tab.value === "accounting" && accountingSubTab.value === "archive" && archiveView.value === "yearly") {
           await loadArchiveYear(archiveYear.value);
         }
+        lastRefreshAt = Date.now();
         if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
       } catch (e) {
-        notify(translateError(e), "err");
-        logAppError({ cafeId: cafe.value?.id, role: isSuperAdmin.value ? "super_admin" : "owner", screen: "refreshAll", message: e?.message || e });
+        notify(recordOwnerError("owner:refreshAll", e), "err");
       } finally {
-        busy.value = false;
         refreshing.value = false;
       }
     };
@@ -1836,7 +2020,7 @@ createApp({
         dueFixedReminders.value = dueRes.error ? [] : (dueRes.data || []);
         syncDefaultDailySelection();
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:refreshMonthData", e), "err");
       } finally {
         if (manageBusy) busy.value = false;
       }
@@ -1867,7 +2051,20 @@ createApp({
     };
 
     const logout = async () => {
-      try { await supabase.auth.signOut(); } finally { clearState(); }
+      const ok = await openConfirmDialog({
+        title: "تسجيل الخروج",
+        message: "هل تريد الخروج من لوحة المالك الآن؟",
+        confirmText: "نعم، خروج",
+        confirmClass: "btn-danger",
+      });
+      if (!ok) return;
+      busy.value = true;
+      try {
+        await supabase.auth.signOut();
+      } finally {
+        clearState();
+        busy.value = false;
+      }
     };
 
     // ==================== 1. منطق اليوميات ====================
@@ -1948,6 +2145,8 @@ createApp({
             supabase.from("shift_sales").select("*").eq("shift_id", editShift.id),
             supabase.from("shift_expenses").select("*").eq("shift_id", editShift.id),
           ]);
+          if (sRes.error) throw sRes.error;
+          if (eRes.error) throw eRes.error;
           for (const ln of sRes.data || []) {
             if (ln.product_id) {
               shiftModal.qtyByProduct[ln.product_id] = Number(ln.qty || 0);
@@ -1962,7 +2161,7 @@ createApp({
           shiftModal.open = true;
           pushHistoryGuard();
         } catch (e) {
-          notify(translateError(e), "err");
+          notify(recordOwnerError("owner:openShiftModal", e), "err");
         } finally {
           busy.value = false;
         }
@@ -2030,7 +2229,7 @@ createApp({
 
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("submit_shift", {
+        await callRpc("submit_shift", {
           p_client_tx_id: shiftModal.client_tx_id,
           p_work_date: shiftModal.work_date,
           p_shift_type: resolveModalShiftType(),
@@ -2043,12 +2242,11 @@ createApp({
           p_worker_member_id: isOwnerOnly.value ? null : (shiftModal.worker_member_id || null),
           p_auto_approve: isOwnerOnly.value ? true : shiftModal.auto_approve,
         });
-        if (error) throw error;
         shiftModal.open = false;
         notify(shiftModal.reopenShiftId ? "تم حفظ تعديل اليومية بنجاح." : "تم حفظ اليومية.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:submitShift", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2065,16 +2263,15 @@ createApp({
       busy.value = true;
       try {
         const wageMi = approveShiftModal.shift.is_owner_shift ? 0 : inputToMi(approveShiftModal.wage_mi_text);
-        const { error } = await supabase.rpc("approve_shift", {
+        await callRpc("approve_shift", {
           p_shift_id: approveShiftModal.shift.id,
           p_wage_mi: wageMi,
         });
-        if (error) throw error;
         approveShiftModal.shift = null;
         notify("تم اعتماد اليومية بنجاح.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:approveShift", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2091,12 +2288,11 @@ createApp({
       if (reason === null) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("reopen_shift", { p_shift_id: s.id, p_reason: reason });
-        if (error) throw error;
+        await callRpc("reopen_shift", { p_shift_id: s.id, p_reason: reason });
         notify("تم إرجاع اليومية للعامل للتعديل.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:reopenShift", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2130,8 +2326,7 @@ createApp({
 
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("delete_shift", { p_shift_id: s.id, p_reason: reason });
-        if (error) throw error;
+        await callRpc("delete_shift", { p_shift_id: s.id, p_reason: reason });
         notify("تم حذف اليومية بنجاح.");
         if (tab.value === "shift_detail" && detailShift.shift?.id === s.id) {
           detailShift.shift = null;
@@ -2140,7 +2335,7 @@ createApp({
         }
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:deleteShift", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2206,7 +2401,7 @@ createApp({
         settleModal.paid_mi_text = formatMi(Math.abs(settleComputed.value.grossDueMi));
         pushHistoryGuard();
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:openSettle", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2223,7 +2418,7 @@ createApp({
 
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("settle_worker", {
+        await callRpc("settle_worker", {
           p_worker_member_id: w.id,
           p_month_key: currentServerMonth.value,
           p_shift_ids: settleModal.selectedShiftIds,
@@ -2232,7 +2427,6 @@ createApp({
           p_note: snapNote,
           p_client_tx_id: settleModal.client_tx_id,
         });
-        if (error) throw error;
         settleModal.worker = null;
         notify("تمّت التسوية بنجاح.");
         shareSettlementCard({
@@ -2246,7 +2440,7 @@ createApp({
         });
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:settleWorker", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2263,17 +2457,16 @@ createApp({
       if (!workerEditModal.worker) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("update_worker_wage_name", {
+        await callRpc("update_worker_wage_name", {
           p_member_id: workerEditModal.worker.id,
           p_display_name: workerEditModal.display_name,
           p_default_wage_mi: inputToMi(workerEditModal.wage_mi_text),
         });
-        if (error) throw error;
         workerEditModal.worker = null;
         notify("تم تحديث بيانات العامل.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:editWorker", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2300,15 +2493,16 @@ createApp({
         });
         pinModal.worker = null;
         notify("تم تحديث رمز PIN.");
-        openShareCard(`رمز PIN الجديد (${w.display_name})`, [
-          `بيانات دخول العامل — ${cafeDisplayTitle.value}`,
+        openShareCard(`بيانات دخول العامل (${w.display_name})`, [
+          `مرحباً بك في فضاء العامل — ${cafeDisplayTitle.value}`,
+          `رابط الدخول المباشر: ${workerPortalUrl()}`,
           `رمز المقهى: ${cafe.value.code}`,
           `المقعد: ${w.slot}`,
           `رمز PIN الجديد: ${pin}`,
         ]);
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:setWorkerPin", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2354,8 +2548,9 @@ createApp({
         resetModal.worker = null;
         notify("تم تصفير المقعد لعامل جديد.");
         if (w.user_id && pin) {
-          openShareCard(`بيانات العامل الجديد (${w.slot})`, [
-            `مرحباً بك في CassaCafe — ${cafeDisplayTitle.value}`,
+          openShareCard(`رسالة ترحيب العامل الجديد (${w.slot})`, [
+            `مرحباً بك في فضاء العامل — ${cafeDisplayTitle.value}`,
+            `رابط الدخول المباشر: ${workerPortalUrl()}`,
             `رمز المقهى: ${cafe.value.code}`,
             `المقعد: ${w.slot}`,
             `رمز PIN: ${pin}`,
@@ -2371,45 +2566,13 @@ createApp({
           resetModal.canForce = true;
           resetModal.warning = `يوجد رصيد مرحّل بقيمة ${formatMi(e.details?.carry_over_mi || 0)} مي بذمّة العامل السابق.`;
         }
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:resetWorker", e), "err");
       } finally {
         busy.value = false;
       }
     };
 
-    // ==================== 3. الجرد وفواتير الشراء وخلاص الكريدي ====================
-    const adjustModal = reactive({ item: null, move_type: "inventory_count", qty_delta: 0, note: "" });
-    const openAdjustStockModal = (st, moveType = "inventory_count", defaultDelta = 0) => {
-      adjustModal.item = st;
-      adjustModal.move_type = moveType;
-      adjustModal.qty_delta = defaultDelta;
-      adjustModal.note = "";
-      pushHistoryGuard();
-    };
-    const bumpAdjustDelta = (delta) => {
-      adjustModal.qty_delta = Math.round(Number(adjustModal.qty_delta || 0)) + delta;
-    };
-    const submitAdjustStock = async () => {
-      if (!adjustModal.item || !adjustModal.qty_delta) return;
-      busy.value = true;
-      try {
-        const { error } = await supabase.rpc("adjust_stock", {
-          p_stock_item_id: adjustModal.item.id,
-          p_move_type: adjustModal.move_type,
-          p_qty_delta: Math.round(Number(adjustModal.qty_delta)),
-          p_note: adjustModal.note,
-        });
-        if (error) throw error;
-        adjustModal.item = null;
-        notify("تم تعديل المخزون.");
-        await refreshAll(false);
-      } catch (e) {
-        notify(translateError(e), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
+    // ==================== 3. فواتير الشراء وخلاص الكريدي ====================
     const invoiceModal = reactive({
       open: false,
       client_tx_id: "",
@@ -2497,7 +2660,7 @@ createApp({
 
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("submit_stock_invoice", {
+        await callRpc("submit_stock_invoice", {
           p_client_tx_id: invoiceModal.client_tx_id,
           p_work_date: invoiceModal.work_date,
           p_supplier_name: invoiceModal.supplier_name,
@@ -2509,12 +2672,11 @@ createApp({
           p_worker_member_id: (!isOwnerOnly.value && src === "worker_cash") ? (invoiceModal.worker_member_id || null) : null,
           p_auto_approve: isOwnerOnly.value ? true : invoiceModal.auto_approve,
         });
-        if (error) throw error;
         invoiceModal.open = false;
         notify(isOwnerOnly.value || invoiceModal.auto_approve ? "تم حفظ الفاتورة وإضافتها للمخزون." : "تم حفظ الفاتورة.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:submitInvoice", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2538,10 +2700,11 @@ createApp({
                 .order("created_at", { ascending: false })
             : Promise.resolve({ data: [], error: null }),
         ]);
+        if (itemsRes.error) throw itemsRes.error;
         detailInvoice.items = itemsRes.data || [];
         detailInvoice.payments = paysRes.error ? [] : (paysRes.data || []);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:invoiceDetail", e), "err");
       } finally {
         detailInvoice.loading = false;
       }
@@ -2575,14 +2738,13 @@ createApp({
       busy.value = true;
       try {
         const paidInvId = payCreditModal.inv.id;
-        const { error } = await supabase.rpc("pay_supplier_credit_invoice", {
+        await callRpc("pay_supplier_credit_invoice", {
           p_invoice_id: paidInvId,
           p_amount_mi: amountMi,
           p_month_key: payCreditModal.month_key || currentServerMonth.value,
           p_paid_date: serverDateStr.value,
           p_note: payCreditModal.note,
         });
-        if (error) throw error;
         payCreditModal.inv = null;
         notify(amountMi === remaining ? "تم خلاص الفاتورة بالكامل واحتسابها في المصاريف." : "تم تسجيل دفعة الخلاص بنجاح.");
         await refreshAll(false);
@@ -2595,7 +2757,7 @@ createApp({
           else detailInvoice.inv = null;
         }
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:payCredit", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2611,12 +2773,11 @@ createApp({
       if (!ok) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("approve_stock_invoice", { p_invoice_id: inv.id });
-        if (error) throw error;
+        await callRpc("approve_stock_invoice", { p_invoice_id: inv.id });
         notify("تم اعتماد الفاتورة.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:approveInvoice", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2633,12 +2794,11 @@ createApp({
       if (reason === null) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("reject_stock_invoice", { p_invoice_id: inv.id, p_reason: reason });
-        if (error) throw error;
+        await callRpc("reject_stock_invoice", { p_invoice_id: inv.id, p_reason: reason });
         notify("تم رفض الفاتورة.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:rejectInvoice", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2654,16 +2814,15 @@ createApp({
       if (!ok) return;
       busy.value = true;
       try {
-        const { error } = await supabase.rpc("reverse_stock_invoice", {
+        await callRpc("reverse_stock_invoice", {
           p_invoice_id: inv.id,
           p_reason: "حذف من لوحة المالك",
         });
-        if (error) throw error;
         if (detailInvoice.inv?.id === inv.id) detailInvoice.inv = null;
         notify("تم حذف الفاتورة وإرجاع المخزون بنجاح.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:deleteInvoice", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2776,7 +2935,7 @@ createApp({
         notify("تم حفظ المصروف القارّ.");
         await refreshMonthData(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:saveFixedExpense", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2794,7 +2953,7 @@ createApp({
         notify("تم تسجيل الدفع.");
         await refreshMonthData(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:markFixedPaid", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2811,7 +2970,7 @@ createApp({
         notify("تم إلغاء حالة الدفع.");
         await refreshMonthData(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:markFixedUnpaid", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2835,7 +2994,7 @@ createApp({
         notify("تم حذف المصروف القارّ.");
         await refreshMonthData(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:deleteFixedExpense", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2855,7 +3014,7 @@ createApp({
         feedbackNote.value = "";
         notify("تم إرسال الملاحظة للمشرف العام.");
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordOwnerError("owner:sendFeedback", e), "err");
       } finally {
         busy.value = false;
       }
@@ -2870,7 +3029,6 @@ createApp({
       if (tab.value === "settings" && settingsSubTab.value === "catalog" && cafeSetupRef.value?.closeTopModal?.()) return true;
       if (auditModal.open) { auditModal.open = false; return true; }
       if (payCreditModal.inv) { payCreditModal.inv = null; return true; }
-      if (adjustModal.item) { adjustModal.item = null; return true; }
       if (detailInvoice.inv) { detailInvoice.inv = null; return true; }
       if (approveShiftModal.shift) { approveShiftModal.shift = null; return true; }
       if (workerEditModal.worker) { workerEditModal.worker = null; return true; }
@@ -2935,16 +3093,34 @@ createApp({
       goBackInApp();
     };
 
+    const maybeAutoRefresh = () => {
+      if (!cafe.value || !navigator.onLine || refreshing.value) return;
+      const elapsed = Date.now() - lastRefreshAt;
+      if (elapsed >= AUTO_REFRESH_INTERVAL_MS || serverDateStr.value !== getTunisTodayIso()) {
+        refreshAll(false);
+      }
+    };
+
+    const onVisChange = () => {
+      if (!document.hidden) maybeAutoRefresh();
+    };
+    const onOnline = () => maybeAutoRefresh();
+
     onMounted(() => {
       history.replaceState({ ccApp: true, sentinel: true }, "");
       window.addEventListener("popstate", onPopState);
       document.addEventListener("click", ensureBackGuard, { passive: true });
+      document.addEventListener("visibilitychange", onVisChange);
+      window.addEventListener("online", onOnline);
       checkSession(false);
     });
 
     onUnmounted(() => {
+      clearTimeout(toastTimer);
       window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", ensureBackGuard);
+      document.removeEventListener("visibilitychange", onVisChange);
+      window.removeEventListener("online", onOnline);
     });
 
     return {
@@ -2970,10 +3146,11 @@ createApp({
       archiveYear, archiveLoading, archiveMetric, archiveSelectedMonth, archiveYearTotals,
       archiveActiveMonths, archiveFocusMonth, archiveChart, archiveDetail,
       openYearlyArchiveView, changeArchiveYear, openArchiveMonthDetail,
-      stockDetail, stockDetailSummary,
+      stockDetail, stockDetailPackInfo, stockDetailPreview,
+      openStockDetail, switchStockDetailMode, setStockDetailUnitMode, onStockDetailQtyInput, submitStockAdjustment,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      adjustModal, invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
+      invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
       fixedModal, isBeinFixedTitle, beinNextDueDate, selectQuickFixedLabel,
       auditModal, loadAuditLogs, openAuditLogModal,
       WORK_PATTERNS, FEATURE_LABELS, visibleFeatureEntries,
@@ -2983,13 +3160,11 @@ createApp({
       moveTypeLabel, stockItemById, memberNameById, actorNameByUserId,
       workerSummary, generateRandomPin,
       login, logout, selectCafe, refreshAll, refreshMonthData, shareSettlementCard, copyShareCard,
-      openStockDetail,
       changeShiftProductQty, addQuickShiftExpense, bumpExpenseAmount,
       openShiftModal, resetShiftTxId, addShiftExpenseRow, removeShiftExpenseRow, submitShiftForm,
       openDayDetail, openShiftDetail, selectDetailDayShift, openApproveShiftModal, confirmApproveShift, reopenShiftAction, deleteShiftAction,
       openSettleModal, resetSettleTxId, onSettleSelectionChange, submitSettleWorker,
       openEditWorkerModal, submitEditWorker, openPinModal, submitWorkerPin, openResetModal, submitResetWorker,
-      openAdjustStockModal, bumpAdjustDelta, submitAdjustStock,
       openInvoiceModal, resetInvoiceTxId, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
       quickPickInvoiceItem, submitInvoiceForm, openInvoiceDetail, openPayCreditModal, submitPayCredit,
       approveInvoiceAction, rejectInvoiceAction, deleteInvoiceAction,
