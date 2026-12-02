@@ -1,33 +1,24 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
-    <link rel="manifest" href="./manifest.json" />
+  <meta http-equiv="refresh" content="0; url=./worker.html" />
+  <link rel="manifest" href="./manifest-worker.json?v=1.3.6" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
-  <title>CassaCafe — نظام إدارة المقاهي</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <meta name="apple-mobile-web-app-title" content="تطبيق العامل" />
+  <title>تطبيق العامل</title>
+  <script>
+    window.location.replace("./worker.html" + window.location.search + window.location.hash);
+  </script>
 </head>
 <body>
-  <div class="container">
-    <div class="card login-box" style="text-align:center;">
-      <h1 style="margin:0 0 6px; color:var(--primary);">CassaCafe</h1>
-      <p class="muted" style="margin:0 0 20px;">منصة المحاسبة وتسيير المقاهي</p>
-
-      <div style="display:flex; flex-direction:column; gap:10px;">
-        <a class="btn btn-primary btn-block" href="./worker.html">فضاء العامل</a>
-        <a class="btn btn-outline btn-block" href="./owner.html">لوحة مالك المقهى</a>
-      </div>
-
-      <p class="muted" style="margin:18px 0 0; font-size:0.75rem;">
-        v1.3.6 · <a href="./super-admin.html" style="color:var(--muted); text-decoration:none;">الإدارة</a>
-      </p>
-    </div>
-  </div>
-  <script src="./core/pwa.js?v=1.3.6"></script>
+  <noscript>
+    <p style="text-align:center; font-family:sans-serif; padding-top:40px;">
+      <a href="./worker.html">الدخول إلى تطبيق العامل</a>
+    </p>
+  </noscript>
 </body>
 </html>
