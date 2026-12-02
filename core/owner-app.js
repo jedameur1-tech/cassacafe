@@ -1,11 +1,9 @@
 // =====================================================================
-// CassaCafe v1.3.6 — Owner Dashboard Application Module (Audited)
-// - Owner-only cafe isolation in checkSession & child queries
-// - Simplified Stock UI: Edit modal (qty +/-, sale price, unit & pack cost) + Moves modal
-// - callRpc with timeouts + filtered technical error logging
-// - Double-tap & read-only guards on all write actions
-// - Tunisia timezone date handling + silent auto-refresh on resume
-// - Direct worker.html welcome link in PIN / reset WhatsApp cards
+// CassaCafe v1.3.6 — Owner Dashboard Application Module (Simplified Stock)
+// - 3 clear Stock tabs: Current Balance | Inline Purchase | Bulk Inventory Count
+// - Optional supplier name + coffee beans locked to KG + clear Pack vs Single
+// - Auto-loaded "Last Inventory Count" summary from stock_movements
+// - Owner-only cafe isolation + filtered error logging + double-tap guards
 // =====================================================================
 
 import {
@@ -34,6 +32,7 @@ import {
   WORK_PATTERNS,
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.6";
+import { isCoffeeBeanStockItem } from "./finance.js?v=1.3.6";
 import { ShiftBoard } from "./shift-board.js?v=1.3.6";
 import { CafeSetup } from "./cafe-setup.js?v=1.3.6";
 
@@ -131,7 +130,7 @@ createApp({
     // التبويبات الرئيسية والفرعية
     const tab = ref("home"); // 'home' | 'cassa' | 'accounting' | 'shift_detail' | 'stock' | 'settings'
     const accountingSubTab = ref("shifts"); // 'shifts' | 'fixed' | 'settlements' | 'archive'
-    const stockSubTab = ref("items"); // 'items' | 'invoices'
+    const stockSubTab = ref("items"); // 'items' | 'invoices' | 'inventory'
     const settingsSubTab = ref("catalog"); // 'catalog' | 'workers' | 'cafe'
 
     const stockFilter = ref("all"); // 'all' | 'low' | 'out'
@@ -339,19 +338,19 @@ createApp({
     const QUICKSTART_STEPS = [
       {
         title: "1. اضبط القهوة والسلع أولاً",
-        desc: "اذهب إلى «الإعدادات ← القهوة والسلع»: حدّد دوزة القهوة (كم قهوة في الكغ) وثمنها، ثم أضف سلع المقهى (ماء، قازوز، شاي، كرواسون...).",
+        desc: "اذهب إلى «الإعدادات ← القهوة والسلع»: حدّد دوزة القهوة وثمنها، ثم أضف سلع المقهى بوضوح (تُباع + مخزن، تُباع فقط، أو للمخزن فقط).",
       },
       {
-        title: "2. أدخل بضاعة المخزن عبر فاتورة شراء",
-        desc: "من «المخزن ← فواتير الشراء» اضغط «+ فاتورة شراء» لإدخال الكميات الموجودة لديك، فتظهر تلقائياً في الرصيد الحالي وعند العامل.",
+        title: "2. أدخل بضاعة المخزن من «شراء بضاعة»",
+        desc: "من «المخزن ← شراء بضاعة» اضغط على المواد التي اشتريتها وأدخل الكمية والتكلفة، فيرتفع الرصيد وتُحسب التكلفة تلقائياً.",
       },
       {
         title: "3. سجّل اليوميات أو سلّم الرمز للعامل",
         desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رابط الدخول ورمز المقهى ورقم PIN من «الإعدادات ← العمال».",
       },
       {
-        title: "4. راقب الخزينة والرقابة بانتظام",
-        desc: "اعتمد اليوميات والفواتير المعلّقة، وسوِّ حساب العمال في «المحاسبة ← التسويات»، وراجع «سجل الحركات والرقابة» عند الحاجة.",
+        title: "4. راقب الخزينة والجرد الفعلي بانتظام",
+        desc: "اعتمد اليوميات المعلّقة، وجرّد مخزونك جماعياً من «المخزن ← جرد فعلي»، وسوِّ حساب العمال من «المحاسبة ← التسويات».",
       },
     ];
 
@@ -362,11 +361,11 @@ createApp({
         return {
           blocks: [
             {
-              heading: "🏠 ماذا تفعل في الشاشة الرئيسية؟",
+              heading: "🏠 الشاشة الرئيسية",
               highlight: tab.value === "home",
               items: [
                 "<strong>متابعة ربح الشهر:</strong> البطاقة الخضراء تعرض صافي شهرك الحالي (إجمالي المبيعات ناقص كل المصاريف المدفوعة).",
-                "<strong>معالجة التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف قارّ مستحق، اضغط على الشريط الأصفر بالأعلى للانتقال إليه مباشرة.",
+                "<strong>التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف قارّ مستحق، اضغط على الشريط الأصفر للانتقال إليه مباشرة.",
                 "<strong>فتح الكاسة:</strong> إذا كنت تعمل في الوردية بنفسك، اضغط <strong>«☕ فتح الكاسة»</strong> لتسجيل مبيعاتك ومصاريفك.",
               ],
             },
@@ -381,12 +380,12 @@ createApp({
         return {
           blocks: [
             {
-              heading: "☕ كيف تعمل الكاسة (3 خطوات)؟",
+              heading: "☕ الكاسة (3 خطوات متسلسلة)",
               highlight: tab.value === "cassa",
               items: [
-                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ (بالغرام) وعدد السلع المستلمة في بداية الوردية، ثم اضغط <strong>«حفظ البداية والمتابعة للباقي»</strong>.",
-                "<strong>2. الباقي والتزويد:</strong> إذا أضفت بضاعة أثناء العمل اضغط <strong>«+ تزويد»</strong> بجانب الصنف. وعند نهاية الوردية أدخل ما بقي.",
-                "<strong>3. المحاسبة والإغلاق:</strong> اضغط على السلع التي تُحسب بالعدد (شاي، عصير، شيشة...) وأضف المصاريف اليومية، ثم اضغط <strong>«حفظ وإغلاق الكاسة»</strong>.",
+                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ وعدد السلع في بداية الوردية ثم اضغط «حفظ البداية والمتابعة للباقي».",
+                "<strong>2. الباقي والتزويد:</strong> عند إضافة بضاعة أثناء العمل اضغط «+ تزويد»، وعند نهاية الوردية أدخل ما بقي.",
+                "<strong>3. المحاسبة والإغلاق:</strong> سجّل السلع التي تُحسب بالعدد (شاي، عصير، شيشة...) والمصاريف اليومية ثم أغلق الكاسة.",
               ],
             },
           ],
@@ -403,16 +402,16 @@ createApp({
               heading: "📅 1. اليوميات",
               highlight: (tab.value === "accounting" && accountingSubTab.value === "shifts") || tab.value === "shift_detail",
               items: [
-                "اضغط على أي يوم لعرض تفاصيل المبيعات والجرد والمصاريف، أو لاعتماد/إرجاع/تعديل/حذف يومية.",
-                "لإضافة يومية يدوياً دون فتح الكاسة الحية، اضغط زر <strong>«+ يومية»</strong> في الشريط العلوي.",
+                "اضغط على أي يوم لعرض التفاصيل أو اعتماد/إرجاع/تعديل/حذف يومية.",
+                "لإضافة يومية يدوياً، اضغط <strong>«+ يومية»</strong> في الشريط العلوي.",
               ],
             },
             {
               heading: "🧾 2. المصاريف القارّة وتفصيل الشهر",
               highlight: tab.value === "accounting" && accountingSubTab.value === "fixed",
               items: [
-                "اضغط <strong>«+ مصروف قارّ»</strong> بالأعلى لتسجيل الكراء، الكهرباء، الماء، أو اشتراك <strong>beIN Sports</strong> (مع اختيار مدته لتفعيل تذكير التجديد تلقائياً).",
-                "يعرض هذا القسم أيضاً تفصيل مداخيل ومصاريف الشهر ومجموع كريدي المزوّدين غير الخالص.",
+                "اضغط <strong>«+ مصروف قارّ»</strong> لتسجيل الكراء، الكهرباء، الماء، أو اشتراك <strong>beIN Sports</strong> مع تذكير التجديد.",
+                "يعرض أيضاً تفصيل مداخيل ومصاريف الشهر ومجموع كريدي المزوّدين غير الخالص.",
               ],
             },
             ...(!isOwnerOnly.value
@@ -421,8 +420,7 @@ createApp({
                     heading: "💰 3. تسويات العمال",
                     highlight: tab.value === "accounting" && accountingSubTab.value === "settlements",
                     items: [
-                      "يعرض ذمّة كل عامل (صافي يومياته ناقص الفواتير المدفوعة من كاسته + الباقي المرحّل).",
-                      "اضغط <strong>«تسوية الحساب الآن»</strong> لتسجيل المبلغ المستلم وإرسال كشف التسوية للعامل عبر <strong>واتساب</strong>.",
+                      "يعرض ذمّة كل عامل مع زر <strong>«تسوية الحساب الآن»</strong> وإرسال كشف التسوية عبر واتساب.",
                     ],
                   },
                 ]
@@ -431,7 +429,7 @@ createApp({
               heading: "📊 4. الأرشيف والرسوم البيانية",
               highlight: tab.value === "accounting" && accountingSubTab.value === "archive",
               items: [
-                "تابع تطوّر المداخيل والمصاريف والربح <strong>يومياً</strong> في الشهر الحالي، أو <strong>سنوياً</strong> لمقارنة الأشهر المنقضية.",
+                "تابع تطوّر المداخيل والمصاريف والربح <strong>يومياً</strong> أو <strong>سنوياً</strong>.",
               ],
             },
           ],
@@ -445,36 +443,42 @@ createApp({
         return {
           blocks: [
             {
-              heading: "📦 1. الرصيد الحالي وتعديل السلع",
+              heading: "📦 1. الرصيد الحالي",
               highlight: tab.value === "stock" && stockSubTab.value === "items",
               items: [
-                "<strong>✏️ تعديل:</strong> لتصحيح الكمية الحالية بالمخزون مباشرة (يقبل السالب عبر زر <strong>±</strong>) وتعديل سعر البيع أو سعر التكلفة.",
-                "<strong>📜 حركة السلعة:</strong> لعرض سجل كل عمليات البيع والشراء والتعديلات السابقة على هذه المادة.",
+                "يعرض الكمية الموجودة من كل مادة مع قيمة البضاعة بالمخزون.",
+                "<strong>✏️ تعديل:</strong> لتصحيح الرصيد أو سعر البيع أو التكلفة. <strong>📜 حركة السلعة:</strong> لعرض سجل الحركات.",
               ],
             },
             {
-              heading: "🛒 2. فواتير الشراء وكريدي المزوّدين",
+              heading: "🛒 2. شراء بضاعة وكريدي المزوّدين",
               highlight: tab.value === "stock" && stockSubTab.value === "invoices",
               items: [
-                "<strong>لإضافة فاتورة شراء:</strong> ادخل تبويب <strong>«فواتير الشراء»</strong> واضغط <strong>«+ فاتورة شراء»</strong> بالأعلى، اختر المزوّد وطريقة الدفع (نقداً / كاسة العامل / كريدي مزوّد)، ثم اختر المواد.",
-                "<strong>خلاص الكريدي:</strong> فاتورة الكريدي تزيد المخزون فوراً، ولا تُخصم من ربح الشهر إلا عند الضغط على <strong>«💰 خلاص»</strong>.",
+                "اضغط على المواد المشتراة مباشرةً، حدّد العدد (بالجملة أو المفرد، والبنّ بالكغ فقط) واكتب المبلغ ثم احفظ.",
+                "اسم المزوّد اختياري، وفاتورة <strong>كريدي مزوّد</strong> تزيد المخزون فوراً ولا تُخصم من ربح الشهر إلا عند <strong>«💰 خلاص»</strong>.",
+              ],
+            },
+            {
+              heading: "📋 3. جرد فعلي (جماعي)",
+              highlight: tab.value === "stock" && stockSubTab.value === "inventory",
+              items: [
+                "أدخل الكمية الموجودة فعلياً على الرف لأي سلع قمت بعدّها، واترك الباقي فارغاً ليبقى كما هو، ثم اضغط <strong>«اعتماد الجرد الفعلي»</strong>.",
               ],
             },
           ],
           actionTab: tab.value !== "stock" ? "stock" : null,
           actionSub: "invoices",
-          actionLabel: "📦 فتح المخزن والفواتير ⬅",
+          actionLabel: "🛒 فتح شراء البضاعة ⬅",
         };
       }
 
       return {
         blocks: [
           {
-            heading: "☕ 1. القهوة والسلع (كيف تضيف سلعة؟)",
+            heading: "☕ 1. القهوة والسلع",
             highlight: tab.value === "settings" && settingsSubTab.value === "catalog",
             items: [
-              "<strong>لضبط القهوة:</strong> اختر الدوزة (1 كغ = كم قهوة)، وحدّد الثمن (موحّد أو حسب النوع)، وفعّل الكوب الورقي إن كنت تحسبه.",
-              "<strong>لإضافة سلعة جديدة:</strong> اضغط <strong>«+ إضافة سلعة»</strong>، اكتب الاسم (أو اختر من الشريط السريع) ثم أجب على سؤالين:<br>• <em>هل تبيعها للزبون؟</em> ← إذا <strong>لا</strong> (سكر، حليب، فحم...) تدخل المخزن فقط.<br>• <em>هل تدخل المخزن؟</em> ← إذا <strong>نعم</strong> (ماء، قازوز، كرواسون) اختر <strong>بالقطعة</strong> أو <strong>بالستيكة</strong>؛ وإذا <strong>لا</strong> (شاي، عصير، شيشة، رامي) تُحسب بالعدد فقط.",
+              "اضبط دوزة القهوة وثمنها والكوب الورقي، ثم أضف السلع باختيار نوعها وعبوتها من نافذة واحدة واضحة.",
             ],
           },
           ...(!isOwnerOnly.value
@@ -483,8 +487,7 @@ createApp({
                   heading: "👷 2. إدارة العمال",
                   highlight: tab.value === "settings" && settingsSubTab.value === "workers",
                   items: [
-                    "لتغيير اسم العامل أو أجره اليومي، أو توليد رمز <strong>PIN</strong> جديد وإرسال رسالة الدخول له عبر واتساب.",
-                    "عند قدوم عامل جديد، استخدم <strong>«تصفير لعامل جديد»</strong> لطرد الجلسة السابقة وحماية السجلات القديمة.",
+                    "تعديل الاسم والأجر، توليد PIN جديد، أو تصفير المقعد عند قدوم عامل جديد.",
                   ],
                 },
               ]
@@ -493,8 +496,7 @@ createApp({
             heading: "🛡️ 3. المقهى وسجل الرقابة",
             highlight: tab.value === "settings" && settingsSubTab.value === "cafe",
             items: [
-              "يعرض رمز دخول العمال وتاريخ نهاية الاشتراك.",
-              "اضغط <strong>«🛡️ سجل الحركات والرقابة»</strong> لمراجعة كل عمليات الاعتماد، الحذف، التعديل، والتسويات مع اسم المنفّذ والتوقيت.",
+              "مراجعة رمز الدخول وتاريخ الاشتراك و<strong>سجل الحركات والرقابة</strong>.",
             ],
           },
         ],
@@ -605,6 +607,35 @@ createApp({
       return stockItems.value;
     });
 
+    const stockSubQtyLabel = (st) => {
+      if (!st) return "";
+      const qty = Number(st.current_qty || 0);
+      const packSize = Number(st.pack_size || 1);
+      const unit = String(st.unit || "").trim();
+      const packLbl = String(st.pack_label || "").trim();
+
+      if ((isCoffeeBeanStockItem(st) || unit === "قهوة") && packSize > 1) {
+        const kg = (qty / packSize).toFixed(2).replace(/\.00$/, "");
+        return `≈ ${kg} كغ (1 كغ = ${packSize} ${unit})`;
+      }
+      if ((unit === "غرام" || unit === "غ") && Math.abs(qty) >= 100) {
+        const kg = (qty / 1000).toFixed(2).replace(/\.00$/, "");
+        return `≈ ${kg} كغ`;
+      }
+      if (packSize > 1 && packLbl && packLbl !== unit) {
+        const absQty = Math.abs(qty);
+        if (absQty >= packSize) {
+          const packs = Math.floor(absQty / packSize);
+          const rem = absQty % packSize;
+          const sign = qty < 0 ? "-" : "";
+          return rem > 0
+            ? `${sign}${packs} ${packLbl} و ${rem} ${unit}`
+            : `${sign}${packs} ${packLbl}`;
+        }
+      }
+      return "";
+    };
+
     const activeBottomNav = computed(() => {
       if (tab.value === "home" || (tab.value === "cassa" && ownerWorksInShift.value)) return "home";
       if (tab.value === "accounting" || tab.value === "shift_detail") return "accounting";
@@ -650,9 +681,13 @@ createApp({
         return subMap[accountingSubTab.value] || subMap.shifts;
       }
       if (tab.value === "stock") {
-        return stockSubTab.value === "items"
-          ? { title: "المخزن — الرصيد الحالي", sub: "تعديل الكميات والأسعار وحركة السلع" }
-          : { title: "المخزن — فواتير الشراء", sub: `مشتريات شهر ${currentMonthLabel.value}` };
+        if (stockSubTab.value === "invoices") {
+          return { title: "المخزن — شراء بضاعة", sub: `مشتريات وفواتير ${currentMonthLabel.value}` };
+        }
+        if (stockSubTab.value === "inventory") {
+          return { title: "المخزن — جرد فعلي", sub: "أدخل الموجود فعلياً في المقهى" };
+        }
+        return { title: "المخزن — الرصيد الحالي", sub: "الكميات وتعديل الأسعار وحركة السلع" };
       }
       const setMap = {
         catalog: { title: "الإعدادات — القهوة والسلع", sub: "ضبط الدوزة والأسعار ومواد المخزن" },
@@ -789,7 +824,7 @@ createApp({
         stock_invoice: "شراء (فاتورة)",
         invoice_reverse: "حذف فاتورة",
         reverse: "حذف فاتورة",
-        inventory_count: "جرد مخزن",
+        inventory_count: "جرد فعلي",
         waste: "تالف / ضياع",
         manual: "تعديل الكمية",
         initial: "رصيد افتتاحي",
@@ -1311,7 +1346,7 @@ createApp({
         if (!["shifts", "fixed", "settlements", "archive"].includes(targetSub)) targetSub = "shifts";
         if (targetSub === "settlements" && isOwnerOnly.value) targetSub = "shifts";
       } else if (targetTab === "stock") {
-        if (!["items", "invoices"].includes(targetSub)) targetSub = "items";
+        if (!["items", "invoices", "inventory"].includes(targetSub)) targetSub = "items";
       } else if (targetTab === "settings") {
         if (!["catalog", "workers", "cafe"].includes(targetSub)) targetSub = "catalog";
         if (targetSub === "workers" && isOwnerOnly.value) targetSub = "catalog";
@@ -1345,6 +1380,14 @@ createApp({
         }
       } else if (targetTab === "stock") {
         stockSubTab.value = targetSub;
+        if (targetSub === "invoices") {
+          if (!invoiceForm.work_date) invoiceForm.work_date = serverDateStr.value;
+          if (!invoiceForm.worker_member_id && activeWorkers.value.length) {
+            invoiceForm.worker_member_id = activeWorkers.value[0].id;
+          }
+        } else if (targetSub === "inventory") {
+          loadLastInventorySummary();
+        }
       } else if (targetTab === "settings") {
         settingsSubTab.value = targetSub;
       }
@@ -1588,6 +1631,149 @@ createApp({
       await loadStockMovements(st.id);
     };
 
+    // ==================== الجرد الفعلي الجماعي (تبويب 3 في المخزن) ====================
+    const inventoryCounts = reactive({});
+    const inventoryNote = ref("");
+    const lastInventory = reactive({
+      loading: false,
+      at: "",
+      items: [],
+    });
+
+    const loadLastInventorySummary = async () => {
+      if (!cafe.value || !hasFeature("stock")) return;
+      lastInventory.loading = true;
+      try {
+        const { data, error } = await supabase
+          .from("stock_movements")
+          .select("id, stock_item_id, qty_delta, qty_after, note, created_at")
+          .eq("cafe_id", cafe.value.id)
+          .eq("move_type", "inventory_count")
+          .order("created_at", { ascending: false })
+          .limit(30);
+        if (error) throw error;
+        const rows = data || [];
+        if (!rows.length) {
+          lastInventory.at = "";
+          lastInventory.items = [];
+          return;
+        }
+        const latestMs = Date.parse(rows[0].created_at);
+        const sessionRows = rows.filter((r) => Math.abs(latestMs - Date.parse(r.created_at)) <= 90000);
+        lastInventory.at = rows[0].created_at;
+        lastInventory.items = sessionRows.map((r) => {
+          const st = stockItemById(r.stock_item_id);
+          const delta = Number(r.qty_delta || 0);
+          const after = Number(r.qty_after || 0);
+          return {
+            id: r.id,
+            name: st?.name || "مادة",
+            unit: st?.unit || "",
+            beforeQty: after - delta,
+            afterQty: after,
+            delta,
+          };
+        });
+      } catch {
+        /* ignore */
+      } finally {
+        lastInventory.loading = false;
+      }
+    };
+
+    const onInventoryQtyInput = (stockId, rawVal) => {
+      inventoryCounts[stockId] = formatSpacedIntInput(rawVal, { allowNegative: true });
+    };
+
+    const toggleInventorySign = (stockId) => {
+      const cur = String(inventoryCounts[stockId] ?? "").trim();
+      if (cur.startsWith("-")) {
+        inventoryCounts[stockId] = cur.slice(1);
+      } else if (cur === "" || cur === "0") {
+        inventoryCounts[stockId] = "-";
+      } else {
+        inventoryCounts[stockId] = `-${cur}`;
+      }
+    };
+
+    const inventoryRowStatus = (st) => {
+      const raw = String(inventoryCounts[st.id] ?? "").trim();
+      if (raw === "" || raw === "-") {
+        return { entered: false, changed: false, actualQty: Math.round(Number(st.current_qty || 0)), delta: 0 };
+      }
+      const actualQty = inputToMi(raw, { allowNegative: true });
+      const curQty = Math.round(Number(st.current_qty || 0));
+      const delta = actualQty - curQty;
+      return { entered: true, changed: delta !== 0, actualQty, delta };
+    };
+
+    const inventoryChanges = computed(() => {
+      const list = [];
+      for (const st of activeStockItems.value) {
+        const info = inventoryRowStatus(st);
+        if (info.entered && info.changed) {
+          list.push({
+            stockItem: st,
+            oldQty: Math.round(Number(st.current_qty || 0)),
+            newQty: info.actualQty,
+            delta: info.delta,
+          });
+        }
+      }
+      return list;
+    });
+
+    const clearInventoryCounts = () => {
+      for (const k of Object.keys(inventoryCounts)) {
+        delete inventoryCounts[k];
+      }
+      inventoryNote.value = "";
+    };
+
+    const submitBulkInventory = async () => {
+      if (!canWrite.value || busy.value) return;
+      const changes = inventoryChanges.value;
+      if (!changes.length) {
+        return notify("أدخل الكمية الفعلية لسلعة واحدة على الأقل (مختلفة عن الرصيد الحالي).", "err");
+      }
+
+      const ok = await openConfirmDialog({
+        title: "اعتماد الجرد الفعلي",
+        message: `تأكيد تعديل رصيد ${changes.length} سلعة حسب الجرد الفعلي وتسجيل الفوارق؟`,
+        confirmText: `اعتماد (${changes.length} سلعة)`,
+        confirmClass: "btn-primary",
+      });
+      if (!ok) return;
+
+      busy.value = true;
+      let doneCount = 0;
+      try {
+        const noteText = String(inventoryNote.value || "").trim() || "جرد فعلي للمخزون";
+        for (const ch of changes) {
+          await callRpc("adjust_stock", {
+            p_stock_item_id: ch.stockItem.id,
+            p_move_type: "inventory_count",
+            p_qty_delta: Math.round(ch.delta),
+            p_note: noteText,
+          });
+          delete inventoryCounts[ch.stockItem.id];
+          doneCount++;
+        }
+        inventoryNote.value = "";
+        notify(`تم اعتماد الجرد الفعلي وتحديث ${doneCount} سلعة بنجاح.`);
+        await refreshAll(false);
+        await loadLastInventorySummary();
+      } catch (e) {
+        if (doneCount > 0) {
+          await refreshAll(false);
+          await loadLastInventorySummary();
+        }
+        notify(recordOwnerError("owner:bulkInventory", e), "err");
+      } finally {
+        busy.value = false;
+      }
+    };
+
     // ==================== صفحة تفاصيل اليومية المستقلة ====================
     const loadShiftDetailLines = async (s) => {
       if (!s || !cafe.value) return;
@@ -1794,308 +1980,6 @@ createApp({
       auditModal.open = true;
       pushHistoryGuard();
       await loadAuditLogs();
-    };
-
-    // ==================== الجلسة والبيانات ====================
-    const clearState = () => {
-      if (uiDialog.resolve) closeUiDialog(false);
-      currentUserId.value = null;
-      isSuperAdmin.value = false;
-      availableCafes.value = [];
-      cafe.value = null;
-      tab.value = "home";
-      accountingSubTab.value = "shifts";
-      stockSubTab.value = "items";
-      settingsSubTab.value = "catalog";
-      stockFilter.value = "all";
-      feedbackNote.value = "";
-      members.value = [];
-      products.value = [];
-      stockItems.value = [];
-      monthShifts.value = [];
-      unsettledShifts.value = [];
-      monthInvoices.value = [];
-      unsettledInvoices.value = [];
-      creditInvoices.value = [];
-      monthCreditPayments.value = [];
-      fixedExpenses.value = [];
-      dueFixedReminders.value = [];
-      recentSettlements.value = [];
-      detailShift.shift = null;
-      detailShift.dayShifts = [];
-      detailShift.sales = [];
-      detailShift.expenses = [];
-      editStockModal.item = null;
-      stockMovesModal.item = null;
-      stockMovesModal.moves = [];
-      archiveDetail.month = null;
-      archiveMonths.value = [];
-      archiveLoadedYear.value = null;
-      shiftModal.open = false;
-      approveShiftModal.shift = null;
-      settleModal.worker = null;
-      workerEditModal.worker = null;
-      pinModal.worker = null;
-      resetModal.worker = null;
-      invoiceModal.open = false;
-      fixedModal.open = false;
-      payCreditModal.inv = null;
-      detailInvoice.inv = null;
-      auditModal.open = false;
-      auditModal.logs = [];
-      helpModal.open = false;
-      shareCard.value = null;
-      lastRefreshAt = 0;
-      navStack.length = 0;
-      loginForm.email = loadSavedOwnerEmail();
-      loginForm.password = "";
-      onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
-    };
-
-    const checkSession = async (silent = false) => {
-      if (!silent) booting.value = true;
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) {
-          clearState();
-          return;
-        }
-        const { data: rows, error } = await supabase
-          .from("cafe_members")
-          .select("*")
-          .eq("user_id", session.user.id)
-          .eq("active", true);
-        if (error) throw error;
-
-        // حصر الدخول في لوحة المالك بالمقاهي التي يملك فيها المستخدم دور 'owner' فعلياً
-        const ownerRows = (rows || []).filter((r) => r.role === "owner" && r.cafe_id);
-        const superAdminRow = (rows || []).some((r) => r.role === "super_admin");
-
-        if (!ownerRows.length) {
-          if (superAdminRow) {
-            clearState();
-            notify("حساب المشرف العام مخصّص لتجهيز المقاهي والصيانة فقط — افتح لوحة المشرف العام.", "err");
-            return;
-          }
-          const triedEmail = session.user.email || "";
-          await supabase.auth.signOut();
-          clearState();
-          logLoginFailure({
-            role: "owner",
-            identifier: triedEmail || "حساب عامل",
-            email: triedEmail,
-            reason: "محاولة دخول بحساب عامل في لوحة المالك",
-          });
-          notify("هذا الحساب خاص بالعامل ولا يملك صلاحية لوحة المالك.", "err");
-          return;
-        }
-
-        currentUserId.value = session.user.id;
-        isSuperAdmin.value = superAdminRow;
-        if (session.user.email) saveOwnerEmail(session.user.email);
-        loginForm.password = "";
-
-        const t = await getServerTime().catch(() => null);
-        if (t?.today) {
-          serverDateStr.value = t.today;
-          serverToday.value = `${t.today} • ${t.time_hhmm}`;
-          currentServerMonth.value = t.today.slice(0, 7);
-          archiveYear.value = Number(t.today.slice(0, 4)) || new Date().getFullYear();
-          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
-        }
-
-        const ids = ownerRows.map((r) => r.cafe_id);
-        const { data: myCafes, error: cErr } = await supabase
-          .from("cafes")
-          .select("*")
-          .in("id", ids)
-          .order("created_at", { ascending: false });
-        if (cErr) throw cErr;
-        availableCafes.value = myCafes || [];
-
-        const params = new URLSearchParams(window.location.search);
-        const urlCafeId = params.get("cafe_id");
-        const matched = urlCafeId
-          ? availableCafes.value.find((c) => c.id === urlCafeId)
-          : (availableCafes.value.length === 1 ? availableCafes.value[0] : null);
-
-        if (matched) {
-          await selectCafe(matched.id);
-        }
-      } catch (e) {
-        notify(recordOwnerError("owner:checkSession", e), "err");
-      } finally {
-        if (!silent) booting.value = false;
-      }
-    };
-
-    const selectCafe = async (cafeId) => {
-      const target = availableCafes.value.find((c) => c.id === cafeId);
-      if (!target) return;
-      cafe.value = target;
-      tab.value = "home";
-      accountingSubTab.value = "shifts";
-      stockSubTab.value = "items";
-      settingsSubTab.value = "catalog";
-      stockFilter.value = "all";
-      archiveView.value = "daily";
-      archiveMonths.value = [];
-      archiveLoadedYear.value = null;
-      dailySelectedDate.value = "";
-      detailShift.shift = null;
-      detailShift.dayShifts = [];
-      editStockModal.item = null;
-      stockMovesModal.item = null;
-      stockMovesModal.moves = [];
-      detailInvoice.inv = null;
-      archiveDetail.month = null;
-      navStack.length = 0;
-      pushHistoryGuard(true);
-      await refreshAll(false);
-    };
-
-    const refreshAll = async (showFeedback = false) => {
-      if (!cafe.value || refreshing.value) return;
-      const shouldNotify = showFeedback === true;
-      if (!navigator.onLine) {
-        if (shouldNotify) notify("لا يوجد اتصال بالإنترنت حالياً.", "err");
-        return;
-      }
-      refreshing.value = true;
-      try {
-        const cid = cafe.value.id;
-        const [t, cRes, mRes, pRes, stRes, usRes, uiRes, credRes, setRes] = await Promise.all([
-          getServerTime().catch(() => null),
-          supabase.from("cafes").select("*").eq("id", cid).single(),
-          supabase.from("cafe_members").select("*").eq("cafe_id", cid).order("slot", { ascending: true }),
-          supabase.from("products").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
-          supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "reopened", "approved"]).order("work_date", { ascending: false }),
-          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "approved"]).order("work_date", { ascending: false }),
-          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("status", "approved").eq("payment_source", "supplier_credit").order("work_date", { ascending: false }).limit(500),
-          supabase.from("worker_settlements").select("*").eq("cafe_id", cid).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200),
-        ]);
-
-        if (t?.today) {
-          serverDateStr.value = t.today;
-          serverToday.value = `${t.today} • ${t.time_hhmm}`;
-          currentServerMonth.value = t.today.slice(0, 7);
-          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
-        }
-        if (cRes.error) throw cRes.error;
-        if (mRes.error) throw mRes.error;
-        if (pRes.error) throw pRes.error;
-
-        cafe.value = cRes.data;
-        members.value = mRes.data || [];
-        products.value = pRes.data || [];
-        stockItems.value = stRes.error ? [] : (stRes.data || []);
-        syncCassaDraftPreview();
-        unsettledShifts.value = usRes.error ? [] : (usRes.data || []);
-        unsettledInvoices.value = uiRes.error ? [] : (uiRes.data || []);
-        creditInvoices.value = credRes.error ? [] : (credRes.data || []);
-        recentSettlements.value = setRes.error ? [] : (setRes.data || []);
-
-        if (stockMovesModal.item) {
-          const updated = stockItems.value.find((x) => x.id === stockMovesModal.item.id);
-          stockMovesModal.item = updated || null;
-          if (updated) await loadStockMovements(updated.id);
-        }
-
-        await refreshMonthData(false);
-        await refreshDetailShiftIfOpen();
-        if (tab.value === "accounting" && accountingSubTab.value === "archive" && archiveView.value === "yearly") {
-          await loadArchiveYear(archiveYear.value);
-        }
-        lastRefreshAt = Date.now();
-        if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
-      } catch (e) {
-        notify(recordOwnerError("owner:refreshAll", e), "err");
-      } finally {
-        refreshing.value = false;
-      }
-    };
-
-    const refreshMonthData = async (manageBusy = true) => {
-      if (!cafe.value) return;
-      if (manageBusy) busy.value = true;
-      try {
-        const cid = cafe.value.id;
-        const mk = currentServerMonth.value;
-        const alertLimitDate = addDaysIso(serverDateStr.value, 3);
-        const [msRes, miRes, scpRes, feRes, dueRes] = await Promise.all([
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("created_at", { ascending: false }),
-          hasFeature("stock")
-            ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("invoice_number", { ascending: false })
-            : Promise.resolve({ data: [], error: null }),
-          hasFeature("stock")
-            ? supabase.from("supplier_credit_payments").select("*").eq("cafe_id", cid).eq("month_key", mk).order("created_at", { ascending: false })
-            : Promise.resolve({ data: [], error: null }),
-          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
-          supabase
-            .from("fixed_expenses")
-            .select("*")
-            .eq("cafe_id", cid)
-            .eq("reminder_enabled", true)
-            .is("paid_at", null)
-            .lte("due_date", alertLimitDate)
-            .order("due_date", { ascending: true }),
-        ]);
-        if (msRes.error) throw msRes.error;
-        monthShifts.value = msRes.data || [];
-        monthInvoices.value = miRes.error ? [] : (miRes.data || []);
-        monthCreditPayments.value = scpRes.error ? [] : (scpRes.data || []);
-        fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
-        dueFixedReminders.value = dueRes.error ? [] : (dueRes.data || []);
-        syncDefaultDailySelection();
-      } catch (e) {
-        notify(recordOwnerError("owner:refreshMonthData", e), "err");
-      } finally {
-        if (manageBusy) busy.value = false;
-      }
-    };
-
-    const login = async () => {
-      if (busy.value) return;
-      busy.value = true;
-      const email = String(loginForm.email || "").trim().toLowerCase();
-      try {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password: loginForm.password,
-        });
-        if (error) throw error;
-        saveOwnerEmail(email);
-        await checkSession(true);
-      } catch (e) {
-        logLoginFailure({
-          role: "owner",
-          identifier: email || "بريد فارغ",
-          email,
-          reason: e?.message || "Invalid login credentials",
-        });
-        notify(translateError(e, { silentLog: true }), "err");
-      } finally {
-        busy.value = false;
-      }
-    };
-
-    const logout = async () => {
-      if (busy.value) return;
-      const ok = await openConfirmDialog({
-        title: "تسجيل الخروج",
-        message: "هل تريد الخروج من لوحة المالك الآن؟",
-        confirmText: "نعم، خروج",
-        confirmClass: "btn-danger",
-      });
-      if (!ok) return;
-      busy.value = true;
-      try {
-        await supabase.auth.signOut();
-      } finally {
-        clearState();
-        busy.value = false;
-      }
     };
 
     // ==================== 1. منطق اليوميات ====================
@@ -2613,11 +2497,10 @@ createApp({
       }
     };
 
-    // ==================== 3. فواتير الشراء وخلاص الكريدي ====================
-    const invoiceModal = reactive({
-      open: false,
-      client_tx_id: "",
-      work_date: "",
+    // ==================== 3. شراء بضاعة (مدمج في الصفحة) وخلاص الكريدي ====================
+    const invoiceForm = reactive({
+      client_tx_id: generateTxId("inv"),
+      work_date: initialToday,
       supplier_name: "",
       payment_source: "owner_cash",
       worker_member_id: "",
@@ -2630,26 +2513,69 @@ createApp({
       const seen = [];
       for (const inv of [...monthInvoices.value, ...unsettledInvoices.value, ...creditInvoices.value]) {
         const name = String(inv.supplier_name || "").trim();
-        if (name && !seen.includes(name)) seen.push(name);
+        if (name && name !== "مزوّد عام" && !seen.includes(name)) seen.push(name);
         if (seen.length >= 6) break;
       }
       return seen;
     });
 
-    const resetInvoiceTxId = () => { invoiceModal.client_tx_id = generateTxId("inv"); };
+    const resetInvoiceTxId = () => { invoiceForm.client_tx_id = generateTxId("inv"); };
+
+    const resetInvoiceForm = () => {
+      invoiceForm.client_tx_id = generateTxId("inv");
+      invoiceForm.work_date = serverDateStr.value;
+      invoiceForm.supplier_name = "";
+      invoiceForm.payment_source = "owner_cash";
+      invoiceForm.worker_member_id = activeWorkers.value[0]?.id || "";
+      invoiceForm.note = "";
+      invoiceForm.auto_approve = true;
+      invoiceForm.items = [];
+    };
+
+    const isCoffeePackOnly = (st) => {
+      if (!st) return false;
+      const unit = String(st.unit || "").trim();
+      return (isCoffeeBeanStockItem(st) || unit === "قهوة") && Number(st.pack_size || 1) > 1;
+    };
+
+    const invoiceLineInfo = (ln) => {
+      const st = stockItemById(ln.stock_item_id);
+      const packSize = Math.max(1, Number(st?.pack_size || 1));
+      const qty = Math.max(0, Math.round(Number(ln.pack_qty || 0)));
+      const unitLabel = String(st?.unit || "وحدة").trim();
+      const rawPack = String(st?.pack_label || "").trim();
+      const packLabel = rawPack && rawPack !== unitLabel ? rawPack : "عبوة";
+      const coffeeOnly = isCoffeePackOnly(st);
+      const hasPackChoice = !coffeeOnly && packSize > 1;
+      const isSingle = hasPackChoice && Boolean(ln.by_unit);
+      const totalUnits = isSingle ? qty : qty * packSize;
+      return {
+        name: st?.name || "مادة",
+        unitLabel,
+        packLabel,
+        packSize,
+        qty,
+        coffeeOnly,
+        hasPackChoice,
+        isSingle,
+        totalUnits,
+      };
+    };
+
     const invoiceFormTotalMi = computed(() =>
-      invoiceModal.items.reduce((a, ln) => a + inputToMi(ln.line_cost_mi_text), 0)
+      invoiceForm.items.reduce((a, ln) => a + inputToMi(ln.line_cost_mi_text), 0)
     );
 
     const removeInvoiceLine = (idx) => {
-      invoiceModal.items.splice(idx, 1);
+      invoiceForm.items.splice(idx, 1);
       resetInvoiceTxId();
     };
 
     const recalcInvoiceLineCost = (ln) => {
       const st = stockItemById(ln.stock_item_id);
       if (!st || !st.unit_cost_mi) return;
-      const units = ln.by_unit ? Number(ln.pack_qty || 0) : Number(ln.pack_qty || 0) * Number(st.pack_size || 1);
+      const isByUnit = !isCoffeePackOnly(st) && Boolean(ln.by_unit);
+      const units = isByUnit ? Number(ln.pack_qty || 0) : Number(ln.pack_qty || 0) * Number(st.pack_size || 1);
       ln.line_cost_mi_text = formatMi(units * Number(st.unit_cost_mi));
     };
 
@@ -2660,63 +2586,56 @@ createApp({
     };
 
     const quickPickInvoiceItem = (st) => {
-      const existing = invoiceModal.items.find((ln) => ln.stock_item_id === st.id);
+      const existing = invoiceForm.items.find((ln) => ln.stock_item_id === st.id);
       if (existing) {
         bumpInvoiceQty(existing, 1);
         return;
       }
       const ln = { stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "" };
-      invoiceModal.items.push(ln);
+      invoiceForm.items.push(ln);
       recalcInvoiceLineCost(ln);
       resetInvoiceTxId();
     };
 
-    const openInvoiceModal = () => {
-      if (!canWrite.value) return;
-      invoiceModal.open = true;
-      invoiceModal.client_tx_id = generateTxId("inv");
-      invoiceModal.work_date = serverDateStr.value;
-      invoiceModal.supplier_name = "";
-      invoiceModal.payment_source = "owner_cash";
-      invoiceModal.worker_member_id = activeWorkers.value[0]?.id || "";
-      invoiceModal.note = "";
-      invoiceModal.auto_approve = true;
-      invoiceModal.items = [];
-      pushHistoryGuard();
-    };
+    const invoiceDraftLineByStockId = (stockId) =>
+      invoiceForm.items.find((ln) => ln.stock_item_id === stockId) || null;
 
     const submitInvoiceForm = async () => {
       if (!canWrite.value || busy.value) return;
-      const items = invoiceModal.items
+      const items = invoiceForm.items
         .filter((ln) => ln.stock_item_id && Number(ln.pack_qty) > 0)
-        .map((ln) => ({
-          stock_item_id: ln.stock_item_id,
-          pack_qty: Math.round(Number(ln.pack_qty)),
-          by_unit: Boolean(ln.by_unit),
-          line_cost_mi: inputToMi(ln.line_cost_mi_text),
-        }));
+        .map((ln) => {
+          const st = stockItemById(ln.stock_item_id);
+          return {
+            stock_item_id: ln.stock_item_id,
+            pack_qty: Math.round(Number(ln.pack_qty)),
+            by_unit: isCoffeePackOnly(st) ? false : Boolean(ln.by_unit),
+            line_cost_mi: inputToMi(ln.line_cost_mi_text),
+          };
+        });
       if (!items.length) return notify(translateError("EMPTY_INVOICE"), "err");
 
-      const src = isOwnerOnly.value && invoiceModal.payment_source === "worker_cash"
+      const src = isOwnerOnly.value && invoiceForm.payment_source === "worker_cash"
         ? "owner_cash"
-        : invoiceModal.payment_source;
+        : invoiceForm.payment_source;
 
       busy.value = true;
       try {
         await callRpc("submit_stock_invoice", {
-          p_client_tx_id: invoiceModal.client_tx_id,
-          p_work_date: invoiceModal.work_date,
-          p_supplier_name: invoiceModal.supplier_name,
+          p_client_tx_id: invoiceForm.client_tx_id,
+          p_work_date: invoiceForm.work_date || serverDateStr.value,
+          p_supplier_name: String(invoiceForm.supplier_name || "").trim() || "مزوّد عام",
           p_payment_source: src,
           p_items: items,
-          p_note: invoiceModal.note,
+          p_note: invoiceForm.note,
           p_session_version: null,
           p_cafe_id: cafe.value.id,
-          p_worker_member_id: (!isOwnerOnly.value && src === "worker_cash") ? (invoiceModal.worker_member_id || null) : null,
-          p_auto_approve: isOwnerOnly.value ? true : invoiceModal.auto_approve,
+          p_worker_member_id: (!isOwnerOnly.value && src === "worker_cash") ? (invoiceForm.worker_member_id || null) : null,
+          p_auto_approve: isOwnerOnly.value ? true : invoiceForm.auto_approve,
         });
-        invoiceModal.open = false;
-        notify(isOwnerOnly.value || invoiceModal.auto_approve ? "تم حفظ الفاتورة وإضافتها للمخزون." : "تم حفظ الفاتورة.");
+        const wasAuto = isOwnerOnly.value || invoiceForm.auto_approve;
+        resetInvoiceForm();
+        notify(wasAuto ? "تم حفظ المشتريات وإضافتها للمخزون." : "تم حفظ الفاتورة.");
         await refreshAll(false);
       } catch (e) {
         notify(recordOwnerError("owner:submitInvoice", e), "err");
@@ -3074,6 +2993,324 @@ createApp({
       }
     };
 
+    // ==================== الجلسة والبيانات ====================
+    const clearState = () => {
+      if (uiDialog.resolve) closeUiDialog(false);
+      currentUserId.value = null;
+      isSuperAdmin.value = false;
+      availableCafes.value = [];
+      cafe.value = null;
+      tab.value = "home";
+      accountingSubTab.value = "shifts";
+      stockSubTab.value = "items";
+      settingsSubTab.value = "catalog";
+      stockFilter.value = "all";
+      feedbackNote.value = "";
+      members.value = [];
+      products.value = [];
+      stockItems.value = [];
+      monthShifts.value = [];
+      unsettledShifts.value = [];
+      monthInvoices.value = [];
+      unsettledInvoices.value = [];
+      creditInvoices.value = [];
+      monthCreditPayments.value = [];
+      fixedExpenses.value = [];
+      dueFixedReminders.value = [];
+      recentSettlements.value = [];
+      detailShift.shift = null;
+      detailShift.dayShifts = [];
+      detailShift.sales = [];
+      detailShift.expenses = [];
+      editStockModal.item = null;
+      stockMovesModal.item = null;
+      stockMovesModal.moves = [];
+      clearInventoryCounts();
+      lastInventory.at = "";
+      lastInventory.items = [];
+      resetInvoiceForm();
+      archiveDetail.month = null;
+      archiveMonths.value = [];
+      archiveLoadedYear.value = null;
+      shiftModal.open = false;
+      approveShiftModal.shift = null;
+      settleModal.worker = null;
+      workerEditModal.worker = null;
+      pinModal.worker = null;
+      resetModal.worker = null;
+      fixedModal.open = false;
+      payCreditModal.inv = null;
+      detailInvoice.inv = null;
+      auditModal.open = false;
+      auditModal.logs = [];
+      helpModal.open = false;
+      shareCard.value = null;
+      lastRefreshAt = 0;
+      navStack.length = 0;
+      loginForm.email = loadSavedOwnerEmail();
+      loginForm.password = "";
+      onCassaDraftChange({ hasData: false, itemsCount: 0, salesMi: 0 });
+    };
+
+    const checkSession = async (silent = false) => {
+      if (!silent) booting.value = true;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+          clearState();
+          return;
+        }
+        const { data: rows, error } = await supabase
+          .from("cafe_members")
+          .select("*")
+          .eq("user_id", session.user.id)
+          .eq("active", true);
+        if (error) throw error;
+
+        const ownerRows = (rows || []).filter((r) => r.role === "owner" && r.cafe_id);
+        const superAdminRow = (rows || []).some((r) => r.role === "super_admin");
+
+        if (!ownerRows.length) {
+          if (superAdminRow) {
+            clearState();
+            notify("حساب المشرف العام مخصّص لتجهيز المقاهي والصيانة فقط — افتح لوحة المشرف العام.", "err");
+            return;
+          }
+          const triedEmail = session.user.email || "";
+          await supabase.auth.signOut();
+          clearState();
+          logLoginFailure({
+            role: "owner",
+            identifier: triedEmail || "حساب عامل",
+            email: triedEmail,
+            reason: "محاولة دخول بحساب عامل في لوحة المالك",
+          });
+          notify("هذا الحساب خاص بالعامل ولا يملك صلاحية لوحة المالك.", "err");
+          return;
+        }
+
+        currentUserId.value = session.user.id;
+        isSuperAdmin.value = superAdminRow;
+        if (session.user.email) saveOwnerEmail(session.user.email);
+        loginForm.password = "";
+
+        const t = await getServerTime().catch(() => null);
+        if (t?.today) {
+          serverDateStr.value = t.today;
+          serverToday.value = `${t.today} • ${t.time_hhmm}`;
+          currentServerMonth.value = t.today.slice(0, 7);
+          archiveYear.value = Number(t.today.slice(0, 4)) || new Date().getFullYear();
+          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
+        }
+
+        const ids = ownerRows.map((r) => r.cafe_id);
+        const { data: myCafes, error: cErr } = await supabase
+          .from("cafes")
+          .select("*")
+          .in("id", ids)
+          .order("created_at", { ascending: false });
+        if (cErr) throw cErr;
+        availableCafes.value = myCafes || [];
+
+        const params = new URLSearchParams(window.location.search);
+        const urlCafeId = params.get("cafe_id");
+        const matched = urlCafeId
+          ? availableCafes.value.find((c) => c.id === urlCafeId)
+          : (availableCafes.value.length === 1 ? availableCafes.value[0] : null);
+
+        if (matched) {
+          await selectCafe(matched.id);
+        }
+      } catch (e) {
+        notify(recordOwnerError("owner:checkSession", e), "err");
+      } finally {
+        if (!silent) booting.value = false;
+      }
+    };
+
+    const selectCafe = async (cafeId) => {
+      const target = availableCafes.value.find((c) => c.id === cafeId);
+      if (!target) return;
+      cafe.value = target;
+      tab.value = "home";
+      accountingSubTab.value = "shifts";
+      stockSubTab.value = "items";
+      settingsSubTab.value = "catalog";
+      stockFilter.value = "all";
+      archiveView.value = "daily";
+      archiveMonths.value = [];
+      archiveLoadedYear.value = null;
+      dailySelectedDate.value = "";
+      detailShift.shift = null;
+      detailShift.dayShifts = [];
+      editStockModal.item = null;
+      stockMovesModal.item = null;
+      stockMovesModal.moves = [];
+      clearInventoryCounts();
+      lastInventory.at = "";
+      lastInventory.items = [];
+      resetInvoiceForm();
+      detailInvoice.inv = null;
+      archiveDetail.month = null;
+      navStack.length = 0;
+      pushHistoryGuard(true);
+      await refreshAll(false);
+    };
+
+    const refreshAll = async (showFeedback = false) => {
+      if (!cafe.value || refreshing.value) return;
+      const shouldNotify = showFeedback === true;
+      if (!navigator.onLine) {
+        if (shouldNotify) notify("لا يوجد اتصال بالإنترنت حالياً.", "err");
+        return;
+      }
+      refreshing.value = true;
+      try {
+        const cid = cafe.value.id;
+        const [t, cRes, mRes, pRes, stRes, usRes, uiRes, credRes, setRes] = await Promise.all([
+          getServerTime().catch(() => null),
+          supabase.from("cafes").select("*").eq("id", cid).single(),
+          supabase.from("cafe_members").select("*").eq("cafe_id", cid).order("slot", { ascending: true }),
+          supabase.from("products").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
+          supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
+          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "reopened", "approved"]).order("work_date", { ascending: false }),
+          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("settled", false).in("status", ["pending", "approved"]).order("work_date", { ascending: false }),
+          supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("status", "approved").eq("payment_source", "supplier_credit").order("work_date", { ascending: false }).limit(500),
+          supabase.from("worker_settlements").select("*").eq("cafe_id", cid).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200),
+        ]);
+
+        if (t?.today) {
+          serverDateStr.value = t.today;
+          serverToday.value = `${t.today} • ${t.time_hhmm}`;
+          currentServerMonth.value = t.today.slice(0, 7);
+          if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
+        }
+        if (cRes.error) throw cRes.error;
+        if (mRes.error) throw mRes.error;
+        if (pRes.error) throw pRes.error;
+
+        cafe.value = cRes.data;
+        members.value = mRes.data || [];
+        products.value = pRes.data || [];
+        stockItems.value = stRes.error ? [] : (stRes.data || []);
+        syncCassaDraftPreview();
+        unsettledShifts.value = usRes.error ? [] : (usRes.data || []);
+        unsettledInvoices.value = uiRes.error ? [] : (uiRes.data || []);
+        creditInvoices.value = credRes.error ? [] : (credRes.data || []);
+        recentSettlements.value = setRes.error ? [] : (setRes.data || []);
+
+        if (!invoiceForm.items.length) {
+          invoiceForm.work_date = serverDateStr.value;
+        }
+        if (!invoiceForm.worker_member_id && activeWorkers.value.length) {
+          invoiceForm.worker_member_id = activeWorkers.value[0].id;
+        }
+
+        if (stockMovesModal.item) {
+          const updated = stockItems.value.find((x) => x.id === stockMovesModal.item.id);
+          stockMovesModal.item = updated || null;
+          if (updated) await loadStockMovements(updated.id);
+        }
+
+        await refreshMonthData(false);
+        await refreshDetailShiftIfOpen();
+        if (tab.value === "stock" && stockSubTab.value === "inventory") {
+          await loadLastInventorySummary();
+        }
+        if (tab.value === "accounting" && accountingSubTab.value === "archive" && archiveView.value === "yearly") {
+          await loadArchiveYear(archiveYear.value);
+        }
+        lastRefreshAt = Date.now();
+        if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
+      } catch (e) {
+        notify(recordOwnerError("owner:refreshAll", e), "err");
+      } finally {
+        refreshing.value = false;
+      }
+    };
+
+    const refreshMonthData = async (manageBusy = true) => {
+      if (!cafe.value) return;
+      if (manageBusy) busy.value = true;
+      try {
+        const cid = cafe.value.id;
+        const mk = currentServerMonth.value;
+        const alertLimitDate = addDaysIso(serverDateStr.value, 3);
+        const [msRes, miRes, scpRes, feRes, dueRes] = await Promise.all([
+          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("created_at", { ascending: false }),
+          hasFeature("stock")
+            ? supabase.from("stock_invoices").select("*").eq("cafe_id", cid).eq("month_key", mk).order("work_date", { ascending: false }).order("invoice_number", { ascending: false })
+            : Promise.resolve({ data: [], error: null }),
+          hasFeature("stock")
+            ? supabase.from("supplier_credit_payments").select("*").eq("cafe_id", cid).eq("month_key", mk).order("created_at", { ascending: false })
+            : Promise.resolve({ data: [], error: null }),
+          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
+          supabase
+            .from("fixed_expenses")
+            .select("*")
+            .eq("cafe_id", cid)
+            .eq("reminder_enabled", true)
+            .is("paid_at", null)
+            .lte("due_date", alertLimitDate)
+            .order("due_date", { ascending: true }),
+        ]);
+        if (msRes.error) throw msRes.error;
+        monthShifts.value = msRes.data || [];
+        monthInvoices.value = miRes.error ? [] : (miRes.data || []);
+        monthCreditPayments.value = scpRes.error ? [] : (scpRes.data || []);
+        fixedExpenses.value = feRes.error ? [] : (feRes.data || []);
+        dueFixedReminders.value = dueRes.error ? [] : (dueRes.data || []);
+        syncDefaultDailySelection();
+      } catch (e) {
+        notify(recordOwnerError("owner:refreshMonthData", e), "err");
+      } finally {
+        if (manageBusy) busy.value = false;
+      }
+    };
+
+    const login = async () => {
+      if (busy.value) return;
+      busy.value = true;
+      const email = String(loginForm.email || "").trim().toLowerCase();
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password: loginForm.password,
+        });
+        if (error) throw error;
+        saveOwnerEmail(email);
+        await checkSession(true);
+      } catch (e) {
+        logLoginFailure({
+          role: "owner",
+          identifier: email || "بريد فارغ",
+          email,
+          reason: e?.message || "Invalid login credentials",
+        });
+        notify(translateError(e, { silentLog: true }), "err");
+      } finally {
+        busy.value = false;
+      }
+    };
+
+    const logout = async () => {
+      if (busy.value) return;
+      const ok = await openConfirmDialog({
+        title: "تسجيل الخروج",
+        message: "هل تريد الخروج من لوحة المالك الآن؟",
+        confirmText: "نعم، خروج",
+        confirmClass: "btn-danger",
+      });
+      if (!ok) return;
+      busy.value = true;
+      try {
+        await supabase.auth.signOut();
+      } finally {
+        clearState();
+        busy.value = false;
+      }
+    };
+
     // ==================== إغلاق النوافذ والرجوع الداخلي ====================
     const closeTopModal = () => {
       if (uiDialog.open) { closeUiDialog(false); return true; }
@@ -3093,7 +3330,6 @@ createApp({
       if (stockMovesModal.item) { stockMovesModal.item = null; return true; }
       if (shiftModal.open) { shiftModal.open = false; return true; }
       if (settleModal.worker) { settleModal.worker = null; return true; }
-      if (invoiceModal.open) { invoiceModal.open = false; return true; }
       if (fixedModal.open) { fixedModal.open = false; return true; }
       return false;
     };
@@ -3188,7 +3424,7 @@ createApp({
       navigateTab, goBackInApp, pushHistoryGuard,
       helpModal, HELP_TOPICS, QUICKSTART_STEPS, currentHelpData, openHelpModal, selectHelpTopic, goFromHelp,
       uiDialog, uiDialogInputRef, closeUiDialog,
-      products, stockItems, activeStockItems, filteredStockItems, stockSummary, activeWorkers,
+      products, stockItems, activeStockItems, filteredStockItems, stockSummary, stockSubQtyLabel, activeWorkers,
       activeBottomNav, headerInfo,
       monthShifts, groupedMonthShifts, dayShiftTypesLabel,
       attentionShifts, pendingShifts, monthInvoices, visibleMonthInvoices, pendingInvoices,
@@ -3204,9 +3440,12 @@ createApp({
       editStockModal, editStockPackInfo, openEditStockModal,
       onEditStockQtyInput, toggleEditStockSign, onEditStockUnitCostInput, onEditStockPackCostInput, submitEditStockModal,
       stockMovesModal, openStockMovesModal,
+      inventoryCounts, inventoryNote, lastInventory, loadLastInventorySummary,
+      onInventoryQtyInput, toggleInventorySign, inventoryRowStatus, inventoryChanges, clearInventoryCounts, submitBulkInventory,
       shiftModal, shiftModalProducts, shiftFormTotals, detailShift, approveShiftModal,
       settleModal, settleComputed, workerEditModal, pinModal, resetModal,
-      invoiceModal, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
+      invoiceForm, recentSuppliers, invoiceFormTotalMi, detailInvoice, payCreditModal,
+      isCoffeePackOnly, invoiceLineInfo, invoiceDraftLineByStockId,
       fixedModal, isBeinFixedTitle, beinNextDueDate, selectQuickFixedLabel,
       auditModal, loadAuditLogs, openAuditLogModal,
       WORK_PATTERNS, FEATURE_LABELS, visibleFeatureEntries,
@@ -3221,7 +3460,7 @@ createApp({
       openDayDetail, openShiftDetail, selectDetailDayShift, openApproveShiftModal, confirmApproveShift, reopenShiftAction, deleteShiftAction,
       openSettleModal, resetSettleTxId, onSettleSelectionChange, submitSettleWorker,
       openEditWorkerModal, submitEditWorker, openPinModal, submitWorkerPin, openResetModal, submitResetWorker,
-      openInvoiceModal, resetInvoiceTxId, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
+      resetInvoiceTxId, resetInvoiceForm, removeInvoiceLine, onInvoiceQtyChange, bumpInvoiceQty,
       quickPickInvoiceItem, submitInvoiceForm, openInvoiceDetail, openPayCreditModal, submitPayCredit,
       approveInvoiceAction, rejectInvoiceAction, deleteInvoiceAction,
       openFixedModal, saveFixedExpense, markFixedPaid, markFixedUnpaid, deleteFixedExpense, sendFeedback,
