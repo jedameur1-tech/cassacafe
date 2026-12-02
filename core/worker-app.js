@@ -1,5 +1,11 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Worker Application Shell (Uses Unified ShiftBoard)
+// - Offline-resilient morning boot via safe local snapshot cache
+// - Tunisia timezone date check (fixes 00:00–01:00 UTC mismatch)
+// - Non-blocking silent refresh (keeps UI responsive on slow 4G)
+// - Single-pass boot (eliminates duplicate login requests & date race)
+// - Debounced invoice draft storage + logout confirmation
+// - Full error logging with duplicate prevention (_logged)
 // =====================================================================
 
 import {
@@ -25,11 +31,41 @@ import {
   logAppError,
   logLoginFailure,
 } from "./supabase.js?v=1.3.6";
-import { convertPurchaseQuantity } from "./finance.js?v=1.3.2";
+import { convertPurchaseQuantity } from "./finance.js?v=1.3.6";
 import { ShiftBoard } from "./shift-board.js?v=1.3.6";
 
 const WORKER_CODE_KEY = "cc_last_worker_code";
 const WORKER_SLOT_KEY = "cc_last_worker_slot";
+const BOOT_CACHE_PREFIX = "cc_worker_boot_v1_";
+const MAX_INVOICE_QTY = 100000;
+const AUTO_REFRESH_INTERVAL_MS = 120000;
+
+function getTunisTodayIso() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Tunis",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function isLikelyNetworkError(err) {
+  if (!navigator.onLine) return true;
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed") ||
+    msg.includes("load failed") ||
+    msg.includes("network_timeout") ||
+    msg.includes("timeout") ||
+    msg.includes("abort")
+  );
+}
 
 function loadSavedWorkerCode() {
   try { return localStorage.getItem(WORKER_CODE_KEY) || ""; } catch { return ""; }
@@ -49,6 +85,18 @@ function saveWorkerLoginHint(code, slot) {
   } catch { /* ignore */ }
 }
 
+function normalizeWorkerCodeInput(val) {
+  return String(val || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 12);
+}
+
+function normalizePinInput(val) {
+  return String(val || "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "")
+    .slice(0, 8);
+}
+
 createApp({
   components: { ShiftBoard },
   setup() {
@@ -58,14 +106,16 @@ createApp({
     const isOnline = ref(navigator.onLine);
     const member = ref(null);
     const cafe = ref(null);
-    const serverDateStr = ref(new Date().toISOString().slice(0, 10));
+    const serverDateStr = ref(getTunisTodayIso());
     const serverEpochMs = ref(Date.now());
+    let currentAuthUserId = "";
 
     const loginForm = reactive({
       code: loadSavedWorkerCode(),
       slot: loadSavedWorkerSlot(),
       pin: "",
     });
+    const showPin = ref(false);
     const setupName = ref("");
 
     const activeTab = ref("daily"); // 'daily' | 'invoices' | 'account'
@@ -101,6 +151,9 @@ createApp({
     const toast = reactive({ text: "", type: "ok" });
     let toastTimer = null;
     let wakeLockRef = null;
+    let lastRefreshAt = 0;
+    let invSaveTimer = null;
+    let invSavePending = false;
     const navStack = [];
 
     const notify = (text, type = "ok") => {
@@ -110,11 +163,67 @@ createApp({
       toastTimer = setTimeout(() => { toast.text = ""; }, 4200);
     };
 
+    const recordWorkerError = (screen, err) => {
+      const alreadyLogged = Boolean(err && typeof err === "object" && err._logged);
+      if (!alreadyLogged) {
+        const msg = String(typeof err === "string" ? err : err?.message || err || "Unknown error");
+        logAppError({
+          cafeId: cafe.value?.id || null,
+          role: "worker",
+          screen,
+          message: msg,
+        });
+        if (err && typeof err === "object") {
+          try { err._logged = true; } catch { /* ignore */ }
+        }
+      }
+      return translateError(err, {
+        silentLog: true,
+        screen,
+        cafeId: cafe.value?.id || null,
+      });
+    };
+
     const generateTxId = (prefix) => {
       const rnd = (typeof crypto !== "undefined" && crypto.randomUUID)
         ? crypto.randomUUID()
         : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       return `${prefix}_${rnd}`;
+    };
+
+    // ===== كاش محلي آمن للفتح الصباحي دون إنترنت =====
+    const bootCacheKey = (uid) => (uid ? `${BOOT_CACHE_PREFIX}${uid}` : "");
+
+    const saveBootCache = (uid = currentAuthUserId) => {
+      const k = bootCacheKey(uid);
+      if (!k || !member.value?.id || !cafe.value?.id) return;
+      try {
+        localStorage.setItem(k, JSON.stringify({
+          member: member.value,
+          cafe: cafe.value,
+          products: products.value,
+          stockItems: stockItems.value,
+          savedAt: Date.now(),
+        }));
+      } catch { /* ignore quota */ }
+    };
+
+    const loadBootCache = (uid) => {
+      const k = bootCacheKey(uid);
+      if (!k) return null;
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) return null;
+        const d = JSON.parse(raw);
+        if (d?.member?.id && d?.cafe?.id) return d;
+      } catch { /* ignore */ }
+      return null;
+    };
+
+    const clearBootCache = (uid = currentAuthUserId) => {
+      const k = bootCacheKey(uid);
+      if (!k) return;
+      try { localStorage.removeItem(k); } catch { /* ignore */ }
     };
 
     const requestWakeLock = async () => {
@@ -238,15 +347,35 @@ createApp({
       return pat === "worker_owner" || pat === "two_workers";
     });
 
-    // ===== حفظ مسوّدة الفواتير محلياً =====
+    // ===== حفظ مسوّدة الفواتير محلياً مع debounce =====
+    const cancelInvDraftTimer = () => {
+      if (invSaveTimer) {
+        clearTimeout(invSaveTimer);
+        invSaveTimer = null;
+      }
+      invSavePending = false;
+    };
+
     const invDraftStorageKey = () => {
       if (!cafe.value?.id || !member.value?.id) return "";
       return `cc_worker_inv_draft_${cafe.value.id}_${member.value.id}_v${member.value.session_version || 1}`;
     };
 
-    const saveInvDraftLocal = () => {
+    const removeInvDraftLocal = () => {
+      cancelInvDraftTimer();
       const k = invDraftStorageKey();
       if (!k) return;
+      try { localStorage.removeItem(k); } catch { /* ignore */ }
+    };
+
+    const saveInvDraftLocalNow = () => {
+      cancelInvDraftTimer();
+      const k = invDraftStorageKey();
+      if (!k) return;
+      if (!invDraftItems.value.length) {
+        removeInvDraftLocal();
+        return;
+      }
       try {
         localStorage.setItem(k, JSON.stringify({
           invStep: invStep.value,
@@ -257,6 +386,16 @@ createApp({
           invClientTxId: invClientTxId.value,
         }));
       } catch { /* ignore */ }
+    };
+
+    const saveInvDraftLocal = () => {
+      invSavePending = true;
+      if (invSaveTimer) clearTimeout(invSaveTimer);
+      invSaveTimer = setTimeout(() => saveInvDraftLocalNow(), 350);
+    };
+
+    const flushInvDraftLocal = () => {
+      if (invSavePending) saveInvDraftLocalNow();
     };
 
     const loadInvDraftLocal = () => {
@@ -270,11 +409,35 @@ createApp({
           invStep.value = d.invStep === 2 ? 2 : 1;
           invDraftItems.value = d.invDraftItems;
           invSupplierName.value = d.invSupplierName || "";
-          invPaymentSource.value = d.invPaymentSource || "worker_cash";
+          invPaymentSource.value = d.invPaymentSource === "supplier_credit" ? "supplier_credit" : "worker_cash";
           invNote.value = d.invNote || "";
           invClientTxId.value = d.invClientTxId || generateTxId("inv");
         }
       } catch { /* ignore */ }
+    };
+
+    const pruneInvDraftAgainstStock = () => {
+      if (!invDraftItems.value.length) return;
+      const activeIds = new Set(activeStockItems.value.map((st) => st.id));
+      const next = invDraftItems.value.filter((it) => activeIds.has(it.stock_item_id));
+      if (next.length !== invDraftItems.value.length) {
+        invDraftItems.value = next;
+        if (!next.length) invStep.value = 1;
+        invClientTxId.value = generateTxId("inv");
+        saveInvDraftLocalNow();
+      }
+    };
+
+    const clearInvoiceDraftFields = () => {
+      cancelInvDraftTimer();
+      invDraftItems.value = [];
+      invStep.value = 1;
+      invSupplierName.value = "";
+      invPaymentSource.value = "worker_cash";
+      invNote.value = "";
+      invQtyInputText.value = "";
+      invClientTxId.value = generateTxId("inv");
+      removeInvDraftLocal();
     };
 
     const resetInvoiceTxId = () => {
@@ -284,7 +447,7 @@ createApp({
 
     // ===== إشعارات الإدارة داخل التطبيق =====
     const loadNotifications = async () => {
-      if (!member.value || !cafe.value) return;
+      if (!member.value || !cafe.value || !navigator.onLine) return;
       try {
         const startIso = member.value.session_started_at || member.value.created_at;
         const { data, error } = await supabase
@@ -296,8 +459,11 @@ createApp({
           .gte("created_at", startIso)
           .order("created_at", { ascending: false })
           .limit(20);
-        if (!error) notifications.value = data || [];
-      } catch { /* ignore */ }
+        if (error) throw error;
+        notifications.value = data || [];
+      } catch (e) {
+        recordWorkerError("worker:loadNotifications", e);
+      }
     };
 
     const dismissNotification = async (n) => {
@@ -307,7 +473,7 @@ createApp({
         await callRpc("mark_worker_notification_read", { p_notification_id: n.id });
         notifications.value = notifications.value.filter((x) => x.id !== n.id);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordWorkerError("worker:dismissNotification", e), "err");
       } finally {
         busy.value = false;
       }
@@ -319,7 +485,7 @@ createApp({
         await callRpc("mark_all_worker_notifications_read");
         notifications.value = [];
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordWorkerError("worker:dismissAllNotifications", e), "err");
       } finally {
         busy.value = false;
       }
@@ -372,21 +538,31 @@ createApp({
     };
 
     const onSessionReset = async () => {
+      clearBootCache();
       try { await supabase.auth.signOut(); } finally { clearAllState(); }
     };
 
     // ===== التنقل وسجل الرجوع =====
     const loadBalance = async () => {
       if (!member.value) return;
+      if (!navigator.onLine) {
+        balanceState.error = "لا يوجد اتصال بالإنترنت لعرض الذمّة الحالية.";
+        return;
+      }
+      const targetId = member.value.id;
       balanceState.loading = true;
       balanceState.error = "";
       try {
-        const res = await callRpc("get_worker_balance", { p_worker_member_id: member.value.id });
+        const res = await callRpc("get_worker_balance", { p_worker_member_id: targetId });
+        if (member.value?.id !== targetId) return;
         balanceState.data = res || {};
       } catch (e) {
-        balanceState.error = translateError(e, { screen: "worker:loadBalance", cafeId: cafe.value?.id });
+        if (member.value?.id !== targetId) return;
+        balanceState.error = recordWorkerError("worker:loadBalance", e);
       } finally {
-        balanceState.loading = false;
+        if (member.value?.id === targetId || !member.value) {
+          balanceState.loading = false;
+        }
       }
     };
 
@@ -448,8 +624,14 @@ createApp({
 
     // ===== الجلسة والدخول =====
     const clearAllState = () => {
+      cancelInvDraftTimer();
+      if (uiDialog.resolve) closeUiDialog(false);
+      currentAuthUserId = "";
       member.value = null;
       cafe.value = null;
+      activeTab.value = "daily";
+      setupName.value = "";
+      showPin.value = false;
       products.value = [];
       stockItems.value = [];
       reopenedShifts.value = [];
@@ -457,7 +639,17 @@ createApp({
       todayInvoices.value = [];
       invDraftItems.value = [];
       invStep.value = 1;
+      invSelectedStockId.value = "";
+      invQtyInputText.value = "";
+      invSupplierName.value = "";
+      invPaymentSource.value = "worker_cash";
+      invNote.value = "";
+      invClientTxId.value = "";
+      balanceState.loading = false;
+      balanceState.error = "";
+      balanceState.data = {};
       thankYouInfo.value = null;
+      lastRefreshAt = 0;
       navStack.length = 0;
       loginForm.code = loadSavedWorkerCode();
       loginForm.slot = loadSavedWorkerSlot();
@@ -465,25 +657,78 @@ createApp({
     };
 
     const loadTodayInvoices = async () => {
-      if (!cafe.value || !canUseWorkerInvoices.value) {
-        todayInvoices.value = [];
+      if (!cafe.value || !member.value || !canUseWorkerInvoices.value || !navigator.onLine) {
+        if (!canUseWorkerInvoices.value) todayInvoices.value = [];
         return;
       }
       try {
+        const startIso = member.value.session_started_at || member.value.created_at;
         const { data, error } = await supabase
           .from("stock_invoices")
           .select("*")
           .eq("cafe_id", cafe.value.id)
+          .eq("worker_member_id", member.value.id)
           .eq("work_date", serverDateStr.value)
+          .gte("created_at", startIso)
           .order("invoice_number", { ascending: false });
-        if (!error) todayInvoices.value = data || [];
-      } catch { /* ignore */ }
+        if (error) throw error;
+        todayInvoices.value = data || [];
+      } catch (e) {
+        recordWorkerError("worker:loadTodayInvoices", e);
+      }
+    };
+
+    // جلب البيانات التشغيلية فقط (دون تكرار cafe_members و cafes)
+    const loadOperationalData = async () => {
+      if (!member.value || !cafe.value) return;
+      if (activeTab.value === "invoices" && !canUseWorkerInvoices.value) {
+        activeTab.value = "daily";
+        navStack.length = 0;
+      }
+
+      const cid = cafe.value.id;
+      const stockEnabled = Boolean(cafe.value?.features?.stock);
+      const startIso = member.value.session_started_at || member.value.created_at;
+
+      const [pRes, stRes, roRes] = await Promise.all([
+        supabase.from("products").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
+        stockEnabled
+          ? supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("worker_member_id", member.value.id).eq("status", "reopened").gte("created_at", startIso).order("work_date", { ascending: false }),
+      ]);
+
+      if (pRes.error) throw pRes.error;
+      if (stRes.error) throw stRes.error;
+      if (roRes.error) throw roRes.error;
+
+      products.value = pRes.data || [];
+      stockItems.value = stRes.data || [];
+      reopenedShifts.value = roRes.data || [];
+
+      if (!activeStockItems.value.some((st) => st.id === invSelectedStockId.value)) {
+        invSelectedStockId.value = activeStockItems.value[0]?.id || "";
+      }
+      pruneInvDraftAgainstStock();
+      saveBootCache();
+
+      await Promise.all([
+        loadNotifications(),
+        loadTodayInvoices(),
+        shiftBoardRef.value?.refreshTakenSlots?.() || Promise.resolve(),
+        activeTab.value === "account" ? loadBalance() : Promise.resolve(),
+      ]);
+
+      lastRefreshAt = Date.now();
     };
 
     const refreshAll = async (showFeedback = false) => {
-      if (!member.value || !cafe.value) return;
+      if (!member.value || !cafe.value || refreshing.value) return;
       const shouldNotify = showFeedback === true;
-      busy.value = true;
+      if (!navigator.onLine) {
+        if (shouldNotify) notify("الهاتف غير متصل بالإنترنت — تعمل الآن بالنسخة المحلية.", "err");
+        return;
+      }
       refreshing.value = true;
       try {
         const [t, mRes, cRes] = await Promise.all([
@@ -498,12 +743,14 @@ createApp({
         }
         if (mRes.error) throw mRes.error;
         if (!mRes.data?.active) {
+          clearBootCache();
           await supabase.auth.signOut();
           clearAllState();
           notify("تم إيقاف حسابك أو تصفير المقعد، أعد تسجيل الدخول.", "err");
           return;
         }
         if (member.value.session_version && mRes.data.session_version !== member.value.session_version) {
+          clearBootCache();
           await supabase.auth.signOut();
           clearAllState();
           notify(translateError("SESSION_RESET"), "err");
@@ -513,48 +760,29 @@ createApp({
         if (cRes.error) throw cRes.error;
         cafe.value = cRes.data;
 
-        if (activeTab.value === "invoices" && !canUseWorkerInvoices.value) {
-          activeTab.value = "daily";
-          navStack.length = 0;
-        }
-
-        const cid = cafe.value.id;
-        const stockEnabled = Boolean(cafe.value?.features?.stock);
-        const startIso = member.value.session_started_at || member.value.created_at;
-
-        const [pRes, stRes, roRes] = await Promise.all([
-          supabase.from("products").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true }),
-          stockEnabled
-            ? supabase.from("stock_items").select("*").eq("cafe_id", cid).order("sort_order", { ascending: true }).order("name", { ascending: true })
-            : Promise.resolve({ data: [], error: null }),
-          supabase.from("daily_shifts").select("*").eq("cafe_id", cid).eq("worker_member_id", member.value.id).eq("status", "reopened").gte("created_at", startIso).order("work_date", { ascending: false }),
-        ]);
-
-        if (pRes.error) throw pRes.error;
-        if (stRes.error) throw stRes.error;
-        products.value = pRes.data || [];
-        stockItems.value = stRes.data || [];
-        reopenedShifts.value = roRes.data || [];
-
-        if (!invSelectedStockId.value && activeStockItems.value.length) {
-          invSelectedStockId.value = activeStockItems.value[0].id;
-        }
-
-        await Promise.all([
-          loadNotifications(),
-          loadTodayInvoices(),
-          shiftBoardRef.value?.refreshTakenSlots?.() || Promise.resolve(),
-          activeTab.value === "account" ? loadBalance() : Promise.resolve(),
-        ]);
-
+        await loadOperationalData();
         if (shouldNotify) notify("تم تحديث البيانات بنجاح.");
       } catch (e) {
-        logAppError({ cafeId: cafe.value?.id, role: "worker", screen: "refreshAll", message: e?.message || e });
-        notify(translateError(e, { silentLog: true }), "err");
+        if (shouldNotify || !isLikelyNetworkError(e)) {
+          notify(recordWorkerError("worker:refreshAll", e), "err");
+        }
       } finally {
-        busy.value = false;
         refreshing.value = false;
       }
+    };
+
+    const hydrateFromBootCache = (uid, cached) => {
+      currentAuthUserId = uid;
+      serverDateStr.value = getTunisTodayIso();
+      serverEpochMs.value = Date.now();
+      products.value = Array.isArray(cached.products) ? cached.products : [];
+      stockItems.value = Array.isArray(cached.stockItems) ? cached.stockItems : [];
+      member.value = cached.member;
+      cafe.value = cached.cafe;
+      invSelectedStockId.value = activeStockItems.value[0]?.id || "";
+      invClientTxId.value = generateTxId("inv");
+      loadInvDraftLocal();
+      pushHistoryGuard(true);
     };
 
     const checkSession = async (silent = false) => {
@@ -565,18 +793,39 @@ createApp({
           clearAllState();
           return;
         }
-        const { data: mRow, error: mErr } = await supabase
-          .from("cafe_members")
-          .select("*")
-          .eq("user_id", session.user.id)
-          .eq("role", "worker")
-          .eq("active", true)
-          .maybeSingle();
-        if (mErr) throw mErr;
+        const uid = session.user.id;
+        currentAuthUserId = uid;
 
-        if (!mRow) {
+        // فتح صباحي بدون إنترنت باستخدام النسخة المحفوظة محلياً
+        if (!navigator.onLine) {
+          const cached = loadBootCache(uid);
+          if (cached) {
+            hydrateFromBootCache(uid, cached);
+            notify("وضع العمل المحلي (بدون إنترنت) — سجّل ورديتك وأرسلها عند عودة الشبكة.");
+            return;
+          }
+          clearAllState();
+          notify("لا يوجد اتصال بالإنترنت لتشغيل الحساب لأول مرة.", "err");
+          return;
+        }
+
+        const [t, mRes] = await Promise.all([
+          getServerTime().catch(() => null),
+          supabase
+            .from("cafe_members")
+            .select("*")
+            .eq("user_id", uid)
+            .eq("role", "worker")
+            .eq("active", true)
+            .maybeSingle(),
+        ]);
+
+        if (mRes.error) throw mRes.error;
+
+        if (!mRes.data) {
           const triedEmail = session.user.email || "";
           const triedCode = String(loginForm.code || "").trim().toLowerCase();
+          clearBootCache(uid);
           await supabase.auth.signOut();
           clearAllState();
           logLoginFailure({
@@ -593,37 +842,52 @@ createApp({
         const { data: cRow, error: cErr } = await supabase
           .from("cafes")
           .select("*")
-          .eq("id", mRow.cafe_id)
+          .eq("id", mRes.data.cafe_id)
           .single();
         if (cErr) throw cErr;
 
-        member.value = mRow;
-        cafe.value = cRow;
-        saveWorkerLoginHint(cRow?.code, mRow?.slot);
-        pushHistoryGuard(true);
-
-        const t = await getServerTime().catch(() => null);
+        // ضبط تاريخ الخادم قبل تركيب مكوّن ShiftBoard لمنع سباق المسوّدة
         if (t?.today) {
           serverDateStr.value = t.today;
           if (t.epoch_ms) serverEpochMs.value = Number(t.epoch_ms);
+        } else {
+          serverDateStr.value = getTunisTodayIso();
+          serverEpochMs.value = Date.now();
         }
+
+        member.value = mRes.data;
+        cafe.value = cRow;
+        saveWorkerLoginHint(cRow?.code, mRes.data?.slot);
+        pushHistoryGuard(true);
 
         invClientTxId.value = generateTxId("inv");
         loadInvDraftLocal();
-        await refreshAll(false);
+
+        await loadOperationalData();
       } catch (e) {
-        notify(translateError(e, { screen: "worker:checkSession", cafeId: cafe.value?.id }), "err");
+        if (currentAuthUserId && isLikelyNetworkError(e)) {
+          const cached = loadBootCache(currentAuthUserId);
+          if (cached) {
+            hydrateFromBootCache(currentAuthUserId, cached);
+            notify("الشبكة ضعيفة — تم الفتح بالنسخة المحلية المحفوظة.");
+            return;
+          }
+        }
+        notify(recordWorkerError("worker:checkSession", e), "err");
       } finally {
         if (!silent) booting.value = false;
       }
     };
 
     const loginWorker = async () => {
-      const code = String(loginForm.code || "").toLowerCase().trim();
+      if (!navigator.onLine) {
+        return notify("لا يوجد اتصال بالإنترنت لتسجيل الدخول.", "err");
+      }
+      const code = normalizeWorkerCodeInput(loginForm.code);
       const slot = loginForm.slot === "w2" ? "w2" : "w1";
-      const pin = String(loginForm.pin || "")
-        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-        .trim();
+      const pin = normalizePinInput(loginForm.pin);
+      loginForm.code = code;
+      loginForm.pin = pin;
 
       if (!/^[a-z0-9_-]{3,12}$/.test(code)) {
         logLoginFailure({
@@ -653,6 +917,7 @@ createApp({
         if (error) throw error;
         saveWorkerLoginHint(code, slot);
         loginForm.pin = "";
+        showPin.value = false;
         await checkSession(true);
       } catch (e) {
         logLoginFailure({
@@ -672,17 +937,32 @@ createApp({
       busy.value = true;
       try {
         await callRpc("complete_worker_setup", { p_display_name: setupName.value });
+        setupName.value = "";
         notify("تم حفظ اسمك بنجاح.");
         await refreshAll(false);
       } catch (e) {
-        notify(translateError(e), "err");
+        notify(recordWorkerError("worker:completeSetup", e), "err");
       } finally {
         busy.value = false;
       }
     };
 
-    const logout = async () => {
-      try { await supabase.auth.signOut(); } finally { clearAllState(); }
+    const requestLogout = async () => {
+      const ok = await openConfirmDialog({
+        title: "تسجيل الخروج",
+        message: "هل تريد الخروج من حساب العامل الآن؟ ستحتاج لرمز PIN للدخول مجدداً.",
+        confirmText: "نعم، خروج",
+        confirmClass: "btn-danger",
+      });
+      if (!ok) return;
+      busy.value = true;
+      try {
+        clearBootCache();
+        await supabase.auth.signOut();
+      } finally {
+        clearAllState();
+        busy.value = false;
+      }
     };
 
     // ===== فواتير المخزن (مرحلتان) =====
@@ -703,7 +983,7 @@ createApp({
     );
 
     const bumpInvQty = (delta) => {
-      const next = Math.max(0, inputToMi(invQtyInputText.value) + delta);
+      const next = Math.max(0, Math.min(MAX_INVOICE_QTY, inputToMi(invQtyInputText.value) + delta));
       invQtyInputText.value = next > 0 ? formatMi(next) : "";
     };
 
@@ -711,6 +991,10 @@ createApp({
       const st = currentInvStockItem.value;
       const entered = inputToMi(invQtyInputText.value);
       if (!st || entered <= 0) return false;
+      if (entered > MAX_INVOICE_QTY) {
+        notify(`الكمية القصوى المسموحة هي ${formatMi(MAX_INVOICE_QTY)}.`, "err");
+        return false;
+      }
       const conv = convertPurchaseQuantity(st, entered, false);
       if (conv.units <= 0) return false;
       const estCost = Number(st.unit_cost_mi || 0) > 0 ? formatMi(conv.units * Number(st.unit_cost_mi)) : "";
@@ -753,7 +1037,7 @@ createApp({
       pushInvoiceQtyIfTyped();
       if (!invDraftItems.value.length) return notify("أضف مادة واحدة على الأقل أولاً.", "err");
       navigateTab("invoices", 2);
-      saveInvDraftLocal();
+      saveInvDraftLocalNow();
     };
 
     const requestClearInvoiceDraft = async () => {
@@ -764,12 +1048,7 @@ createApp({
         confirmClass: "btn-danger",
       });
       if (!ok) return;
-      invDraftItems.value = [];
-      invStep.value = 1;
-      invSupplierName.value = "";
-      invNote.value = "";
-      invQtyInputText.value = "";
-      resetInvoiceTxId();
+      clearInvoiceDraftFields();
     };
 
     const submitWorkerInvoice = async () => {
@@ -783,7 +1062,7 @@ createApp({
       }
 
       if (!invClientTxId.value) invClientTxId.value = generateTxId("inv");
-      saveInvDraftLocal();
+      saveInvDraftLocalNow();
 
       const itemsPayload = invDraftItems.value.map((it) => ({
         stock_item_id: it.stock_item_id,
@@ -809,12 +1088,7 @@ createApp({
           p_auto_approve: false,
         });
 
-        invDraftItems.value = [];
-        invStep.value = 1;
-        invSupplierName.value = "";
-        invNote.value = "";
-        invQtyInputText.value = "";
-        resetInvoiceTxId();
+        clearInvoiceDraftFields();
         notify("✓ تم إرسال فاتورة المخزن للإدارة بنجاح.");
 
         sendOptionalNtfy(
@@ -833,24 +1107,39 @@ createApp({
         if (String(e?.message || "").includes("SESSION_RESET")) {
           await onSessionReset();
         }
-        notify(translateError(e), "err");
+        notify(recordWorkerError("worker:submitInvoice", e), "err");
       } finally {
         busy.value = false;
       }
     };
 
-    const onOnline = () => { isOnline.value = true; };
+    const maybeAutoRefresh = () => {
+      if (!member.value || !cafe.value || !navigator.onLine || refreshing.value) return;
+      const elapsed = Date.now() - lastRefreshAt;
+      const tunisToday = getTunisTodayIso();
+      if (elapsed >= AUTO_REFRESH_INTERVAL_MS || serverDateStr.value !== tunisToday) {
+        refreshAll(false);
+      } else {
+        loadNotifications();
+      }
+    };
+
+    const onOnline = () => {
+      isOnline.value = true;
+      maybeAutoRefresh();
+    };
     const onOffline = () => { isOnline.value = false; };
     const onVisChange = () => {
       if (!document.hidden) {
         requestWakeLock();
-        if (member.value && cafe.value && navigator.onLine) loadNotifications();
+        maybeAutoRefresh();
       }
     };
 
     onMounted(() => {
       history.replaceState({ ccApp: true, sentinel: true }, "");
       window.addEventListener("popstate", onPopState);
+      window.addEventListener("pagehide", flushInvDraftLocal);
       document.addEventListener("click", ensureBackGuard, { passive: true });
       window.addEventListener("online", onOnline);
       window.addEventListener("offline", onOffline);
@@ -860,7 +1149,12 @@ createApp({
     });
 
     onUnmounted(() => {
+      flushInvDraftLocal();
+      clearTimeout(toastTimer);
+      try { wakeLockRef?.release?.(); } catch { /* ignore */ }
+      wakeLockRef = null;
       window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("pagehide", flushInvDraftLocal);
       document.removeEventListener("click", ensureBackGuard);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
@@ -870,7 +1164,7 @@ createApp({
 
     return {
       booting, busy, refreshing, isOnline, member, cafe, cafeDisplayTitle, headerInfo, serverDateStr,
-      loginForm, setupName,
+      loginForm, showPin, setupName, normalizeWorkerCodeInput, normalizePinInput,
       activeTab, shiftBoardRef, isEditingReopen,
       products, stockItems, activeStockItems,
       reopenedShifts, notifications, notifMeta, formatNotifTime, dismissNotification, dismissAllNotifications,
@@ -880,7 +1174,7 @@ createApp({
       balanceState, thankYouInfo, uiDialog, closeUiDialog, toast, notify, pushHistoryGuard,
       canWrite, canUseWorkerInvoices,
       formatMi, inputToMi, formatSpacedIntInput, shiftTypeLabel, invoiceStatusLabel, draftItemByStockId,
-      loginWorker, completeSetup, logout, refreshAll, navigateTab, openAccountTab,
+      loginWorker, completeSetup, requestLogout, refreshAll, navigateTab, openAccountTab,
       openReopenedShift, onShiftSubmitted, onSessionReset,
       selectInvoiceStockItem, bumpInvQty, addInvoiceDraftItem, removeInvoiceDraftItem,
       goToInvoiceStep2, requestClearInvoiceDraft, submitWorkerInvoice,
