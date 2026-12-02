@@ -1,7 +1,8 @@
 {
-  "name": "CassaCafe — لوحة المالك",
-  "short_name": "إدارة المقهى",
-  "description": "لوحة تسيير المحاسبة والمخزن والعمال لـ CassaCafe",
+  "id": "./owner.html",
+  "name": "تطبيق المالك",
+  "short_name": "تطبيق المالك",
+  "description": "إدارة المحاسبة والمخزن والعمال للمقهى",
   "start_url": "./owner.html",
   "scope": "./",
   "display": "standalone",
@@ -12,15 +13,28 @@
   "theme_color": "#0f766e",
   "icons": [
     {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "./icon-180.png",
-      "sizes": "180x180",
-      "type": "image/png"
+      "purpose": "any"
     }
   ]
 }
