@@ -1,5 +1,5 @@
 // =====================================================================
-// CassaCafe v1.3.2 — Pure Financial & Operational Engine (No Network/DOM)
+// CassaCafe v1.3.6 — Pure Financial & Operational Engine (No Network/DOM)
 // =====================================================================
 
 const TUNISIA_MONTHS_AR = [
@@ -8,9 +8,10 @@ const TUNISIA_MONTHS_AR = [
 ];
 
 export const CONSUMABLE_QUICK_TAGS = [
-  "سكر", "حليب", "شكولين", "مواد تنظيف", "جافال", "سائل غسيل",
-  "شاي", "ماء زهر", "كؤوس بلورية", "كؤوس ورقية كبيرة", "كؤوس ورقية صغيرة",
-  "Agitateurs", "Pailles", "رامي", "برتقال / ليمون",
+  "سكر", "حليب", "ماء مصفّى", "شكولين", "مواد تنظيف", "جافال", "سائل غسيل",
+  "شاي", "نعناع", "ليمون", "ثلج", "غاز", "ماء زهر",
+  "كؤوس بلورية", "كؤوس ورقية كبيرة", "كؤوس ورقية صغيرة",
+  "Agitateurs", "Pailles", "رامي",
 ];
 
 export const TUNISIA_STARTER_PACK = {
@@ -66,11 +67,18 @@ export function isGobeletItem(item) {
   );
 }
 
-// تمييز مادة بنّ القهوة في المخزن
+// تمييز مادة بنّ القهوة في المخزن (دون التقاط «لبن» أو «جبن» أو «بندق»)
 export function isCoffeeBeanStockItem(st) {
   if (!st || isGobeletItem(st)) return false;
   const n = String(st.name || "").toLowerCase().trim();
-  return n.includes("بن") || n.includes("قهوة") || n.includes("coffee") || n.includes("café") || n.includes("cafe");
+  if (!n) return false;
+  return (
+    /(^|\s)بنّ?(\s|$)/.test(n) ||
+    n.includes("قهوة") ||
+    n.includes("coffee") ||
+    n.includes("café") ||
+    n.includes("cafe")
+  );
 }
 
 // تمييز سلع القهوة (سواء كانت مربوطة بمادة البنّ أو تحمل اسم نوع قهوة معروف)
@@ -78,7 +86,8 @@ export function isLikelyCoffeeProduct(p, beanStockId = "") {
   if (!p || isGobeletItem(p)) return false;
   if (beanStockId && p.stock_item_id === beanStockId) return true;
   const n = String(p.name || "").toLowerCase().trim();
-  if (!n || n.includes("شاي") || n.includes("بارد")) return false;
+  if (!n) return false;
+  if (["شاي", "ماء", "عصير", "قازوز"].some((ex) => n.includes(ex))) return false;
   const keywords = [
     "قهوة", "إكسبراس", "اكسبراس", "express", "espresso",
     "كابوسان", "capucin", "capuccino", "cappuccino",
@@ -177,7 +186,9 @@ export function computeCoffeeWeightSummary({
   mode = "weight_unified",
   otherSalesQty = 0,
 }) {
-  const hasBoth = Boolean(hasOpening && hasClosing);
+  const openFlag = Boolean(hasOpening);
+  const closeFlag = Boolean(hasClosing);
+  const hasBoth = openFlag && closeFlag;
   const openVal = Math.max(0, Math.round(Number(openingGrams || 0)));
   const refillVal = Math.max(0, Math.round(Number(refillsGrams || 0)));
   const closeVal = Math.max(0, Math.round(Number(closingGrams || 0)));
@@ -194,6 +205,8 @@ export function computeCoffeeWeightSummary({
     : totalCups;
 
   return {
+    hasOpening: openFlag,
+    hasClosing: closeFlag,
     hasBoth,
     openVal,
     refillVal,
@@ -285,13 +298,13 @@ export function evaluateSubscriptionReminder(dueDate, todayIso, dismissedStage =
   };
 }
 
-// تحويل ذكي لكمية الشراء حسب العبوة (مع قاعدة الغرام إذا تجاوز 100)
+// تحويل ذكي لكمية الشراء حسب العبوة (مع قاعدة الغرام إذا كان 50 غ أو أكثر)
 export function convertPurchaseQuantity(stockItem, enteredQty, byUnit = false) {
   const q = Math.max(0, Number(enteredQty || 0));
   if (!stockItem || q <= 0) return { units: 0, isDirectGrams: false };
   const packSize = Math.max(1, parseInt(stockItem.pack_size, 10) || 1);
 
-  if (!byUnit && isGramUnit(stockItem.unit) && packSize >= 1000 && q > 100) {
+  if (!byUnit && isGramUnit(stockItem.unit) && packSize >= 1000 && q >= 50) {
     return { units: Math.round(q), isDirectGrams: true };
   }
   return { units: byUnit ? Math.round(q) : Math.round(q * packSize), isDirectGrams: false };
@@ -355,6 +368,7 @@ export function computeMonthFinancialReport({
   shifts = [],
   shiftSales = [],
   invoices = [],
+  creditPayments = [],
   fixedExpenses = [],
   stockItems = [],
 }) {
@@ -413,7 +427,11 @@ export function computeMonthFinancialReport({
     if (inv.payment_source === "supplier_credit") supplierCreditMi += amt;
     if (inv.payment_source === "worker_cash") workerPaidInvoicesMi += amt;
   }
-  const paidInvoicesMi = Math.max(0, invoicesTotalMi - supplierCreditMi);
+  const creditPaymentsMi = (creditPayments || []).reduce(
+    (sum, pm) => sum + Math.max(0, Number(pm?.amount_mi || 0)),
+    0
+  );
+  const paidInvoicesMi = Math.max(0, invoicesTotalMi - supplierCreditMi) + creditPaymentsMi;
 
   let fixedPaidMi = 0;
   let fixedUnpaidMi = 0;
@@ -451,6 +469,7 @@ export function computeMonthFinancialReport({
     cogsMi,
     invoicesTotalMi: Math.round(invoicesTotalMi),
     paidInvoicesMi: Math.round(paidInvoicesMi),
+    creditPaymentsMi: Math.round(creditPaymentsMi),
     invoicesCount: approvedInvs.length,
     supplierCreditMi: Math.round(supplierCreditMi),
     workerPaidInvoicesMi: Math.round(workerPaidInvoicesMi),
