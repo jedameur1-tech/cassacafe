@@ -2,17 +2,17 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
-   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" /> 
-    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>CassaCafe — فضاء العامل</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
+  <link rel="stylesheet" href="./core/styles.css?v=1.3.6" />
   <style>
     .cc-bottom-nav.cols-2 {
       grid-template-columns: repeat(2, 1fr);
@@ -42,6 +42,22 @@
       font-weight: 800;
       color: var(--primary-dark);
       border-width: 1.5px;
+    }
+    .cc-pin-wrap {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .cc-pin-eye {
+      border: 1.5px solid var(--border);
+      background: #f9fafb;
+      border-radius: 10px;
+      min-width: 48px;
+      font-size: 1.15rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
     }
 
     @keyframes cc-spin {
@@ -165,15 +181,24 @@
         <h2 style="margin:0 0 4px; color:var(--primary-dark);">CassaCafe — دخول العامل</h2>
         <p class="muted" style="margin:0 0 16px;">أدخل رمز المقهى والمقعد ورمز PIN الخاص بك</p>
 
+        <div v-if="!isOnline" class="cc-alert danger" style="font-size:0.82rem; margin-bottom:12px;">
+          ⚠️ لا يوجد اتصال بالإنترنت حالياً — فعّل الـ 4G أو Wi-Fi لتسجيل الدخول.
+        </div>
+
         <form @submit.prevent="loginWorker" autocomplete="on">
           <div class="field">
             <label>رمز المقهى</label>
             <input
               type="text"
               name="username"
-              v-model.trim="loginForm.code"
+              :value="loginForm.code"
+              @input="loginForm.code = normalizeWorkerCodeInput($event.target.value)"
               required
+              minlength="3"
+              maxlength="12"
               autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               autocomplete="username"
               class="input-ltr"
               placeholder="مثال: karawan"
@@ -194,27 +219,36 @@
 
           <div class="field">
             <label>رمز PIN (6 إلى 8 أرقام)</label>
-            <input
-              type="password"
-              name="password"
-              inputmode="numeric"
-              v-model.trim="loginForm.pin"
-              required
-              pattern="\d{6,8}"
-              autocomplete="current-password"
-              class="input-ltr input-big"
-              placeholder="••••••"
-            />
+            <div class="cc-pin-wrap">
+              <input
+                :type="showPin ? 'tel' : 'password'"
+                name="password"
+                inputmode="numeric"
+                :value="loginForm.pin"
+                @input="loginForm.pin = normalizePinInput($event.target.value)"
+                required
+                pattern="\d{6,8}"
+                maxlength="8"
+                autocomplete="current-password"
+                class="input-ltr input-big"
+                style="flex:1;"
+                placeholder="••••••"
+              />
+              <button
+                type="button"
+                class="cc-pin-eye cc-tap"
+                :aria-label="showPin ? 'إخفاء الرمز' : 'إظهار الرمز'"
+                @click="showPin = !showPin"
+              >
+                {{ showPin ? "🙈" : "👁️" }}
+              </button>
+            </div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block" :disabled="busy" style="margin-top:6px;">
+          <button type="submit" class="btn btn-primary btn-block" :disabled="busy || !isOnline" style="margin-top:6px;">
             {{ busy ? "جارٍ الدخول..." : "تسجيل الدخول" }}
           </button>
         </form>
-
-        <div style="text-align:center; margin-top:14px;">
-          <a href="./index.html" class="muted" style="text-decoration:none;">العودة لبوابة الدخول</a>
-        </div>
       </div>
     </div>
 
@@ -248,7 +282,7 @@
           </div>
         </div>
         <div class="cc-top-actions">
-          <button class="cc-icon-btn cc-tap" @click="refreshAll(true)" :disabled="busy" title="تحديث البيانات">
+          <button class="cc-icon-btn cc-tap" @click="refreshAll(true)" :disabled="refreshing" title="تحديث البيانات">
             <span :class="{ 'cc-spinning': refreshing }">🔄</span>
           </button>
         </div>
@@ -260,7 +294,7 @@
           اشتراك المقهى متوقّف أو منتهٍ حالياً. راجع المالك قبل إرسال عمليات جديدة.
         </div>
 
-        <!-- ==================== تبويب 1: اليومية الحالية (المكوّن الموحّد) ==================== -->
+        <!-- ==================== تبويب 1: اليومية الحالية ==================== -->
         <section v-show="activeTab === 'daily'">
           <!-- إشعارات الإدارة داخل التطبيق -->
           <div v-if="notifications.length" class="cc-notif-box">
@@ -323,7 +357,7 @@
             </div>
           </div>
 
-          <!-- لوحة الوردية الموحّدة (المستلم ← الباقي + حفظ محلي) -->
+          <!-- لوحة الوردية الموحّدة -->
           <shift-board
             v-if="cafe && member"
             ref="shiftBoardRef"
@@ -342,7 +376,7 @@
           ></shift-board>
         </section>
 
-        <!-- ==================== تبويب 2: فواتير المخزن (اختياري للمشرف) ==================== -->
+        <!-- ==================== تبويب 2: فواتير المخزن (اختياري) ==================== -->
         <section v-if="activeTab === 'invoices' && canUseWorkerInvoices">
           <div class="card">
             <div class="row" style="margin-bottom:10px;">
@@ -471,7 +505,8 @@
                     type="tel"
                     inputmode="numeric"
                     :value="it.costText"
-                    @input="it.costText = formatSpacedIntInput($event.target.value); resetInvoiceTxId(); saveInvDraftLocal();"
+                    @input="it.costText = formatSpacedIntInput($event.target.value); resetInvoiceTxId();"
+                    required
                     class="input-ltr"
                     :class="{ 'input-big': invDraftItems.length === 1 }"
                     placeholder="المبلغ بالمليم (مثال: 25 000)"
@@ -543,25 +578,25 @@
             <div v-else style="line-height:1.95; font-size:0.92rem;">
               <div class="row">
                 <span class="muted">يوميات معتمدة غير مسوّاة</span>
-                <strong class="num-ltr">{{ balanceState.data.shifts_count || 0 }}</strong>
+                <strong class="num-ltr">{{ balanceState.data?.shifts_count || 0 }}</strong>
               </div>
               <div class="row">
                 <span class="muted">صافي اليوميات المعتمدة</span>
-                <strong style="color:var(--ok);"><span class="num-ltr">{{ formatMi(balanceState.data.shifts_net_mi || 0) }}</span> مي</strong>
+                <strong style="color:var(--ok);"><span class="num-ltr">{{ formatMi(balanceState.data?.shifts_net_mi || 0) }}</span> مي</strong>
               </div>
-              <div v-if="balanceState.data.worker_invoices_mi > 0" class="row">
+              <div v-if="(balanceState.data?.worker_invoices_mi || 0) > 0" class="row">
                 <span class="muted">فواتير دفعتها من الكاسة</span>
                 <strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(balanceState.data.worker_invoices_mi) }}</span> مي</strong>
               </div>
               <div class="row">
                 <span class="muted">الباقي المرحّل سابقاً</span>
-                <strong><span class="num-ltr">{{ formatMi(balanceState.data.prev_carry_mi || 0) }}</span> مي</strong>
+                <strong><span class="num-ltr">{{ formatMi(balanceState.data?.prev_carry_mi || 0) }}</span> مي</strong>
               </div>
               <hr class="divider" />
               <div class="row" style="font-size:1.04rem;">
-                <strong>{{ (balanceState.data.gross_due_mi || 0) >= 0 ? "صافي الذمّة للمالك" : "مستحق لك عند المالك" }}</strong>
-                <strong :style="{ color: (balanceState.data.gross_due_mi || 0) >= 0 ? 'var(--primary)' : 'var(--ok)' }">
-                  <span class="num-ltr">{{ formatMi(Math.abs(balanceState.data.gross_due_mi || 0)) }}</span> مي
+                <strong>{{ (balanceState.data?.gross_due_mi || 0) >= 0 ? "صافي الذمّة للمالك" : "مستحق لك عند المالك" }}</strong>
+                <strong :style="{ color: (balanceState.data?.gross_due_mi || 0) >= 0 ? 'var(--primary)' : 'var(--ok)' }">
+                  <span class="num-ltr">{{ formatMi(Math.abs(balanceState.data?.gross_due_mi || 0)) }}</span> مي
                 </strong>
               </div>
             </div>
@@ -574,7 +609,9 @@
               {{ isFullDoubleWagePattern ? "أجر الحصّة الافتراضي:" : "الأجر اليومي:" }}
               <strong><span class="num-ltr">{{ formatMi(baseWorkerWageMi) }}</span> مي</strong>
             </div>
-            <button type="button" class="btn btn-danger-soft btn-block" @click="logout">🚪 تسجيل الخروج</button>
+            <button type="button" class="btn btn-danger-soft btn-block" :disabled="busy" @click="requestLogout">
+              🚪 تسجيل الخروج
+            </button>
           </div>
         </section>
       </main>
@@ -606,7 +643,7 @@
     </div>
 
     <!-- نافذة الشكر بعد الإرسال -->
-    <div v-if="thankYouInfo" class="modal-backdrop" @click.self="thankYouInfo = null">
+    <div v-if="member && thankYouInfo" class="modal-backdrop" style="z-index:70;" @click.self="thankYouInfo = null">
       <div class="modal" style="text-align:center;">
         <div class="cc-sheet-handle"></div>
         <div style="font-size:2.2rem; margin-bottom:6px;">✅</div>
@@ -619,7 +656,7 @@
       </div>
     </div>
 
-    <!-- نافذة تأكيد مخصّصة بدل نافذة المتصفّح -->
+    <!-- نافذة تأكيد مخصّصة -->
     <div v-if="uiDialog.open" class="modal-backdrop" style="z-index:80;" @click.self="closeUiDialog(false)">
       <div class="modal">
         <div class="cc-sheet-handle"></div>
@@ -635,13 +672,10 @@
     </div>
 
     <!-- إشعار Toast -->
-    <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
+    <div v-if="toast.text" class="toast" :class="toast.type" style="z-index:1200;">{{ toast.text }}</div>
   </div>
 
   <script type="module" src="./core/worker-app.js?v=1.3.6"></script>
   <script src="./core/pwa.js?v=1.3.6"></script>
-</body>
-</html>
-
 </body>
 </html>
