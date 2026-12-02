@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,10 +7,10 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
-  <title>CassaCafe — لوحة المشرف العام</title>
+  <title>CassaCafe — المشرف العام (التجهيز والصيانة)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./core/styles.css?v=1.3.2" />
+  <link rel="stylesheet" href="./core/styles.css?v=1.3.6" />
   <style>
     .num-ltr {
       direction: ltr !important;
@@ -54,17 +54,17 @@
     <!-- شاشة تسجيل الدخول -->
     <div v-else-if="!member" class="container">
       <div class="card login-box">
-        <h2 style="margin:0 0 6px;">CassaCafe — المشرف العام</h2>
-        <p class="muted" style="margin:0 0 18px;">دخول مخصّص لإدارة المقاهي والاشتراكات</p>
+        <h2 style="margin:0 0 6px; color:var(--primary-dark);">CassaCafe — المشرف العام</h2>
+        <p class="muted" style="margin:0 0 18px;">فضاء تجهيز المقاهي والصيانة وتقصّي الأخطاء</p>
 
-        <form @submit.prevent="login">
+        <form @submit.prevent="login" autocomplete="on">
           <div class="field">
             <label>البريد الإلكتروني</label>
-            <input type="email" v-model.trim="loginForm.email" required autocomplete="username" autocapitalize="none" class="ltr" />
+            <input type="email" name="email" v-model.trim="loginForm.email" required autocomplete="username" autocapitalize="none" class="ltr" />
           </div>
           <div class="field">
             <label>كلمة السر</label>
-            <input type="password" v-model="loginForm.password" required autocomplete="current-password" class="ltr" />
+            <input type="password" name="password" v-model="loginForm.password" required autocomplete="current-password" class="ltr" />
           </div>
           <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
             {{ busy ? "جارٍ الدخول..." : "تسجيل الدخول" }}
@@ -84,12 +84,12 @@
         </div>
         <div class="row">
           <button class="btn btn-sm btn-outline" @click="refreshAll(true)" :disabled="busy">تحديث</button>
-          <button class="btn btn-sm btn-danger" @click="logout">خروج</button>
+          <button class="btn btn-sm btn-danger" @click="logout" :disabled="busy">خروج</button>
         </div>
       </header>
 
       <main class="container">
-        <!-- إحصائيات سريعة -->
+        <!-- إحصائيات التجهيز والصيانة -->
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="stat">
             <div class="stat-val">{{ cafes.length }}</div>
@@ -100,15 +100,17 @@
             <div class="stat-lbl">نشطة ومشتركة</div>
           </div>
           <div class="stat">
-            <div class="stat-val" style="color:var(--warn);">{{ openFeedbackCount }}</div>
-            <div class="stat-lbl">ملاحظات مفتوحة</div>
+            <div class="stat-val" :style="{ color: errors.length ? 'var(--danger)' : 'var(--warn)' }">
+              {{ errors.length + openFeedbackCount }}
+            </div>
+            <div class="stat-lbl">أعطال وملاحظات</div>
           </div>
         </div>
 
         <!-- التبويبات -->
         <div class="tabs">
           <button class="tab" :class="{ active: tab === 'cafes' }" @click="navigateTab('cafes')">
-            المقاهي ({{ cafes.length }})
+            تجهيز المقاهي ({{ cafes.length }})
           </button>
           <button class="tab" :class="{ active: tab === 'feedback' }" @click="navigateTab('feedback')">
             ملاحظات ({{ feedback.length }})
@@ -119,7 +121,7 @@
           </button>
         </div>
 
-        <!-- تبويب المقاهي -->
+        <!-- تبويب تجهيز وإدارة المقاهي (بدون أي معطيات مالية) -->
         <section v-if="tab === 'cafes'">
           <div class="row" style="margin-bottom:12px;">
             <input
@@ -174,12 +176,7 @@
             </div>
 
             <div class="row">
-              <div class="row">
-                <button class="btn btn-sm btn-primary" @click="openManageModal(cafe)">إدارة وتعديل</button>
-                <a class="btn btn-sm btn-outline" :href="`./owner.html?cafe_id=${cafe.id}`">
-                  دخول لتسيير المقهى
-                </a>
-              </div>
+              <button class="btn btn-sm btn-primary" @click="openManageModal(cafe)">⚙️ تجهيز وإدارة المقهى</button>
               <div class="row">
                 <button class="btn btn-sm btn-outline" @click="quickExtend(cafe, 30)" :disabled="busy">+30 يوم</button>
                 <button
@@ -218,19 +215,19 @@
           </div>
         </section>
 
-        <!-- تبويب الصيانة وفحص النظام وسجل الأعطال -->
+        <!-- تبويب الصيانة وتقصّي الأخطاء والثغرات -->
         <section v-if="tab === 'errors'">
-          <!-- بطاقة فحص صحة النظام -->
+          <!-- بطاقة فحص صحة النظام والعزل الأمني -->
           <div class="card">
             <div class="row" style="margin-bottom:8px;">
               <div>
-                <h3 style="margin:0;">🛠️ فحص صحة النظام والصيانة</h3>
+                <h3 style="margin:0;">🛡️ فحص صحة النظام والعزل الأمني</h3>
                 <div class="muted" style="font-size:0.78rem;">
                   <template v-if="healthCheck.ranAt">
                     آخر فحص: <span class="num-ltr">{{ healthCheck.ranAt }}</span> • زمن الاستجابة: <strong class="num-ltr">{{ healthCheck.rttMs }} ms</strong>
                   </template>
                   <template v-else>
-                    يفحص الاتصال، سجل الرقابة، أرصدة المخزون السالبة، والعمليات المعلّقة.
+                    يفحص الاتصال، عزل المعطيات المالية للعملاء، اكتمال تجهيز المقاهي، سلامة الحسابات، ومحاولات الاختراق.
                   </template>
                 </div>
               </div>
@@ -260,9 +257,9 @@
             </div>
           </div>
 
-          <!-- شريط تصفية الأعطال -->
+          <!-- شريط تصفية الأعطال والثغرات -->
           <div class="row" style="margin-bottom:8px; gap:8px;">
-            <strong style="font-size:0.95rem;">سجل الأعطال المكتشفة ({{ filteredErrors.length }}/{{ errors.length }})</strong>
+            <strong style="font-size:0.95rem;">سجل الأعطال ومحاولات الدخول ({{ filteredErrors.length }}/{{ errors.length }})</strong>
             <button
               v-if="errors.length"
               class="btn btn-sm btn-danger-soft"
@@ -279,6 +276,7 @@
               <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'owner' }" @click="errorFilterRole = 'owner'">المالك</button>
               <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'worker' }" @click="errorFilterRole = 'worker'">العامل</button>
               <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'super_admin' }" @click="errorFilterRole = 'super_admin'">المشرف</button>
+              <button type="button" class="cc-chip cc-tap" :class="{ active: errorFilterRole === 'security' }" @click="errorFilterRole = 'security'">محاولات دخول فاشلة</button>
             </div>
             <input
               type="search"
@@ -289,7 +287,7 @@
           </div>
 
           <div v-if="!filteredErrors.length" class="card" style="text-align:center;">
-            <p class="muted">{{ errors.length ? "لا توجد أعطال مطابقة للبحث." : "✅ لا توجد أعطال مسجّلة حالياً." }}</p>
+            <p class="muted">{{ errors.length ? "لا توجد سجلات مطابقة للبحث." : "✅ لا توجد أعطال أو محاولات مشبوهة مسجّلة حالياً." }}</p>
           </div>
 
           <div v-for="er in filteredErrors" :key="er.id" class="card" style="border-right:4px solid var(--danger);">
@@ -297,6 +295,7 @@
               <div>
                 <strong>{{ cafeNameById(er.cafe_id) }}</strong>
                 <span class="badge badge-info" style="margin-right:6px;">{{ roleLabelAr(er.app_role) }}</span>
+                <span v-if="isLoginFailureRow(er)" class="badge badge-warn" style="margin-right:4px;">دخول فاشل</span>
                 <span v-if="er.app_version" class="badge" style="background:#f3f4f6; color:var(--muted); margin-right:4px;">v{{ er.app_version }}</span>
               </div>
               <span class="muted num-ltr" style="font-size:0.76rem;">{{ formatDateTime(er.created_at) }}</span>
@@ -326,7 +325,7 @@
     <div v-if="member && showCreate" class="modal-backdrop" @click.self="showCreate = false">
       <div class="modal">
         <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">إنشاء مقهى جديد</h3>
+          <h3 style="margin:0;">إنشاء وتجهيز مقهى جديد</h3>
           <button class="btn btn-sm btn-outline" @click="showCreate = false">إغلاق</button>
         </div>
 
@@ -481,11 +480,11 @@
       </div>
     </div>
 
-    <!-- نافذة إدارة مقهى موجود -->
+    <!-- نافذة تجهيز وإدارة مقهى موجود -->
     <div v-if="member && selectedCafe" class="modal-backdrop" @click.self="selectedCafe = null">
       <div class="modal cc-manage-modal">
         <div class="row" style="margin-bottom:10px;">
-          <h3 style="margin:0;">إدارة: {{ selectedCafe.name }}</h3>
+          <h3 style="margin:0;">⚙️ تجهيز وإدارة: {{ selectedCafe.name }}</h3>
           <button class="btn btn-sm btn-outline" @click="selectedCafe = null">إغلاق</button>
         </div>
 
@@ -551,20 +550,21 @@
           @click="saveCafeChanges"
           :disabled="busy || editForm.name.length < 2 || (Boolean(editForm.patternWarning) && (!editForm.patternCanForce || !editForm.patternForce))"
         >
-          {{ busy ? "جارٍ الحفظ..." : "حفظ بيانات المقهى" }}
+          {{ busy ? "جارٍ الحفظ..." : "حفظ إعدادات المقهى" }}
         </button>
 
-        <!-- إعدادات القهوة والسلع والمخزن الموحّدة (نيابةً عن المالك) -->
+        <!-- تجهيز القهوة والسلع وقائمة المخزن (بدون عرض الأرصدة الفعلية للعميل) -->
         <hr class="divider" />
         <div style="margin-bottom:8px;">
-          <strong style="font-size:0.95rem; color:var(--primary-dark);">⚙️ إعدادات القهوة والسلع والمخزن</strong>
+          <strong style="font-size:0.95rem; color:var(--primary-dark);">☕ تجهيز القهوة والسلع للمالك</strong>
         </div>
         <div v-if="manageCatalogLoading" class="muted" style="text-align:center; padding:14px 0;">
-          جارٍ تحميل إعدادات المقهى...
+          جارٍ تحميل قائمة القهوة والسلع...
         </div>
         <cafe-setup
           v-else
           ref="cafeSetupRef"
+          role="super_admin"
           :cafe="selectedCafe"
           :products="manageCafeProducts"
           :stock-items="manageCafeStockItems"
@@ -588,7 +588,12 @@
         <hr class="divider" />
 
         <div class="field">
-          <label>تغيير كلمة سر المالك (<span class="ltr">{{ selectedCafe.owner_email }}</span>)</label>
+          <div class="row" style="margin-bottom:6px;">
+            <label style="margin:0;">حساب المالك (<span class="ltr">{{ selectedCafe.owner_email }}</span>)</label>
+            <button type="button" class="btn btn-sm btn-outline" @click="openOwnerWelcomeCard(selectedCafe)">
+              📤 رسالة ترحيب المالك
+            </button>
+          </div>
           <div class="row">
             <input type="text" v-model="ownerNewPass" maxlength="128" placeholder="كلمة سر جديدة (6+ أحرف)" autocapitalize="none" class="ltr" style="flex:1;" />
             <button class="btn btn-sm btn-primary" @click="changeOwnerPassword" :disabled="busy || ownerNewPass.trim().length < 6">
@@ -607,12 +612,15 @@
                 الأجر: <strong class="num-ltr">{{ formatMi(w.default_wage_mi) }}</strong> مي • جلسة #<span class="num-ltr">{{ w.session_version }}</span>
               </span>
             </div>
-            <div class="row">
+            <div class="row" style="gap:6px;">
               <button v-if="w.user_id" class="btn btn-sm btn-outline" @click="openPinModal(w)" :disabled="busy">
                 تغيير PIN
               </button>
               <button class="btn btn-sm btn-warn" @click="openResetModal(w)" :disabled="busy">
                 تصفير لعامل جديد
+              </button>
+              <button type="button" class="btn btn-sm btn-outline" @click="openWorkerWelcomeCard(selectedCafe, w)">
+                📤 ترحيب العامل
               </button>
             </div>
           </div>
@@ -717,18 +725,34 @@
       </div>
     </div>
 
-    <!-- نافذة بطاقة مشاركة بيانات الدخول للواتساب -->
-    <div v-if="member && shareCard" class="modal-backdrop" style="z-index:70;" @click.self="shareCard = null">
+    <!-- نافذة بطاقات الترحيب المنفصلة للمالك والعامل عبر واتساب -->
+    <div v-if="member && shareCard && activeShareItem" class="modal-backdrop" style="z-index:70;" @click.self="shareCard = null">
       <div class="modal">
         <div class="row" style="margin-bottom:10px;">
           <h3 style="margin:0;">{{ shareCard.title }}</h3>
           <button class="btn btn-sm btn-outline" @click="shareCard = null">إغلاق</button>
         </div>
-        <p class="muted" style="margin-top:0;">انسخ الرسالة أو أرسلها مباشرةً إلى صاحب المقهى عبر واتساب:</p>
+
+        <div v-if="shareCard.items.length > 1" class="cc-segment" style="margin-bottom:10px;">
+          <button
+            v-for="it in shareCard.items"
+            :key="it.key"
+            type="button"
+            class="cc-seg-btn cc-tap"
+            :class="{ active: shareCard.activeKey === it.key }"
+            @click="shareCard.activeKey = it.key"
+          >
+            {{ it.label }}
+          </button>
+        </div>
+
+        <p class="muted" style="margin-top:0; font-size:0.84rem;">
+          {{ activeShareItem.hint || "انسخ الرسالة أو أرسلها مباشرةً عبر واتساب:" }}
+        </p>
         <textarea
           readonly
-          :value="shareCard.text"
-          rows="10"
+          :value="activeShareItem.text"
+          rows="8"
           style="width:100%; font-family:inherit; font-size:0.9rem; line-height:1.6; padding:10px; border:1px solid var(--border); border-radius:8px; background:#f9fafb; margin-bottom:12px;"
         ></textarea>
         <div class="row">
@@ -762,7 +786,7 @@
     </div>
 
     <!-- إشعار Toast -->
-    <div v-if="toast.text" class="toast" :class="toast.type">{{ toast.text }}</div>
+    <div v-if="toast.text" class="toast" :class="toast.type" style="z-index:1200;">{{ toast.text }}</div>
   </div>
 
   <script type="module">
@@ -780,13 +804,34 @@
       formatDateTime,
       formatWaPhone,
       translateError,
-      logAppError,
+      logLoginFailure,
       isStrongPin,
       generateRandomPin,
       WORK_PATTERNS,
       FEATURE_LABELS,
     } from "./core/supabase.js?v=1.3.6";
-    import { CafeSetup } from "./core/cafe-setup.js?v=1.3.3";
+    import { CafeSetup } from "./core/cafe-setup.js?v=1.3.6";
+
+    function isLikelyNetworkError(err) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+      const msg = String(err?.message || err || "").toLowerCase();
+      return (
+        msg.includes("failed to fetch") ||
+        msg.includes("load failed") ||
+        msg.includes("networkerror") ||
+        msg.includes("network request failed") ||
+        msg.includes("network_timeout") ||
+        msg.includes("timeout") ||
+        msg.includes("abort")
+      );
+    }
+
+    function isRlsBlockedError(err) {
+      if (!err) return false;
+      const code = String(err.code || "");
+      const msg = String(err.message || "").toLowerCase();
+      return code === "42501" || msg.includes("permission denied") || msg.includes("row-level security");
+    }
 
     createApp({
       components: { CafeSetup },
@@ -806,7 +851,7 @@
         const feedback = ref([]);
         const errors = ref([]);
 
-        // الصيانة وتصفية الأعطال
+        // الصيانة وتصفية الأعطال والثغرات
         const errorFilterRole = ref("all");
         const errorSearch = ref("");
         const healthCheck = reactive({
@@ -826,6 +871,14 @@
           clearTimeout(toastTimer);
           toastTimer = setTimeout(() => { toast.text = ""; }, 4500);
         };
+
+        // يعتمد على فلترة translateError لمنع تسجيل الأخطاء العادية (ERROR_MAP) أو أخطاء الشبكة في app_errors
+        const recordAdminError = (screen, err) =>
+          translateError(err, {
+            silentLog: false,
+            screen,
+            cafeId: selectedCafe.value?.id || null,
+          });
 
         // ===== النافذة المخصّصة وإدارة زر الرجوع في الهاتف =====
         const navStack = [];
@@ -890,31 +943,107 @@
           pushHistoryGuard();
         };
 
-        const appBaseUrl = () => new URL("./", window.location.href).href;
+        const ownerPortalUrl = () => new URL("./owner.html", window.location.href).href;
+        const workerPortalUrl = () => new URL("./worker.html", window.location.href).href;
 
-        const openShareCard = ({ title, phone = "", lines = [] }) => {
+        const buildOwnerWelcomeText = ({ cafeName, email, password = "" }) =>
+          [
+            `مرحباً بكم في CassaCafe — ${cafeName}`,
+            `رابط لوحة المالك المباشر: ${ownerPortalUrl()}`,
+            `البريد الإلكتروني: ${email}`,
+            password ? `كلمة السر: ${password}` : false,
+          ]
+            .filter(Boolean)
+            .join("\n");
+
+        const buildWorkerWelcomeText = ({ cafeName, code, slot = "", pin = "" }) =>
+          [
+            `مرحباً بك في فضاء العامل — ${cafeName}`,
+            `رابط الدخول المباشر: ${workerPortalUrl()}`,
+            `رمز المقهى: ${code}`,
+            slot ? `المقعد: ${slot}` : false,
+            pin ? `رمز PIN: ${pin}` : false,
+          ]
+            .filter(Boolean)
+            .join("\n");
+
+        const openShareCard = ({ title, items = [], activeKey = "" }) => {
+          const normalized = items.map((it) => ({
+            ...it,
+            phone: formatWaPhone(it.phone || ""),
+          }));
+          if (!normalized.length) return;
           shareCard.value = {
             title,
-            phone: formatWaPhone(phone),
-            text: lines.filter((l) => l !== null && l !== undefined && l !== false).join("\n"),
+            activeKey: activeKey || normalized[0].key,
+            items: normalized,
           };
           pushHistoryGuard();
         };
 
+        const openOwnerWelcomeCard = (cafe) => {
+          if (!cafe) return;
+          openShareCard({
+            title: `رسالة ترحيب المالك — ${cafe.name}`,
+            items: [
+              {
+                key: "owner",
+                label: "👤 رسالة المالك",
+                hint: "رسالة مخصّصة لصاحب المقهى فقط (رابط لوحة المالك وبيانات دخوله):",
+                phone: cafe.phone || "",
+                text: buildOwnerWelcomeText({
+                  cafeName: cafe.name,
+                  email: cafe.owner_email || "—",
+                }),
+              },
+            ],
+          });
+        };
+
+        const openWorkerWelcomeCard = (cafe, w) => {
+          if (!cafe || !w) return;
+          openShareCard({
+            title: `رسالة ترحيب العامل — ${w.display_name || w.slot}`,
+            items: [
+              {
+                key: "worker",
+                label: "👷 رسالة العامل",
+                hint: "رسالة معزولة للعامل فقط (رابط العامل ورمز المقهى والمقعد):",
+                phone: "",
+                text: buildWorkerWelcomeText({
+                  cafeName: cafe.name,
+                  code: cafe.code,
+                  slot: w.slot,
+                }),
+              },
+            ],
+          });
+        };
+
+        const activeShareItem = computed(() => {
+          if (!shareCard.value?.items?.length) return null;
+          return (
+            shareCard.value.items.find((it) => it.key === shareCard.value.activeKey) ||
+            shareCard.value.items[0]
+          );
+        });
+
         const whatsappShareUrl = computed(() => {
-          if (!shareCard.value) return "#";
-          const encoded = encodeURIComponent(shareCard.value.text);
-          if (shareCard.value.phone) {
-            return `https://wa.me/${shareCard.value.phone}?text=${encoded}`;
+          const item = activeShareItem.value;
+          if (!item) return "#";
+          const encoded = encodeURIComponent(item.text);
+          if (item.phone) {
+            return `https://wa.me/${item.phone}?text=${encoded}`;
           }
           return `https://wa.me/?text=${encoded}`;
         });
 
         const copyShareCard = async () => {
-          if (!shareCard.value) return;
+          const item = activeShareItem.value;
+          if (!item) return;
           try {
-            await navigator.clipboard.writeText(shareCard.value.text);
-            notify("تم نسخ رسالة الدخول.");
+            await navigator.clipboard.writeText(item.text);
+            notify("تم نسخ الرسالة.");
           } catch {
             notify("تعذّر النسخ التلقائي، انسخ النص يدوياً من المربّع.", "err");
           }
@@ -1076,11 +1205,21 @@
           super_admin: "مشرف",
         }[r] || (r || "غير محدّد"));
 
+        const isLoginFailureRow = (er) => {
+          const scr = String(er?.screen || "").toLowerCase();
+          const msg = String(er?.message || "").toLowerCase();
+          return scr.includes("login") || scr.includes("auth") || msg.includes("دخول") || msg.includes("credentials");
+        };
+
         const filteredErrors = computed(() => {
           const roleF = errorFilterRole.value;
           const q = errorSearch.value.toLowerCase();
           return errors.value.filter((er) => {
-            if (roleF !== "all" && er.app_role !== roleF) return false;
+            if (roleF === "security") {
+              if (!isLoginFailureRow(er)) return false;
+            } else if (roleF !== "all" && er.app_role !== roleF) {
+              return false;
+            }
             if (!q) return true;
             return [er.message, er.screen, er.app_version, cafeNameById(er.cafe_id)]
               .some((v) => String(v || "").toLowerCase().includes(q));
@@ -1106,6 +1245,7 @@
         const clearAllState = () => {
           if (uiDialog.resolve) closeUiDialog(false);
           member.value = null;
+          tab.value = "cafes";
           cafes.value = [];
           members.value = [];
           feedback.value = [];
@@ -1131,13 +1271,18 @@
           loginForm.password = "";
         };
 
+        // جلب تعريفات القهوة والسلع فقط (بدون أرصدة المخزون أو التكلفة لحماية خصوصية العميل)
         const loadManageCafeCatalog = async (cafeId) => {
           if (!cafeId) return;
           manageCatalogLoading.value = true;
           try {
             const [pRes, sRes] = await Promise.all([
               supabase.from("products").select("*").eq("cafe_id", cafeId).order("name"),
-              supabase.from("stock_items").select("*").eq("cafe_id", cafeId).order("name"),
+              supabase
+                .from("stock_items")
+                .select("id, cafe_id, name, unit, pack_label, pack_size, low_threshold, active, sort_order")
+                .eq("cafe_id", cafeId)
+                .order("name"),
             ]);
             manageCafeProducts.value = pRes.error ? [] : (pRes.data || []);
             manageCafeStockItems.value = sRes.error ? [] : (sRes.data || []);
@@ -1166,9 +1311,18 @@
               .limit(1)
               .maybeSingle();
 
-            if (error || !data) {
+            if (error) throw error;
+
+            if (!data) {
+              const triedEmail = session.user.email || "";
               await supabase.auth.signOut();
               clearAllState();
+              logLoginFailure({
+                role: "super_admin",
+                identifier: triedEmail || "حساب غير مخوّل",
+                email: triedEmail,
+                reason: "محاولة دخول بحساب لا يملك صلاحية المشرف العام",
+              });
               notify("هذا الحساب لا يملك صلاحية المشرف العام.", "err");
               return false;
             }
@@ -1178,7 +1332,7 @@
             await refreshAll(false);
             return true;
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:checkSession", e), "err");
             return false;
           } finally {
             if (!silentBoot) booting.value = false;
@@ -1194,7 +1348,7 @@
               supabase.from("cafes").select("*").order("created_at", { ascending: false }),
               supabase.from("cafe_members").select("*").order("slot", { ascending: true }),
               supabase.from("trial_feedback").select("*").order("created_at", { ascending: false }).limit(50),
-              supabase.from("app_errors").select("*").order("created_at", { ascending: false }).limit(100),
+              supabase.from("app_errors").select("*").order("created_at", { ascending: false }).limit(120),
             ]);
             if (t?.today) {
               serverToday.value = `${t.today} • ${t.time_hhmm}`;
@@ -1221,26 +1375,45 @@
               }
             }
           } catch (e) {
-            notify(translateError(e), "err");
-            logAppError({ role: "super_admin", screen: "refreshAll", message: e?.message || e });
+            notify(recordAdminError("admin:refreshAll", e), "err");
           } finally {
             busy.value = false;
           }
         };
 
-        // ===== الصيانة وفحص صحة النظام =====
+        // ===== الصيانة وفحص العزل الأمني وسلامة التجهيز =====
         const runSystemHealthCheck = async () => {
+          if (!navigator.onLine) {
+            healthCheck.ranAt = formatDateTime(new Date().toISOString());
+            healthCheck.rttMs = 0;
+            healthCheck.checks = [
+              {
+                level: "danger",
+                title: "لا يوجد اتصال بالإنترنت",
+                detail: "فعّل الشبكة ثم أعد الفحص للتحقّق من الاتصال وعزل المعطيات وسلامة التجهيز.",
+                badge: "غير متصل",
+              },
+            ];
+            return;
+          }
+
           healthCheck.running = true;
           const results = [];
           try {
             const t0 = performance.now();
-            const [timeRes, auditRes, negStockRes, pendShiftsRes, pendInvRes, prodRes] = await Promise.all([
+            const uid = member.value?.user_id || "";
+            const ownCafeIds = new Set(
+              members.value
+                .filter((m) => m.user_id === uid && m.role === "owner" && m.active && m.cafe_id)
+                .map((m) => m.cafe_id)
+            );
+
+            const [timeRes, shiftsProbe, invsProbe, prodRes, stockDefRes] = await Promise.all([
               getServerTime().then((d) => ({ ok: true, data: d })).catch((e) => ({ ok: false, error: e })),
-              supabase.from("audit_logs").select("id", { count: "exact", head: true }),
-              supabase.from("stock_items").select("id, cafe_id, name, current_qty, unit").lt("current_qty", 0).eq("active", true).limit(30),
-              supabase.from("daily_shifts").select("id, cafe_id").eq("status", "pending").limit(200),
-              supabase.from("stock_invoices").select("id, cafe_id").eq("status", "pending").limit(200),
+              supabase.from("daily_shifts").select("id, cafe_id").limit(20),
+              supabase.from("stock_invoices").select("id, cafe_id").limit(20),
               supabase.from("products").select("cafe_id").eq("active", true),
+              supabase.from("stock_items").select("cafe_id").eq("active", true),
             ]);
             healthCheck.rttMs = Math.round(performance.now() - t0);
             healthCheck.ranAt = formatDateTime(new Date().toISOString());
@@ -1257,74 +1430,128 @@
               results.push({
                 level: "danger",
                 title: "اتصال قاعدة البيانات",
-                detail: translateError(timeRes.error),
+                detail: translateError(timeRes.error, { silentLog: true }),
                 badge: "خلل",
               });
             }
 
-            // 2. سجل الرقابة (audit_logs)
-            if (auditRes.error) {
-              results.push({
-                level: "danger",
-                title: "سجل الحركات والرقابة (audit_logs)",
-                detail: `تعذّر الوصول للجدول: ${auditRes.error.message}`,
-                badge: "غير مفعّل",
-              });
-            } else {
-              results.push({
-                level: "ok",
-                title: "سجل الحركات والرقابة (audit_logs)",
-                detail: `يعمل بشكل طبيعي (${auditRes.count || 0} حركة مسجّلة).`,
-                badge: "مفعّل",
-              });
-            }
+            // 2. فحص العزل الأمني لمعطيات العملاء المالية (RLS Isolation Check)
+            const probeNetFailed =
+              !timeRes.ok ||
+              (shiftsProbe.error && isLikelyNetworkError(shiftsProbe.error)) ||
+              (invsProbe.error && isLikelyNetworkError(invsProbe.error));
+            const probeOtherErr =
+              (shiftsProbe.error && !isRlsBlockedError(shiftsProbe.error)) ||
+              (invsProbe.error && !isRlsBlockedError(invsProbe.error));
 
-            // 3. أرصدة المخزون السالبة
-            const negList = negStockRes.error ? [] : (negStockRes.data || []);
-            if (negStockRes.error) {
-              results.push({ level: "warn", title: "فحص أرصدة المخزون", detail: negStockRes.error.message, badge: "تنبيه" });
-            } else if (negList.length > 0) {
-              const sample = negList.slice(0, 3).map((x) => `${cafeNameById(x.cafe_id)}: ${x.name} (${x.current_qty})`).join(" • ");
-              results.push({
-                level: "danger",
-                title: `أرصدة مخزون سالبة (${negList.length} مادة)`,
-                detail: sample,
-                badge: "يحتاج جرد",
-              });
-            } else {
-              results.push({
-                level: "ok",
-                title: "سلامة أرصدة المخزون",
-                detail: "لا توجد أي مادة برصيد سالب في جميع المقاهي.",
-                badge: "سليم",
-              });
-            }
-
-            // 4. العمليات المعلّقة
-            const pShifts = pendShiftsRes.error ? 0 : (pendShiftsRes.data?.length || 0);
-            const pInvs = pendInvRes.error ? 0 : (pendInvRes.data?.length || 0);
-            results.push({
-              level: (pShifts + pInvs) > 10 ? "warn" : "ok",
-              title: "اليوميات والفواتير المعلّقة للاعتماد",
-              detail: `${pShifts} يومية معلّقة • ${pInvs} فاتورة معلّقة عبر جميع المقاهي.`,
-              badge: (pShifts + pInvs) > 0 ? `${pShifts + pInvs} معلّق` : "لا يوجد",
-            });
-
-            // 5. المقاهي النشطة بدون سلع
-            const cafesWithProd = new Set((prodRes.data || []).map((p) => p.cafe_id));
-            const emptyCafes = cafes.value.filter((c) => c.active && !cafesWithProd.has(c.id));
-            if (emptyCafes.length) {
+            if (probeNetFailed || probeOtherErr) {
               results.push({
                 level: "warn",
-                title: `مقاهٍ نشطة بدون سلع (${emptyCafes.length})`,
-                detail: emptyCafes.map((c) => c.name).join("، "),
-                badge: "غير مكتمل",
+                title: "عزل المعطيات المالية للعملاء (RLS)",
+                detail: "تعذّر التحقّق من العزل بسبب خلل في الاتصال أو الاستعلام — أعد المحاولة بعد عودة الشبكة.",
+                badge: "تعذّر الفحص",
+              });
+            } else {
+              const leakedShifts = (shiftsProbe.data || []).filter((r) => !ownCafeIds.has(r.cafe_id));
+              const leakedInvs = (invsProbe.data || []).filter((r) => !ownCafeIds.has(r.cafe_id));
+              if (leakedShifts.length > 0 || leakedInvs.length > 0) {
+                results.push({
+                  level: "danger",
+                  title: "ثغرة خصوصية: تسرب معطيات مالية للمشرف",
+                  detail: `تم رصد ${leakedShifts.length} يومية و ${leakedInvs.length} فاتورة لعملاء خارج مقهاك الخاص — راجع سياسات RLS فوراً.`,
+                  badge: "خطر",
+                });
+              } else {
+                results.push({
+                  level: "ok",
+                  title: "عزل المعطيات المالية للعملاء (RLS)",
+                  detail: "معزول بالكامل — حساب المشرف العام محجوب عن يوميات وفواتير وأرباح العملاء.",
+                  badge: "محمي",
+                });
+              }
+            }
+
+            // 3. المقاهي النشطة بدون سلع مجهزة
+            if (!timeRes.ok || prodRes.error) {
+              results.push({
+                level: "warn",
+                title: "تهيئة القهوة والسلع للمقاهي النشطة",
+                detail: "تعذّر قراءة قائمة السلع للتحقّق من اكتمال التهيئة.",
+                badge: "تعذّر الفحص",
+              });
+            } else {
+              const cafesWithProd = new Set((prodRes.data || []).map((p) => p.cafe_id));
+              const emptyCafes = cafes.value.filter((c) => c.active && !cafesWithProd.has(c.id));
+              if (emptyCafes.length) {
+                results.push({
+                  level: "warn",
+                  title: `مقاهٍ نشطة بدون سلع مجهزة (${emptyCafes.length})`,
+                  detail: emptyCafes.map((c) => c.name).join("، "),
+                  badge: "غير مكتمل",
+                });
+              } else {
+                results.push({
+                  level: "ok",
+                  title: "تهيئة القهوة والسلع للمقاهي النشطة",
+                  detail: "جميع المقاهي النشطة تحتوي على سلع مفعّلة.",
+                  badge: "مكتمل",
+                });
+              }
+            }
+
+            // 4. المقاهي المفعّل بها المخزن بدون مواد معرّفة
+            if (!timeRes.ok || stockDefRes.error) {
+              results.push({
+                level: "warn",
+                title: "تعريف مواد المخزن",
+                detail: "تعذّر قراءة مواد المخزن للتحقّق من التهيئة.",
+                badge: "تعذّر الفحص",
+              });
+            } else {
+              const cafesWithStockDefs = new Set((stockDefRes.data || []).map((s) => s.cafe_id));
+              const missingStockCafes = cafes.value.filter(
+                (c) => c.active && c.features?.stock && !cafesWithStockDefs.has(c.id)
+              );
+              if (missingStockCafes.length) {
+                results.push({
+                  level: "warn",
+                  title: `مقاهٍ بميزة المخزن دون مواد معرّفة (${missingStockCafes.length})`,
+                  detail: missingStockCafes.map((c) => c.name).join("، "),
+                  badge: "يحتاج تهيئة",
+                });
+              } else {
+                results.push({
+                  level: "ok",
+                  title: "تعريف مواد المخزن",
+                  detail: "جميع المقاهي المفعّل بها المخزن لديها مواد معرّفة.",
+                  badge: "مكتمل",
+                });
+              }
+            }
+
+            // 5. سلامة حسابات الملاك والعمال
+            const brokenAccounts = [];
+            for (const c of cafes.value.filter((x) => x.active)) {
+              const cm = members.value.filter((m) => m.cafe_id === c.id && m.active);
+              if (!cm.some((m) => m.role === "owner" && m.user_id)) {
+                brokenAccounts.push(`${c.name} (بلا حساب مالك)`);
+              }
+              if (c.work_pattern !== "owner_only" && !cm.some((m) => m.role === "worker")) {
+                brokenAccounts.push(`${c.name} (بلا مقعد عامل)`);
+              }
+            }
+            if (brokenAccounts.length) {
+              results.push({
+                level: "danger",
+                title: `خلل في ربط الحسابات (${brokenAccounts.length})`,
+                detail: brokenAccounts.join(" • "),
+                badge: "خلل حسابات",
               });
             } else {
               results.push({
                 level: "ok",
-                title: "تهيئة سلع المقاهي النشطة",
-                detail: "جميع المقاهي النشطة تحتوي على سلع مفعّلة.",
+                title: "سلامة حسابات الملاك والعمال",
+                detail: "جميع المقاهي النشطة مرتبطة بحسابات صالحة حسب نمط العمل.",
                 badge: "سليم",
               });
             }
@@ -1347,19 +1574,22 @@
               });
             }
 
-            // 7. أعطال آخر 24 ساعة
+            // 7. أعطال ومحاولات دخول فاشلة خلال آخر 24 ساعة
             const dayAgoMs = Date.now() - 86400000;
             const recentErrs = errors.value.filter((e) => Date.parse(e.created_at || 0) >= dayAgoMs);
+            const recentLogins = recentErrs.filter((e) => isLoginFailureRow(e));
             results.push({
               level: recentErrs.length > 0 ? "danger" : "ok",
-              title: "أعطال آخر 24 ساعة",
-              detail: recentErrs.length > 0 ? `تم تسجيل ${recentErrs.length} عطل خلال الـ 24 ساعة الأخيرة.` : "لم يُسجّل أي عطل خلال آخر 24 ساعة.",
-              badge: recentErrs.length > 0 ? `${recentErrs.length} عطل` : "مستقر",
+              title: "الأعطال ومحاولات الدخول الفاشلة (آخر 24 ساعة)",
+              detail: recentErrs.length > 0
+                ? `${recentErrs.length} سجل خلال 24 ساعة (منها ${recentLogins.length} محاولة دخول فاشلة).`
+                : "لم يُسجّل أي عطل أو محاولة دخول مشبوهة خلال آخر 24 ساعة.",
+              badge: recentErrs.length > 0 ? `${recentErrs.length} تنبيه` : "مستقر",
             });
 
             healthCheck.checks = results;
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:healthCheck", e), "err");
           } finally {
             healthCheck.running = false;
           }
@@ -1396,9 +1626,9 @@
               return notify("تعذّر الحذف — شغّل سياسة DELETE لجدول app_errors في Supabase.", "err");
             }
             errors.value = errors.value.filter((x) => x.id !== er.id);
-            notify("تم حذف العطل.");
+            notify("تم حذف السجل.");
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:deleteError", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1407,7 +1637,7 @@
         const clearAllErrors = async () => {
           const ok = await openConfirmDialog({
             title: "مسح سجل الأعطال",
-            message: `تأكيد حذف جميع الأعطال المعروضة (${errors.value.length}) نهائياً؟`,
+            message: `تأكيد حذف جميع السجلات المعروضة (${errors.value.length}) نهائياً؟`,
             confirmText: "مسح الكل",
             confirmClass: "btn-danger",
           });
@@ -1427,7 +1657,7 @@
             errors.value = [];
             notify("تم مسح سجل الأعطال بنجاح.");
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:clearAllErrors", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1442,25 +1672,41 @@
 
         const login = async () => {
           busy.value = true;
+          const email = String(loginForm.email || "").trim().toLowerCase();
           try {
             const { error } = await supabase.auth.signInWithPassword({
-              email: loginForm.email,
+              email,
               password: loginForm.password,
             });
             if (error) throw error;
             await checkSession(true);
           } catch (e) {
-            notify(translateError(e), "err");
+            logLoginFailure({
+              role: "super_admin",
+              identifier: email || "بريد فارغ",
+              email,
+              reason: e?.message || "Invalid login credentials",
+            });
+            notify(translateError(e, { silentLog: true }), "err");
           } finally {
             busy.value = false;
           }
         };
 
         const logout = async () => {
+          const ok = await openConfirmDialog({
+            title: "تسجيل الخروج",
+            message: "هل تريد الخروج من لوحة المشرف العام الآن؟",
+            confirmText: "نعم، خروج",
+            confirmClass: "btn-danger",
+          });
+          if (!ok) return;
+          busy.value = true;
           try {
             await supabase.auth.signOut();
           } finally {
             clearAllState();
+            busy.value = false;
           }
         };
 
@@ -1533,29 +1779,59 @@
             showCreate.value = false;
             notify("تم إنشاء المقهى وحساباته بنجاح.");
 
+            // تجهيز رسائل ترحيب منفصلة تماماً للمالك وللعامل
             const pins = res.worker_pins || {};
-            const base = appBaseUrl();
-            const lines = [
-              `مرحباً بكم في تطبيق CassaCafe — ${snapshot.name}`,
-              `رابط التطبيق: ${base}`,
-              "",
-              "بيانات دخول المالك:",
-              `البريد: ${snapshot.owner_email}`,
-              `كلمة السر: ${snapshot.owner_password}`,
+            const shareItems = [
+              {
+                key: "owner",
+                label: "👤 رسالة المالك",
+                hint: "رسالة خاصّة بصاحب المقهى (تحتوي على رابط لوحة المالك وبريده وكلمة سرّه فقط):",
+                phone: snapshot.phone,
+                text: buildOwnerWelcomeText({
+                  cafeName: snapshot.name,
+                  email: snapshot.owner_email,
+                  password: snapshot.owner_password,
+                }),
+              },
             ];
-            if (Object.keys(pins).length) {
-              lines.push("", "بيانات دخول العمال:", `رمز المقهى: ${snapshot.code}`);
-              if (pins.w1) lines.push(`رمز PIN العامل 1 (w1): ${pins.w1}`);
-              if (pins.w2) lines.push(`رمز PIN العامل 2 (w2): ${pins.w2}`);
+
+            if (pins.w1) {
+              shareItems.push({
+                key: "w1",
+                label: pins.w2 ? "👷 العامل 1 (w1)" : "👷 رسالة العامل",
+                hint: "رسالة معزولة للعامل (تحتوي على رابط العامل ورمز المقهى وPIN فقط):",
+                phone: "",
+                text: buildWorkerWelcomeText({
+                  cafeName: snapshot.name,
+                  code: snapshot.code,
+                  slot: "w1",
+                  pin: pins.w1,
+                }),
+              });
             }
+            if (pins.w2) {
+              shareItems.push({
+                key: "w2",
+                label: "👷 العامل 2 (w2)",
+                hint: "رسالة معزولة للعامل الثاني (تحتوي على رابط العامل ورمز المقهى وPIN فقط):",
+                phone: "",
+                text: buildWorkerWelcomeText({
+                  cafeName: snapshot.name,
+                  code: snapshot.code,
+                  slot: "w2",
+                  pin: pins.w2,
+                }),
+              });
+            }
+
             openShareCard({
-              title: `بيانات دخول: ${snapshot.name}`,
-              phone: snapshot.phone,
-              lines,
+              title: `رسائل الترحيب — ${snapshot.name}`,
+              items: shareItems,
+              activeKey: "owner",
             });
             await refreshAll(false);
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:createCafe", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1614,19 +1890,41 @@
             }
 
             clearPatternWarning();
-            notify("تم حفظ بيانات المقهى بنجاح.");
+            notify("تم حفظ إعدادات المقهى بنجاح.");
             const pins = res.worker_pins || {};
-            if (Object.keys(pins).length) {
-              const lines = [
-                `تحديث بيانات دخول العمال — ${editForm.name}`,
-                `رمز المقهى: ${cafeRef.code}`,
-              ];
-              if (pins.w1) lines.push(`رمز PIN العامل 1 (w1): ${pins.w1}`);
-              if (pins.w2) lines.push(`رمز PIN العامل 2 (w2): ${pins.w2}`);
+            const workerCards = [];
+            if (pins.w1) {
+              workerCards.push({
+                key: "w1",
+                label: pins.w2 ? "👷 العامل 1 (w1)" : "👷 رسالة العامل",
+                hint: "رسالة معزولة للعامل برابط الدخول المباشر ورمز PIN:",
+                phone: "",
+                text: buildWorkerWelcomeText({
+                  cafeName: editForm.name,
+                  code: cafeRef.code,
+                  slot: "w1",
+                  pin: pins.w1,
+                }),
+              });
+            }
+            if (pins.w2) {
+              workerCards.push({
+                key: "w2",
+                label: "👷 العامل 2 (w2)",
+                hint: "رسالة معزولة للعامل الثاني برابط الدخول المباشر ورمز PIN:",
+                phone: "",
+                text: buildWorkerWelcomeText({
+                  cafeName: editForm.name,
+                  code: cafeRef.code,
+                  slot: "w2",
+                  pin: pins.w2,
+                }),
+              });
+            }
+            if (workerCards.length) {
               openShareCard({
-                title: "رموز PIN الجديدة للعمال",
-                phone: editForm.phone,
-                lines,
+                title: `رسالة ترحيب العامل — ${editForm.name}`,
+                items: workerCards,
               });
             }
             await refreshAll(false);
@@ -1640,13 +1938,13 @@
               const inv = e.details?.pending_invoices || 0;
               editForm.patternCanForce = false;
               editForm.patternForce = false;
-              editForm.patternWarning = `لا يمكن تغيير النمط: يوجد ${s} يومية و ${inv} فاتورة غير مُسوّاة للمقعد${slotLabel}. سوِّ الحساب أولاً من لوحة المقهى.`;
+              editForm.patternWarning = `لا يمكن تغيير النمط: يوجد ${s} يومية و ${inv} فاتورة غير مُسوّاة للمقعد${slotLabel}. يجب أن يسوّي المالك الحساب من لوحته أولاً.`;
             } else if (e?.message === "WORKER_HAS_CARRY_OVER") {
               const c = formatMi(e.details?.carry_over_mi || 0);
               editForm.patternCanForce = true;
               editForm.patternWarning = `يوجد رصيد مرحّل بقيمة ${c} مي بذمّة المقعد${slotLabel} الذي سيُعطّل عند تغيير النمط.`;
             }
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:saveCafeChanges", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1670,7 +1968,7 @@
             notify(`تم تمديد الاشتراك +${days} يوم.`);
             await refreshAll(false);
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:quickExtend", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1697,7 +1995,7 @@
             notify(wasActive ? "تم إيقاف المقهى." : "تم تفعيل المقهى.");
             await refreshAll(false);
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:toggleActive", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1718,16 +2016,23 @@
             ownerNewPass.value = "";
             notify("تم تغيير كلمة سر المالك.");
             openShareCard({
-              title: `كلمة السر الجديدة — ${cafeRef.name}`,
-              phone: cafeRef.phone,
-              lines: [
-                `تم تحديث كلمة سر المالك في CassaCafe (${cafeRef.name}):`,
-                `البريد: ${cafeRef.owner_email}`,
-                `كلمة السر الجديدة: ${newPass}`,
+              title: `بيانات المالك المحدّثة — ${cafeRef.name}`,
+              items: [
+                {
+                  key: "owner",
+                  label: "👤 رسالة المالك",
+                  hint: "رسالة خاصّة لصاحب المقهى فقط:",
+                  phone: cafeRef.phone || "",
+                  text: buildOwnerWelcomeText({
+                    cafeName: cafeRef.name,
+                    email: cafeRef.owner_email,
+                    password: newPass,
+                  }),
+                },
               ],
             });
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:changeOwnerPassword", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1756,17 +2061,25 @@
             pinModal.worker = null;
             notify("تم تحديث رمز PIN للعامل.");
             openShareCard({
-              title: `رمز PIN الجديد (${w.slot})`,
-              phone: cafeRef?.phone || "",
-              lines: [
-                `تم تحديث رمز دخول العامل (${w.display_name} — ${w.slot}):`,
-                cafeRef ? `رمز المقهى: ${cafeRef.code}` : false,
-                `رمز PIN الجديد: ${pin}`,
+              title: `رسالة ترحيب العامل (${w.slot})`,
+              items: [
+                {
+                  key: "worker",
+                  label: "👷 رسالة العامل",
+                  hint: "رسالة معزولة للعامل (رابط العامل ورمز المقهى وPIN الجديد):",
+                  phone: "",
+                  text: buildWorkerWelcomeText({
+                    cafeName: cafeRef?.name || "CassaCafe",
+                    code: cafeRef?.code || "",
+                    slot: w.slot,
+                    pin,
+                  }),
+                },
               ],
             });
             await refreshAll(false);
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:submitWorkerPin", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1804,13 +2117,20 @@
             notify("تم تصفير المقعد وطرد الجلسة القديمة فوراً.");
             if (w.user_id && newPin) {
               openShareCard({
-                title: `بيانات العامل الجديد (${w.slot})`,
-                phone: cafeRef?.phone || "",
-                lines: [
-                  `بيانات دخول العامل الجديد في CassaCafe (${cafeRef?.name || ""}):`,
-                  cafeRef ? `رمز المقهى: ${cafeRef.code}` : false,
-                  `المقعد: ${w.slot}`,
-                  `رمز PIN الجديد: ${newPin}`,
+                title: `رسالة ترحيب العامل الجديد (${w.slot})`,
+                items: [
+                  {
+                    key: "worker",
+                    label: "👷 رسالة العامل",
+                    hint: "رسالة معزولة للعامل الجديد (رابط العامل ورمز المقهى وPIN):",
+                    phone: "",
+                    text: buildWorkerWelcomeText({
+                      cafeName: cafeRef?.name || "CassaCafe",
+                      code: cafeRef?.code || "",
+                      slot: w.slot,
+                      pin: newPin,
+                    }),
+                  },
                 ],
               });
             }
@@ -1821,13 +2141,13 @@
               const inv = e.details?.pending_invoices || 0;
               resetModal.canForce = false;
               resetModal.force = false;
-              resetModal.warning = `يوجد ${s} يومية و ${inv} فاتورة غير مُسوّاة لهذا العامل. يجب تسويتها أولاً من لوحة المقهى قبل التصفير.`;
+              resetModal.warning = `يوجد ${s} يومية و ${inv} فاتورة غير مُسوّاة لهذا العامل. يجب أن يسوّيها المالك من لوحته قبل التصفير.`;
             } else if (e?.message === "WORKER_HAS_CARRY_OVER") {
               const c = formatMi(e.details?.carry_over_mi || 0);
               resetModal.canForce = true;
               resetModal.warning = `يوجد رصيد مرحّل متبقٍ بقيمة ${c} مي بذمّة العامل السابق.`;
             }
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:submitResetWorker", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1853,7 +2173,7 @@
             }
             await refreshAll(false);
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:submitDeleteCafe", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1870,7 +2190,7 @@
             fb.status = status;
             notify("تم تحديث حالة الملاحظة.");
           } catch (e) {
-            notify(translateError(e), "err");
+            notify(recordAdminError("admin:setFeedbackStatus", e), "err");
           } finally {
             busy.value = false;
           }
@@ -1884,16 +2204,18 @@
         });
 
         onUnmounted(() => {
+          clearTimeout(toastTimer);
           window.removeEventListener("popstate", onPopState);
           document.removeEventListener("click", ensureBackGuard);
         });
 
         return {
           APP_VERSION,
-          booting, busy, member, serverToday, tab, search, shareCard, whatsappShareUrl, cafeSetupRef,
+          booting, busy, member, serverToday, tab, search,
+          shareCard, activeShareItem, whatsappShareUrl, cafeSetupRef,
           navigateTab, pushHistoryGuard, uiDialog, closeUiDialog, notify,
           cafes, filteredCafes, feedback, errors, filteredErrors,
-          errorFilterRole, errorSearch, healthCheck, roleLabelAr,
+          errorFilterRole, errorSearch, healthCheck, roleLabelAr, isLoginFailureRow,
           runSystemHealthCheck, copyErrorReport, deleteError, clearAllErrors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
           manageCatalogLoading, manageCafeProducts, manageCafeStockItems, onCafeSetupSaved,
@@ -1902,6 +2224,7 @@
           WORK_PATTERNS, FEATURE_LABELS,
           formatMi, inputToMi, formatSpacedIntInput, formatDate, formatDateTime, statusBadge, daysLabel, cafeNameById, patternNeedsW1Pin, generateRandomPin,
           clearPatternWarning,
+          openOwnerWelcomeCard, openWorkerWelcomeCard,
           login, logout, refreshAll, copyShareCard, openCreateModal, createCafe,
           openManageModal, saveCafeChanges, quickExtend, toggleActive,
           changeOwnerPassword, openPinModal, submitWorkerPin,
