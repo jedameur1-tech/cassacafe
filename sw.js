@@ -1,4 +1,5 @@
-const CACHE_NAME = "cassacafe-v1.3.6-pwa2";
+const CACHE_NAME = "cassacafe-v1.3.6-pwa3";
+
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -6,17 +7,25 @@ const STATIC_ASSETS = [
   "./worker.html",
   "./super-admin.html",
   "./manifest.json",
+  "./manifest-owner.json",
   "./icon.svg",
   "./icon-180.png",
   "./icon-192.png",
   "./icon-512.png",
   "./core/pwa.js?v=1.3.6",
-  "./core/styles.css?v=1.3.2"
+  "./core/styles.css?v=1.3.6",
+  "./core/supabase.js?v=1.3.6",
+  "./core/finance.js?v=1.3.6",
+  "./core/cafe-setup.js?v=1.3.6",
+  "./core/shift-board.js?v=1.3.6",
+  "./core/owner-app.js?v=1.3.6"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(STATIC_ASSETS.map((url) => cache.add(url)))
+    )
   );
   self.skipWaiting();
 });
@@ -46,6 +55,10 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      })
   );
 });
