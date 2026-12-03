@@ -1,8 +1,9 @@
 // =====================================================================
-// CassaCafe v1.3.6 — Owner Dashboard Application Module (Simplified Stock)
+// CassaCafe v1.3.7 — Owner Dashboard Application Module
 // - 3 clear Stock tabs: Current Balance | Inline Purchase | Bulk Inventory Count
 // - 4 clear Expense categories + 1-tap consumables quick picker
 // - Weight display (kg/g) for coffee beans + unsettled shifts filter + workers due
+// - Preserves manual invoice line cost edits when bumping quantity
 // - Owner-only cafe isolation + filtered error logging + double-tap guards
 // =====================================================================
 
@@ -2661,9 +2662,13 @@ createApp({
     const recalcInvoiceLineCost = (ln) => {
       const st = stockItemById(ln.stock_item_id);
       if (!st || !st.unit_cost_mi) return;
+      const curText = String(ln.line_cost_mi_text || "").trim();
+      if (curText !== "" && curText !== String(ln._auto_cost_text || "")) return;
       const isByUnit = !isCoffeePackOnly(st) && Boolean(ln.by_unit);
       const units = isByUnit ? Number(ln.pack_qty || 0) : Number(ln.pack_qty || 0) * Number(st.pack_size || 1);
-      ln.line_cost_mi_text = formatMi(units * Number(st.unit_cost_mi));
+      const nextText = formatMi(units * Number(st.unit_cost_mi));
+      ln.line_cost_mi_text = nextText;
+      ln._auto_cost_text = nextText;
     };
 
     const onInvoiceQtyChange = (ln) => { recalcInvoiceLineCost(ln); resetInvoiceTxId(); };
@@ -2678,7 +2683,7 @@ createApp({
         bumpInvoiceQty(existing, 1);
         return;
       }
-      const ln = { stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "" };
+      const ln = { stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "", _auto_cost_text: "" };
       invoiceForm.items.push(ln);
       recalcInvoiceLineCost(ln);
       resetInvoiceTxId();
