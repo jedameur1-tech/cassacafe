@@ -112,8 +112,8 @@
     .cc-qty-box.ok { background: #f0fdf4; border-color: #86efac; color: #166534; }
     .cc-qty-box.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
     .cc-qty-box.danger { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
-    .cc-qty-box-main { font-size: 1rem; font-weight: 800; line-height: 1.2; }
-    .cc-qty-box-sub { font-size: 0.72rem; font-weight: 700; opacity: 0.9; margin-top: 2px; }
+    .cc-qty-box-main { display: block !important; font-size: 1rem; font-weight: 800; line-height: 1.25; }
+    .cc-qty-box-sub { display: block !important; font-size: 0.72rem; font-weight: 700; opacity: 0.9; margin-top: 2px; }
 
     .cc-segment.three {
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1755,22 +1755,29 @@
                       بالـ {{ st.unit }}
                     </template>
                     <span v-if="Number(st.unit_cost_mi || 0) > 0">
-                      • التكلفة: <strong class="num-ltr">{{ formatMi(st.unit_cost_mi) }}</strong> مي
+                      • التكلفة:
+                      <template v-if="isWeightStockItem(st)">
+                        <strong class="num-ltr">{{ formatMi(Number(st.unit_cost_mi) * Number(st.pack_size || 1)) }}</strong> مي/{{ st.pack_label || "كغ" }}
+                        (<bdi class="num-ltr">{{ formatMi(st.unit_cost_mi) }}</bdi> مي/{{ st.unit }})
+                      </template>
+                      <template v-else>
+                        <strong class="num-ltr">{{ formatMi(st.unit_cost_mi) }}</strong> مي
+                      </template>
                     </span>
                   </div>
                 </div>
 
-                <!-- صندوق الكمية الكبير (يعرض للبن الكيلو والغرام معاً) -->
+                <!-- صندوق الكمية الكبير (يعرض للبن الكيلو والغرام في سطرين منفصلين) -->
                 <div
                   class="cc-qty-box"
                   :class="Number(st.current_qty || 0) <= 0 ? 'danger' : ((st.low_threshold > 0 && st.current_qty <= st.low_threshold) ? 'warn' : 'ok')"
                 >
                   <template v-if="isWeightStockItem(st)">
-                    <div class="cc-qty-box-main num-ltr">{{ stockWeightInfo(st).kgText }} {{ stockWeightInfo(st).packLabel }}</div>
-                    <div class="cc-qty-box-sub num-ltr">{{ formatMi(stockWeightInfo(st).grams) }} غ</div>
+                    <div class="cc-qty-box-main"><bdi class="num-ltr">{{ stockWeightInfo(st).kgText }}</bdi> {{ stockWeightInfo(st).packLabel }}</div>
+                    <div class="cc-qty-box-sub"><bdi class="num-ltr">{{ formatMi(stockWeightInfo(st).grams) }}</bdi> غ</div>
                   </template>
                   <template v-else>
-                    <div class="cc-qty-box-main num-ltr">{{ formatMi(st.current_qty) }}</div>
+                    <div class="cc-qty-box-main"><bdi class="num-ltr">{{ formatMi(st.current_qty) }}</bdi></div>
                     <div class="cc-qty-box-sub">{{ st.unit }}</div>
                   </template>
                 </div>
@@ -3618,7 +3625,7 @@
     <div v-if="toast.text" class="toast" :class="toast.type" style="z-index:1200;">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/owner-app.js?v=1.3.7"></script>
+  <script type="module" src="./core/owner-app.js?v=1.3.8"></script>
   <script src="./core/pwa.js?v=1.3.6"></script>
 </body>
 </html>
