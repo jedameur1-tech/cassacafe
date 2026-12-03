@@ -1,8 +1,8 @@
 // =====================================================================
 // CassaCafe v1.3.6 — Owner Dashboard Application Module (Simplified Stock)
 // - 3 clear Stock tabs: Current Balance | Inline Purchase | Bulk Inventory Count
-// - Optional supplier name + coffee beans locked to KG + clear Pack vs Single
-// - Auto-loaded "Last Inventory Count" summary from stock_movements
+// - 4 clear Expense categories + 1-tap consumables quick picker
+// - Weight display (kg/g) for coffee beans + unsettled shifts filter + workers due
 // - Owner-only cafe isolation + filtered error logging + double-tap guards
 // =====================================================================
 
@@ -104,7 +104,55 @@ createApp({
 
     const QUICK_EXPENSE_LABELS = ["ثلج", "ماء مصفّى", "حليب", "نعناع", "تنظيف", "غاز", "نقل"];
     const QUICK_EXPENSE_BUMPS = [1000, 2000, 5000, 10000, 20000];
-    const QUICK_FIXED_LABELS = ["كراء", "كهرباء STEG", "ماء SONEDE", "أنترنت", "beIN Sports", "صيانة"];
+    const EXPENSE_CATEGORIES = [
+      {
+        id: "consumables",
+        label: "استهلاكية وغلة",
+        icon: "🍋",
+        color: "#b45309",
+        bg: "#fffbeb",
+        border: "#fcd34d",
+        defaultPaid: true,
+        presets: [
+          "سكر", "حليب", "ليمون / برتقال", "نعناع", "شاي / ماء زهر",
+          "شكولين", "ماء مصفّى / ثلج", "Agitateurs / Pailles", "قوبلي (بدون مخزن)", "مواد تنظيف",
+        ],
+      },
+      {
+        id: "rent_subs",
+        label: "الكراء والاشتراكات",
+        icon: "🏠",
+        color: "#6d28d9",
+        bg: "#f5f3ff",
+        border: "#ddd6fe",
+        defaultPaid: false,
+        presets: ["كراء المقهى", "beIN Sports", "أنترنت / Wi-Fi", "أداءات / بلدية / CNSS"],
+      },
+      {
+        id: "utilities",
+        label: "الماء والكهرباء والغاز",
+        icon: "⚡",
+        color: "#0369a1",
+        bg: "#f0f9ff",
+        border: "#bae6fd",
+        defaultPaid: false,
+        presets: ["كهرباء STEG", "ماء SONEDE", "قارورة غاز"],
+      },
+      {
+        id: "maintenance",
+        label: "الصيانة والمعدات",
+        icon: "🔧",
+        color: "#0f766e",
+        bg: "#f0fdfa",
+        border: "#99f6e4",
+        defaultPaid: true,
+        presets: [
+          "صيانة ماكينة القهوة", "صيانة عامة", "كؤوس بلورية وفناجين",
+          "لوازم لعب (رامي / كارطة)", "تجهيزات وكراسي",
+        ],
+      },
+    ];
+    const QUICK_FIXED_LABELS = EXPENSE_CATEGORIES.flatMap((c) => c.presets);
     const BEIN_DURATIONS = [
       { months: 1, label: "شهر" },
       { months: 3, label: "3 أشهر" },
@@ -134,6 +182,8 @@ createApp({
     const settingsSubTab = ref("catalog"); // 'catalog' | 'workers' | 'cafe'
 
     const stockFilter = ref("all"); // 'all' | 'low' | 'out'
+    const shiftListFilter = ref("all"); // 'all' | 'unsettled'
+    const fixedCategoryFilter = ref("all"); // 'all' | 'consumables' | 'rent_subs' | 'utilities' | 'maintenance'
     const feedbackNote = ref("");
     const shareCard = ref(null);
     const ownerCassaRef = ref(null);
@@ -349,8 +399,8 @@ createApp({
         desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رابط الدخول ورمز المقهى ورقم PIN من «الإعدادات ← العمال».",
       },
       {
-        title: "4. راقب الخزينة والجرد الفعلي بانتظام",
-        desc: "اعتمد اليوميات المعلّقة، وجرّد مخزونك جماعياً من «المخزن ← جرد فعلي»، وسوِّ حساب العمال من «المحاسبة ← التسويات».",
+        title: "4. راقب المصاريف والجرد الفعلي بانتظام",
+        desc: "سجّل الاستهلاكية والفواتير بضغطة واحدة من «المحاسبة ← المصاريف»، وجرّد مخزونك من «المخزن ← جرد فعلي»، وسوِّ حساب العمال من «التسويات».",
       },
     ];
 
@@ -365,7 +415,7 @@ createApp({
               highlight: tab.value === "home",
               items: [
                 "<strong>متابعة ربح الشهر:</strong> البطاقة الخضراء تعرض صافي شهرك الحالي (إجمالي المبيعات ناقص كل المصاريف المدفوعة).",
-                "<strong>التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف قارّ مستحق، اضغط على الشريط الأصفر للانتقال إليه مباشرة.",
+                "<strong>التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف مستحق، اضغط على الشريط الأصفر للانتقال إليه مباشرة.",
                 "<strong>فتح الكاسة:</strong> إذا كنت تعمل في الوردية بنفسك، اضغط <strong>«☕ فتح الكاسة»</strong> لتسجيل مبيعاتك ومصاريفك.",
               ],
             },
@@ -407,11 +457,11 @@ createApp({
               ],
             },
             {
-              heading: "🧾 2. المصاريف القارّة وتفصيل الشهر",
+              heading: "🧾 2. المصاريف والفواتير",
               highlight: tab.value === "accounting" && accountingSubTab.value === "fixed",
               items: [
-                "اضغط <strong>«+ مصروف قارّ»</strong> لتسجيل الكراء، الكهرباء، الماء، أو اشتراك <strong>beIN Sports</strong> مع تذكير التجديد.",
-                "يعرض أيضاً تفصيل مداخيل ومصاريف الشهر ومجموع كريدي المزوّدين غير الخالص.",
+                "اختر أحد المربّعات الأربعة (<strong>استهلاكية وغلة، كراء واشتراكات، ماء وكهرباء، صيانة ومعدات</strong>) لتسجيل المصروف بضغطة واحدة.",
+                "يعرض أيضاً ملخّص مصاريف الشهر وجملة الفواتير بالكريدي غير الخالصة، ويدعم تذكير تجديد <strong>beIN Sports</strong>.",
               ],
             },
             ...(!isOwnerOnly.value
@@ -607,6 +657,23 @@ createApp({
       return stockItems.value;
     });
 
+    const isWeightStockItem = (st) => {
+      if (!st) return false;
+      const packLbl = String(st.pack_label || "").trim().toLowerCase();
+      return (isCoffeeBeanStockItem(st) || ["كغ", "كلغ", "kg"].includes(packLbl)) && Number(st.pack_size || 0) > 1;
+    };
+
+    const stockWeightInfo = (st) => {
+      const qty = Number(st?.current_qty || 0);
+      const packSize = Math.max(1, Number(st?.pack_size || 1));
+      const kgNum = qty / packSize;
+      return {
+        kgText: kgNum.toFixed(2),
+        grams: Math.round(kgNum * 1000),
+        packLabel: st?.pack_label || "كغ",
+      };
+    };
+
     const stockSubQtyLabel = (st) => {
       if (!st) return "";
       const qty = Number(st.current_qty || 0);
@@ -674,7 +741,7 @@ createApp({
       if (tab.value === "accounting") {
         const subMap = {
           shifts: { title: "المحاسبة — اليوميات", sub: `يوميات شهر ${currentMonthLabel.value}` },
-          fixed: { title: "المحاسبة — المصاريف القارّة", sub: `تفصيل ومصاريف ${currentMonthLabel.value}` },
+          fixed: { title: "المحاسبة — المصاريف", sub: `استهلاكية، فواتير، ومصاريف ${currentMonthLabel.value}` },
           settlements: { title: "المحاسبة — التسويات", sub: "ذمّة وتسوية حسابات العمال" },
           archive: { title: "المحاسبة — الأرشيف", sub: "الرسوم البيانية والأشهر المنقضية" },
         };
@@ -746,6 +813,13 @@ createApp({
         g.shifts.sort((a, b) => (SHIFT_ORDER[a.shift_type] || 9) - (SHIFT_ORDER[b.shift_type] || 9));
       }
       return list.sort((a, b) => String(b.work_date).localeCompare(String(a.work_date)));
+    });
+
+    const filteredGroupedMonthShifts = computed(() => {
+      if (isOwnerOnly.value || shiftListFilter.value !== "unsettled") {
+        return groupedMonthShifts.value;
+      }
+      return groupedMonthShifts.value.filter((day) => !day.allSettled);
     });
 
     const dayShiftTypesLabel = (shifts) =>
@@ -936,6 +1010,19 @@ createApp({
         grossDueMi: shiftsNetMi - invsPaidMi + prevCarryMi,
       };
     };
+
+    const workersDueList = computed(() => {
+      if (isOwnerOnly.value || !activeWorkers.value.length) return [];
+      return activeWorkers.value.map((w) => {
+        const sum = workerSummary(w);
+        return {
+          id: w.id,
+          name: w.display_name,
+          grossDueMi: sum.grossDueMi,
+          shiftsCount: sum.shiftsCount,
+        };
+      });
+    });
 
     // ==================== الأرشيف: يومي + سنوي ====================
     const archiveView = ref("daily");
@@ -1901,8 +1988,8 @@ createApp({
       worker_settlements: "تسوية عامل",
       cafe_member: "حساب عامل",
       cafe_members: "حساب عامل",
-      fixed_expense: "مصروف قارّ",
-      fixed_expenses: "مصروف قارّ",
+      fixed_expense: "مصروف",
+      fixed_expenses: "مصروف",
       product: "سلعة",
       products: "سلعة",
       cafe: "إعدادات المقهى",
@@ -2796,16 +2883,60 @@ createApp({
       }
     };
 
-    // ==================== 4. المصاريف القارّة (+ منطق beIN Sports) ====================
+    // ==================== 4. المصاريف والفواتير (+ منطق beIN Sports) ====================
+    const resolveExpenseCategory = (fe) => {
+      const raw = String(fe?.category || "").trim();
+      if (["consumables", "rent_subs", "utilities", "maintenance"].includes(raw)) return raw;
+      const t = String(fe?.title || "").toLowerCase();
+      if (t.includes("كهرباء") || t.includes("steg") || t.includes("sonede") || t.includes("غاز") || t.startsWith("ماء")) {
+        return "utilities";
+      }
+      if (t.includes("صيانة") || t.includes("ماكينة") || t.includes("معدات") || t.includes("كؤوس") || t.includes("رامي") || t.includes("كراسي")) {
+        return "maintenance";
+      }
+      if (
+        t.includes("سكر") || t.includes("حليب") || t.includes("ليمون") || t.includes("برتقال") ||
+        t.includes("نعناع") || t.includes("agitateur") || t.includes("paille") ||
+        t.includes("تنظيف") || t.includes("جافال") || t.includes("شكولين") || t.includes("ثلج")
+      ) {
+        return "consumables";
+      }
+      return "rent_subs";
+    };
+
+    const expenseCategoryMeta = (fe) => {
+      const id = resolveExpenseCategory(fe);
+      return EXPENSE_CATEGORIES.find((c) => c.id === id) || EXPENSE_CATEGORIES[1];
+    };
+
+    const expenseCategoryStats = computed(() =>
+      EXPENSE_CATEGORIES.map((cat) => {
+        const rows = fixedExpenses.value.filter((fe) => resolveExpenseCategory(fe) === cat.id);
+        const paidMi = rows.filter((r) => Boolean(r.paid_at)).reduce((s, r) => s + Number(r.amount_mi || 0), 0);
+        const unpaidMi = rows.filter((r) => !r.paid_at).reduce((s, r) => s + Number(r.amount_mi || 0), 0);
+        return { ...cat, count: rows.length, paidMi, unpaidMi, totalMi: paidMi + unpaidMi };
+      })
+    );
+
+    const filteredFixedExpenses = computed(() => {
+      if (fixedCategoryFilter.value === "all") return fixedExpenses.value;
+      return fixedExpenses.value.filter((fe) => resolveExpenseCategory(fe) === fixedCategoryFilter.value);
+    });
+
     const fixedModal = reactive({
       open: false,
+      category: "consumables",
       title: "",
       amount_mi_text: "",
       due_date: "",
       duration_months: 3,
-      reminder_enabled: true,
-      is_paid: false,
+      reminder_enabled: false,
+      is_paid: true,
     });
+
+    const currentFixedCategoryObj = computed(
+      () => EXPENSE_CATEGORIES.find((c) => c.id === fixedModal.category) || EXPENSE_CATEGORIES[0]
+    );
 
     const isBeinFixedTitle = computed(() => {
       const t = String(fixedModal.title || "").trim().toLowerCase();
@@ -2819,6 +2950,7 @@ createApp({
     const selectQuickFixedLabel = (ft) => {
       fixedModal.title = ft;
       if (ft === "beIN Sports") {
+        fixedModal.category = "rent_subs";
         fixedModal.duration_months = 3;
         fixedModal.due_date = serverDateStr.value;
         fixedModal.reminder_enabled = true;
@@ -2826,15 +2958,21 @@ createApp({
       }
     };
 
-    const openFixedModal = () => {
+    const openFixedModal = (catId = null) => {
       if (!canWrite.value) return;
+      const targetId = typeof catId === "string" && EXPENSE_CATEGORIES.some((c) => c.id === catId)
+        ? catId
+        : (fixedCategoryFilter.value !== "all" ? fixedCategoryFilter.value : "consumables");
+      const catObj = EXPENSE_CATEGORIES.find((c) => c.id === targetId) || EXPENSE_CATEGORIES[0];
+
       fixedModal.open = true;
+      fixedModal.category = catObj.id;
       fixedModal.title = "";
       fixedModal.amount_mi_text = "";
-      fixedModal.due_date = `${currentServerMonth.value}-01`;
+      fixedModal.due_date = serverDateStr.value;
       fixedModal.duration_months = 3;
-      fixedModal.reminder_enabled = true;
-      fixedModal.is_paid = false;
+      fixedModal.is_paid = Boolean(catObj.defaultPaid);
+      fixedModal.reminder_enabled = !catObj.defaultPaid;
       pushHistoryGuard();
     };
 
@@ -2844,9 +2982,10 @@ createApp({
       if (amountMi <= 0) return notify("أدخل مبلغاً أكبر من صفر.", "err");
       busy.value = true;
       try {
+        const expDate = fixedModal.due_date || serverDateStr.value;
+        const expMonthKey = expDate.slice(0, 7) || currentServerMonth.value;
+
         if (isBeinFixedTitle.value) {
-          const payDate = fixedModal.due_date || serverDateStr.value;
-          const payMonthKey = payDate.slice(0, 7) || currentServerMonth.value;
           const durObj = BEIN_DURATIONS.find((d) => d.months === Number(fixedModal.duration_months)) || BEIN_DURATIONS[1];
           const baseTitle = String(fixedModal.title || "beIN Sports").trim();
           const currentTitle = baseTitle.includes(durObj.label) ? baseTitle : `${baseTitle} (${durObj.label})`;
@@ -2854,10 +2993,11 @@ createApp({
           const rowsToInsert = [
             {
               cafe_id: cafe.value.id,
-              month_key: payMonthKey,
+              month_key: expMonthKey,
+              category: "rent_subs",
               title: currentTitle,
               amount_mi: amountMi,
-              due_date: payDate,
+              due_date: expDate,
               reminder_enabled: fixedModal.is_paid ? false : Boolean(fixedModal.reminder_enabled),
               paid_at: fixedModal.is_paid ? new Date().toISOString() : null,
               created_by: currentUserId.value,
@@ -2865,10 +3005,11 @@ createApp({
           ];
 
           if (fixedModal.reminder_enabled) {
-            const nextDue = addMonthsIso(payDate, durObj.months);
+            const nextDue = addMonthsIso(expDate, durObj.months);
             rowsToInsert.push({
               cafe_id: cafe.value.id,
               month_key: nextDue.slice(0, 7),
+              category: "rent_subs",
               title: `تجديد beIN Sports (${durObj.label})`,
               amount_mi: amountMi,
               due_date: nextDue,
@@ -2892,17 +3033,18 @@ createApp({
 
         const { error } = await supabase.from("fixed_expenses").insert({
           cafe_id: cafe.value.id,
-          month_key: currentServerMonth.value,
+          month_key: expMonthKey,
+          category: fixedModal.category || "consumables",
           title: fixedModal.title,
           amount_mi: amountMi,
-          due_date: fixedModal.due_date || null,
-          reminder_enabled: fixedModal.reminder_enabled,
+          due_date: expDate,
+          reminder_enabled: fixedModal.is_paid ? false : Boolean(fixedModal.reminder_enabled),
           paid_at: fixedModal.is_paid ? new Date().toISOString() : null,
           created_by: currentUserId.value,
         });
         if (error) throw error;
         fixedModal.open = false;
-        notify("تم حفظ المصروف القارّ.");
+        notify("تم حفظ المصروف بنجاح.");
         await refreshMonthData(false);
       } catch (e) {
         notify(recordOwnerError("owner:saveFixedExpense", e), "err");
@@ -2950,7 +3092,7 @@ createApp({
     const deleteFixedExpense = async (fe) => {
       if (!canWrite.value || busy.value || !fe) return;
       const ok = await openConfirmDialog({
-        title: "حذف المصروف القارّ",
+        title: "حذف المصروف",
         message: `حذف مصروف «${fe.title}»؟`,
         confirmText: "حذف",
         confirmClass: "btn-danger",
@@ -2964,7 +3106,7 @@ createApp({
           .eq("id", fe.id)
           .eq("cafe_id", cafe.value.id);
         if (error) throw error;
-        notify("تم حذف المصروف القارّ.");
+        notify("تم حذف المصروف.");
         await refreshMonthData(false);
       } catch (e) {
         notify(recordOwnerError("owner:deleteFixedExpense", e), "err");
@@ -3005,6 +3147,8 @@ createApp({
       stockSubTab.value = "items";
       settingsSubTab.value = "catalog";
       stockFilter.value = "all";
+      shiftListFilter.value = "all";
+      fixedCategoryFilter.value = "all";
       feedbackNote.value = "";
       members.value = [];
       products.value = [];
@@ -3137,6 +3281,8 @@ createApp({
       stockSubTab.value = "items";
       settingsSubTab.value = "catalog";
       stockFilter.value = "all";
+      shiftListFilter.value = "all";
+      fixedCategoryFilter.value = "all";
       archiveView.value = "daily";
       archiveMonths.value = [];
       archiveLoadedYear.value = null;
@@ -3244,7 +3390,7 @@ createApp({
           hasFeature("stock")
             ? supabase.from("supplier_credit_payments").select("*").eq("cafe_id", cid).eq("month_key", mk).order("created_at", { ascending: false })
             : Promise.resolve({ data: [], error: null }),
-          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: true }),
+          supabase.from("fixed_expenses").select("*").eq("cafe_id", cid).eq("month_key", mk).order("due_date", { ascending: false }),
           supabase
             .from("fixed_expenses")
             .select("*")
@@ -3415,21 +3561,23 @@ createApp({
     });
 
     return {
-      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS, BEIN_DURATIONS,
+      QUICK_EXPENSE_LABELS, QUICK_EXPENSE_BUMPS, QUICK_FIXED_LABELS, EXPENSE_CATEGORIES, BEIN_DURATIONS,
       booting, busy, refreshing, currentUserId, isSuperAdmin, availableCafes, cafe,
       formatCafeTitle, cafeDisplayTitle, formatWorkDateAr, formatMonthArabic,
       serverToday, serverDateStr, currentServerMonth, currentMonthLabel,
-      tab, accountingSubTab, stockSubTab, settingsSubTab, stockFilter,
+      tab, accountingSubTab, stockSubTab, settingsSubTab, stockFilter, shiftListFilter, fixedCategoryFilter,
       feedbackNote, shareCard, whatsappShareUrl, ownerCassaRef, cafeSetupRef,
       navigateTab, goBackInApp, pushHistoryGuard,
       helpModal, HELP_TOPICS, QUICKSTART_STEPS, currentHelpData, openHelpModal, selectHelpTopic, goFromHelp,
       uiDialog, uiDialogInputRef, closeUiDialog,
-      products, stockItems, activeStockItems, filteredStockItems, stockSummary, stockSubQtyLabel, activeWorkers,
+      products, stockItems, activeStockItems, filteredStockItems, stockSummary, stockSubQtyLabel,
+      isWeightStockItem, stockWeightInfo, activeWorkers, workersDueList,
       activeBottomNav, headerInfo,
-      monthShifts, groupedMonthShifts, dayShiftTypesLabel,
+      monthShifts, groupedMonthShifts, filteredGroupedMonthShifts, dayShiftTypesLabel,
       attentionShifts, pendingShifts, monthInvoices, visibleMonthInvoices, pendingInvoices,
       unpaidCreditInvoices, olderUnpaidCreditInvoices, totalUnpaidCreditMi,
-      fixedExpenses, dueFixedAlerts, recentSettlements,
+      fixedExpenses, filteredFixedExpenses, expenseCategoryStats, expenseCategoryMeta, currentFixedCategoryObj,
+      dueFixedAlerts, recentSettlements,
       subDaysLeft, canWrite, isOwnerOnly, ownerWorksInShift, cassaDraft, onCassaDraftChange, onCassaSaved,
       pendingCount, monthStats,
       loginForm, toast, notify,
