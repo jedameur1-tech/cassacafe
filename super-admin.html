@@ -42,6 +42,80 @@
     .cc-diag-row.ok { border-right: 4px solid var(--ok); }
     .cc-diag-row.warn { border-right: 4px solid var(--warn); background: var(--warn-soft); }
     .cc-diag-row.danger { border-right: 4px solid var(--danger); background: var(--danger-soft); }
+
+    /* التجهيز السريع دفعة واحدة */
+    .cc-tpl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .cc-tpl-btn {
+      border: 1.5px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      border-radius: 11px;
+      padding: 9px 6px;
+      text-align: center;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      touch-action: manipulation;
+    }
+    .cc-tpl-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
+    .cc-tpl-btn strong { font-size: 0.78rem; line-height: 1.25; }
+    .cc-tpl-btn small { font-size: 0.67rem; color: var(--muted); line-height: 1.2; }
+    .cc-tpl-btn.active small { color: var(--primary-dark); font-weight: 700; }
+
+    .cc-bulk-item {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px;
+      margin-bottom: 7px;
+    }
+    .cc-bulk-item.unchecked {
+      opacity: 0.52;
+      background: #f3f4f6;
+    }
+    .cc-bulk-item.exists {
+      border-style: dashed;
+    }
+    .cc-bulk-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .cc-bulk-sub {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.85fr;
+      gap: 6px;
+      align-items: center;
+    }
+    .cc-bulk-sub select,
+    .cc-bulk-sub input {
+      padding: 6px 6px;
+      font-size: 0.78rem;
+      background: #fff;
+    }
+    .cc-bulk-sticky {
+      position: sticky;
+      bottom: -18px;
+      margin: 12px -16px -18px;
+      padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
+      z-index: 5;
+    }
   </style>
 </head>
 <body>
@@ -555,9 +629,19 @@
 
         <!-- تجهيز القهوة والسلع وقائمة المخزن (بدون عرض الأرصدة الفعلية للعميل) -->
         <hr class="divider" />
-        <div style="margin-bottom:8px;">
+        <div class="row" style="margin-bottom:8px; gap:8px;">
           <strong style="font-size:0.95rem; color:var(--primary-dark);">☕ تجهيز القهوة والسلع للمالك</strong>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            style="background:#0a544e;"
+            @click="openBulkSetupModal"
+            :disabled="manageCatalogLoading || busy"
+          >
+            ⚡ تجهيز سريع دفعة واحدة
+          </button>
         </div>
+
         <div v-if="manageCatalogLoading" class="muted" style="text-align:center; padding:14px 0;">
           جارٍ تحميل قائمة القهوة والسلع...
         </div>
@@ -631,6 +715,300 @@
         <button class="btn btn-danger-soft btn-block" @click="openDeleteModal(selectedCafe)" :disabled="busy">
           حذف المقهى وحساباته نهائياً
         </button>
+      </div>
+    </div>
+
+    <!-- ==================== نافذة التجهيز السريع دفعة واحدة (قوالب + نسخ + إضافة) ==================== -->
+    <div v-if="member && selectedCafe && bulkModal.open" class="modal-backdrop" style="z-index:66;" @click.self="!bulkModal.saving && (bulkModal.open = false)">
+      <div class="modal">
+        <div class="row" style="margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">⚡ تجهيز سريع: {{ selectedCafe.name }}</h3>
+            <div class="muted" style="font-size:0.75rem;">اختر قالباً أو انسخ من مقهى سابق، عدّل الأسعار وأضف سلعك ثم احفظ دفعة واحدة.</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="bulkModal.saving" @click="bulkModal.open = false">إغلاق</button>
+        </div>
+
+        <!-- 1. القوالب الجاهزة -->
+        <label style="display:block; font-size:0.8rem; font-weight:800; margin-bottom:6px;">1. اختر قالباً جاهزاً:</label>
+        <div class="cc-tpl-grid">
+          <button
+            v-for="tpl in CAFE_TEMPLATES"
+            :key="tpl.id"
+            type="button"
+            class="cc-tpl-btn cc-tap"
+            :class="{ active: bulkModal.activeTemplateId === tpl.id }"
+            @click="applyBulkTemplate(tpl)"
+          >
+            <span style="font-size:1.2rem;">{{ tpl.icon }}</span>
+            <strong>{{ tpl.label }}</strong>
+            <small>{{ tpl.sub }}</small>
+          </button>
+        </div>
+
+        <!-- 2. أو النسخ من مقهى مجهّز سابقاً -->
+        <div v-if="otherCafesForCopy.length" class="card" style="background:#f9fafb; padding:9px; margin-bottom:10px;">
+          <label style="display:block; font-size:0.78rem; font-weight:800; margin-bottom:5px;">📋 أو انسخ القائمة من مقهى جاهز:</label>
+          <div class="row" style="gap:6px; flex-wrap:nowrap;">
+            <select v-model="bulkModal.copySourceCafeId" style="flex:1; background:#fff; padding:7px 8px; font-size:0.84rem;">
+              <option value="">-- اختر مقهى مرجعياً --</option>
+              <option v-for="oc in otherCafesForCopy" :key="oc.id" :value="oc.id">
+                {{ oc.name }} ({{ oc.code }})
+              </option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              :disabled="!bulkModal.copySourceCafeId || bulkModal.loadingSource"
+              @click="loadFromSourceCafe"
+            >
+              {{ bulkModal.loadingSource ? "جارٍ الجلب..." : "تحميل القائمة" }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. إعدادات القهوة السريعة (إذا كان المخزن مفعّلاً) -->
+        <div v-if="selectedCafe.features?.stock" class="card" style="background:#f0fdfa; border-color:#99f6e4; padding:10px; margin-bottom:10px;">
+          <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; font-weight:800; font-size:0.85rem; color:var(--primary-dark);">
+            <span style="display:flex; align-items:center; gap:6px;">
+              <input type="checkbox" v-model="bulkModal.applyCoffee" />
+              ☕ تطبيق إعدادات القهوة والقوبلي مع هذا التجهيز
+            </span>
+            <span v-if="targetHasBeanStock" class="badge badge-info" style="font-size:0.68rem;">مضبوطة مسبقاً</span>
+          </label>
+
+          <div v-if="bulkModal.applyCoffee" style="margin-top:8px; padding-top:8px; border-top:1px dashed #99f6e4;">
+            <div class="grid-2" style="gap:8px; margin-bottom:8px;">
+              <div>
+                <label style="display:block; font-size:0.74rem; color:var(--muted); margin-bottom:3px;">الدوزة (قهوة / 1 كغ)</label>
+                <input type="number" min="20" max="500" v-model.number="bulkModal.coffeeYield" class="ltr" style="text-align:center; font-weight:800; background:#fff; padding:6px;" />
+              </div>
+              <div>
+                <label style="display:block; font-size:0.74rem; color:var(--muted); margin-bottom:3px;">تسعير القهوة</label>
+                <select v-model="bulkModal.coffeeMode" style="background:#fff; padding:6px; font-size:0.8rem;">
+                  <option value="weight_unified">نفس الثمن للكل</option>
+                  <option value="weight_split">حسب النوع</option>
+                </select>
+              </div>
+            </div>
+
+            <div v-if="bulkModal.coffeeMode === 'weight_unified'" class="row" style="gap:8px; margin-bottom:8px; flex-wrap:nowrap;">
+              <span style="font-size:0.8rem; font-weight:700; white-space:nowrap;">ثمن القهوة (مي):</span>
+              <input
+                type="tel"
+                inputmode="numeric"
+                :value="bulkModal.coffeeUnifiedPriceText"
+                @input="bulkModal.coffeeUnifiedPriceText = formatSpacedIntInput($event.target.value)"
+                class="ltr"
+                style="max-width:120px; text-align:center; font-weight:800; background:#fff; padding:6px;"
+                placeholder="1 600"
+              />
+            </div>
+
+            <div v-else style="margin-bottom:8px;">
+              <div
+                v-for="(ct, cIdx) in bulkModal.coffeeTypes"
+                :key="cIdx"
+                class="row"
+                style="gap:5px; margin-bottom:5px; flex-wrap:nowrap;"
+              >
+                <input
+                  type="radio"
+                  name="bulkCoffeeBase"
+                  :checked="bulkModal.coffeeBaseIndex === cIdx"
+                  @change="bulkModal.coffeeBaseIndex = cIdx"
+                  title="النوع الأساسي"
+                />
+                <input type="text" v-model.trim="ct.name" placeholder="اسم النوع" style="flex:1.3; padding:5px 7px; font-size:0.8rem; background:#fff;" />
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  :value="ct.priceText"
+                  @input="ct.priceText = formatSpacedIntInput($event.target.value)"
+                  class="ltr"
+                  placeholder="مي"
+                  style="width:82px; text-align:center; font-weight:800; padding:5px; font-size:0.8rem; background:#fff;"
+                />
+                <button
+                  v-if="bulkModal.coffeeTypes.length > 1"
+                  type="button"
+                  class="btn btn-sm btn-danger-soft"
+                  style="padding:4px 7px;"
+                  @click="removeBulkCoffeeType(cIdx)"
+                >×</button>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline" style="font-size:0.74rem; padding:3px 8px; background:#fff;" @click="addBulkCoffeeType">+ نوع قهوة</button>
+            </div>
+
+            <div class="row" style="gap:8px;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:700; cursor:pointer;">
+                <input type="checkbox" v-model="bulkModal.gobeletEnabled" />
+                تفعيل القوبلي (كأس ورقي)
+              </label>
+              <div v-if="bulkModal.gobeletEnabled" class="row" style="gap:5px; flex-wrap:nowrap;">
+                <input
+                  type="tel"
+                  inputmode="numeric"
+                  :value="bulkModal.gobeletPriceText"
+                  @input="bulkModal.gobeletPriceText = formatSpacedIntInput($event.target.value)"
+                  class="ltr"
+                  style="width:72px; text-align:center; font-weight:800; padding:4px; font-size:0.78rem; background:#fff;"
+                  placeholder="200"
+                  title="ثمن الكوب (مي)"
+                />
+                <span class="muted" style="font-size:0.72rem;">مي • رولو</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  v-model.number="bulkModal.gobeletPackSize"
+                  class="ltr"
+                  style="width:54px; text-align:center; font-weight:800; padding:4px; font-size:0.78rem; background:#fff;"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. شريط إضافة سريعة للجدول + زر سطر حر -->
+        <div style="margin-bottom:8px;">
+          <div class="row" style="margin-bottom:5px;">
+            <strong style="font-size:0.86rem;">
+              2. جدول السلع ({{ bulkSelectedCount }} محدّدة للحفظ)
+            </strong>
+            <div class="row" style="gap:5px;">
+              <button type="button" class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:0.74rem;" @click="toggleAllBulkRows(true)">تحديد الكل</button>
+              <button type="button" class="btn btn-sm btn-outline" style="padding:3px 8px; font-size:0.74rem;" @click="toggleAllBulkRows(false)">إلغاء الكل</button>
+            </div>
+          </div>
+
+          <!-- أزرار إضافة سريعة لأشهر السلع -->
+          <div class="cc-chips" style="margin-bottom:8px;">
+            <button
+              v-for="ex in BULK_EXTRA_CHIPS"
+              :key="ex.name"
+              type="button"
+              class="cc-chip cc-tap"
+              style="padding:4px 8px; font-size:0.74rem;"
+              :class="{ exists: isNameInBulkOrTarget(ex.name) }"
+              :disabled="isNameInBulkOrTarget(ex.name)"
+              @click="appendBulkPresetRow(ex)"
+            >
+              + {{ ex.name }}
+            </button>
+          </div>
+        </div>
+
+        <!-- قائمة السلع القابلة للتعديل السريع -->
+        <div style="max-height:42vh; overflow-y:auto; padding-left:2px;">
+          <div v-if="!bulkModal.rows.length" class="muted" style="text-align:center; padding:16px; border:1px dashed var(--border); border-radius:10px; font-size:0.82rem;">
+            اختر قالباً من الأعلى أو اضغط «+ إضافة سلعة حرّة» لبدء التجهيز.
+          </div>
+
+          <div
+            v-for="(row, rIdx) in bulkModal.rows"
+            :key="row._uid"
+            class="cc-bulk-item"
+            :class="{ unchecked: !row.selected, exists: row.alreadyExists }"
+          >
+            <div class="cc-bulk-top">
+              <input
+                type="checkbox"
+                v-model="row.selected"
+                :disabled="row.alreadyExists"
+                style="width:18px; height:18px; flex-shrink:0;"
+              />
+              <input
+                type="text"
+                v-model.trim="row.name"
+                :disabled="row.alreadyExists"
+                maxlength="80"
+                placeholder="اسم السلعة..."
+                style="flex:1; padding:5px 8px; font-size:0.86rem; font-weight:800; background:#fff;"
+              />
+              <span v-if="row.alreadyExists" class="badge badge-info" style="font-size:0.68rem; flex-shrink:0;">موجودة</span>
+              <button
+                type="button"
+                class="btn btn-sm btn-danger-soft"
+                style="padding:3px 7px; flex-shrink:0;"
+                @click="removeBulkRow(rIdx)"
+              >×</button>
+            </div>
+
+            <div class="cc-bulk-sub">
+              <!-- نوع السلعة -->
+              <select
+                v-model="row.kind"
+                :disabled="row.alreadyExists || !selectedCafe.features?.stock"
+                @change="onBulkRowKindChange(row)"
+              >
+                <option v-if="selectedCafe.features?.stock" value="sell_stock">تُباع + مخزن</option>
+                <option value="sell_only">تُباع فقط</option>
+                <option v-if="selectedCafe.features?.stock" value="stock_only">للمخزن فقط</option>
+              </select>
+
+              <!-- العبوة والعدّ -->
+              <div v-if="selectedCafe.features?.stock && row.kind !== 'sell_only'" style="display:flex; gap:4px; align-items:center;">
+                <select v-model="row.countMode" :disabled="row.alreadyExists" @change="onBulkRowCountModeChange(row)" style="flex:1.2;">
+                  <option value="pack">{{ row.packLabel || 'ستيكة' }}</option>
+                  <option value="unit">مفرد ({{ row.unit }})</option>
+                  <option v-if="row.kind === 'sell_stock'" value="bottle">قارورة (كأس)</option>
+                </select>
+                <input
+                  v-if="row.countMode !== 'unit'"
+                  type="number"
+                  min="2"
+                  max="1000"
+                  v-model.number="row.packSize"
+                  :disabled="row.alreadyExists"
+                  class="ltr"
+                  style="width:46px; text-align:center; font-weight:800;"
+                  title="العدد داخل العبوة"
+                />
+              </div>
+              <select v-else v-model="row.unit" :disabled="row.alreadyExists">
+                <option value="كأس">بالكأس</option>
+                <option value="رأس">بالرأس</option>
+                <option value="طرح">بالطرح</option>
+                <option value="قطعة">بالقطعة</option>
+              </select>
+
+              <!-- ثمن البيع -->
+              <input
+                v-if="row.kind !== 'stock_only'"
+                type="tel"
+                inputmode="numeric"
+                :value="row.priceText"
+                @input="row.priceText = formatSpacedIntInput($event.target.value)"
+                :disabled="row.alreadyExists"
+                class="ltr"
+                style="text-align:center; font-weight:800;"
+                placeholder="السعر (مي)"
+              />
+              <span v-else class="muted" style="text-align:center; font-size:0.74rem;">مخزن فقط</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-outline btn-block"
+          style="margin-top:8px; border-style:dashed; border-color:var(--primary); color:var(--primary-dark);"
+          @click="addCustomBulkRow"
+        >
+          + إضافة سلعة حرّة أخرى للجدول
+        </button>
+
+        <div class="cc-bulk-sticky">
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            :disabled="bulkModal.saving || (!bulkSelectedCount && !(selectedCafe.features?.stock && bulkModal.applyCoffee))"
+            @click="submitBulkSetup"
+          >
+            {{ bulkModal.saving ? "جارٍ الحفظ والتجهيز..." : `✓ حفظ وتجهيز الآن (${bulkSelectedCount} سلعة${selectedCafe.features?.stock && bulkModal.applyCoffee ? ' + القهوة' : ''})` }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -794,6 +1172,7 @@
     import {
       APP_VERSION,
       supabase,
+      callRpc,
       callManageAccounts,
       getServerTime,
       formatMi,
@@ -810,6 +1189,12 @@
       WORK_PATTERNS,
       FEATURE_LABELS,
     } from "./core/supabase.js?v=1.3.6";
+    import {
+      normalizeCafeWorkSettings,
+      isCoffeeBeanStockItem,
+      isGobeletItem,
+      isLikelyCoffeeProduct,
+    } from "./core/finance.js?v=1.3.6";
     import { CafeSetup } from "./core/cafe-setup.js?v=1.3.6";
 
     function isLikelyNetworkError(err) {
@@ -832,6 +1217,119 @@
       const msg = String(err.message || "").toLowerCase();
       return code === "42501" || msg.includes("permission denied") || msg.includes("row-level security");
     }
+
+    // قوالب التجهيز السريع للمشرف العام (بدون التأثير على حجم ملفات المالك)
+    const CAFE_TEMPLATES = [
+      {
+        id: "classic",
+        icon: "☕",
+        label: "مقهى شعبي",
+        sub: "قهوة، شاي، ماء، قازوز، شيشة",
+        coffee: {
+          yieldPerKg: 80,
+          mode: "weight_unified",
+          unifiedPriceMi: 1500,
+          types: [
+            { name: "إكسبراس", price_mi: 1500 },
+            { name: "كابوسان", price_mi: 1700 },
+            { name: "ديريكت", price_mi: 1800 },
+          ],
+          baseIndex: 0,
+          gobeletEnabled: false,
+          gobeletPriceMi: 200,
+          gobeletPackSize: 50,
+        },
+        items: [
+          { name: "ماء 0.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 12, price_mi: 800, category: "ماء ومشروبات باردة" },
+          { name: "ماء 1 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1000, category: "ماء ومشروبات باردة" },
+          { name: "ماء 1.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1500, category: "ماء ومشروبات باردة" },
+          { name: "قازوز بلار", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "كاجو", packSize: 24, price_mi: 1800, category: "ماء ومشروبات باردة" },
+          { name: "قازوز Canette", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 24, price_mi: 2000, category: "ماء ومشروبات باردة" },
+          { name: "كرواسون", kind: "sell_stock", countMode: "unit", unit: "قطعة", packLabel: "قطعة", packSize: 1, price_mi: 1500, category: "حلويات ومأكولات" },
+          { name: "كايك", kind: "sell_stock", countMode: "pack", unit: "قطعة", packLabel: "كرتون", packSize: 12, price_mi: 1000, category: "حلويات ومأكولات" },
+          { name: "شاي أخضر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1000, category: "قهوة ومشروبات ساخنة" },
+          { name: "شاي أحمر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1000, category: "قهوة ومشروبات ساخنة" },
+          { name: "شيشة تفاح", kind: "sell_only", countMode: "unit", unit: "رأس", packLabel: "رأس", packSize: 1, price_mi: 4000, category: "شيشة" },
+          { name: "رامي", kind: "sell_only", countMode: "unit", unit: "طرح", packLabel: "طرح", packSize: 1, price_mi: 2000, category: "ألعاب وخدمات" },
+        ],
+      },
+      {
+        id: "modern",
+        icon: "✨",
+        label: "مقهى عصري",
+        sub: "قهوة بالنوع، عصائر، حلويات",
+        coffee: {
+          yieldPerKg: 80,
+          mode: "weight_split",
+          unifiedPriceMi: 1600,
+          types: [
+            { name: "إكسبراس", price_mi: 1600 },
+            { name: "كابوسان", price_mi: 1800 },
+            { name: "ديريكت", price_mi: 2000 },
+            { name: "قهوة حليب", price_mi: 1800 },
+          ],
+          baseIndex: 0,
+          gobeletEnabled: true,
+          gobeletPriceMi: 200,
+          gobeletPackSize: 50,
+        },
+        items: [
+          { name: "ماء 0.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 12, price_mi: 1000, category: "ماء ومشروبات باردة" },
+          { name: "ماء 1 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1200, category: "ماء ومشروبات باردة" },
+          { name: "ماء 1.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1500, category: "ماء ومشروبات باردة" },
+          { name: "ماء غازي", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1800, category: "ماء ومشروبات باردة" },
+          { name: "قازوز Canette", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 24, price_mi: 2200, category: "ماء ومشروبات باردة" },
+          { name: "ليموناضة حاضرة (1.5 ل)", kind: "sell_stock", countMode: "bottle", unit: "كأس", packLabel: "قارورة", packSize: 6, price_mi: 2000, category: "ماء ومشروبات باردة" },
+          { name: "عصير معلب", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 12, price_mi: 1800, category: "ماء ومشروبات باردة" },
+          { name: "عصير برتقال / غلة", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 3000, category: "ماء ومشروبات باردة" },
+          { name: "كرواسون", kind: "sell_stock", countMode: "unit", unit: "قطعة", packLabel: "قطعة", packSize: 1, price_mi: 1800, category: "حلويات ومأكولات" },
+          { name: "شاي أخضر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1500, category: "قهوة ومشروبات ساخنة" },
+          { name: "شاي باللوز", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 3000, category: "قهوة ومشروبات ساخنة" },
+        ],
+      },
+      {
+        id: "express",
+        icon: "⚡",
+        label: "مقهى سريع",
+        sub: "قهوة، ماء، مشروبات وفطور",
+        coffee: {
+          yieldPerKg: 80,
+          mode: "weight_unified",
+          unifiedPriceMi: 1600,
+          types: [
+            { name: "إكسبراس", price_mi: 1600 },
+            { name: "كابوسان", price_mi: 1800 },
+          ],
+          baseIndex: 0,
+          gobeletEnabled: true,
+          gobeletPriceMi: 200,
+          gobeletPackSize: 50,
+        },
+        items: [
+          { name: "ماء 0.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 12, price_mi: 800, category: "ماء ومشروبات باردة" },
+          { name: "ماء 1.5 لتر", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1500, category: "ماء ومشروبات باردة" },
+          { name: "قازوز Canette", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 24, price_mi: 2000, category: "ماء ومشروبات باردة" },
+          { name: "كرواسون", kind: "sell_stock", countMode: "unit", unit: "قطعة", packLabel: "قطعة", packSize: 1, price_mi: 1500, category: "حلويات ومأكولات" },
+          { name: "كايك", kind: "sell_stock", countMode: "pack", unit: "قطعة", packLabel: "كرتون", packSize: 12, price_mi: 1000, category: "حلويات ومأكولات" },
+          { name: "شاي أخضر", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 1000, category: "قهوة ومشروبات ساخنة" },
+        ],
+      },
+    ];
+
+    const BULK_EXTRA_CHIPS = [
+      { name: "ماء غازي", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 6, price_mi: 1500, category: "ماء ومشروبات باردة" },
+      { name: "كوكا كولا", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 12, price_mi: 2000, category: "ماء ومشروبات باردة" },
+      { name: "بوقة", kind: "sell_stock", countMode: "pack", unit: "قارورة", packLabel: "ستيكة", packSize: 12, price_mi: 1800, category: "ماء ومشروبات باردة" },
+      { name: "ليموناضة حاضرة (2 ل)", kind: "sell_stock", countMode: "bottle", unit: "كأس", packLabel: "قارورة", packSize: 8, price_mi: 2000, category: "ماء ومشروبات باردة" },
+      { name: "عصير برتقال / غلة", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 2500, category: "ماء ومشروبات باردة" },
+      { name: "عصير معلب", kind: "sell_stock", countMode: "pack", unit: "علبة", packLabel: "صندوق", packSize: 12, price_mi: 1500, category: "ماء ومشروبات باردة" },
+      { name: "شاي باللوز", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 2500, category: "قهوة ومشروبات ساخنة" },
+      { name: "شيشة تفاح", kind: "sell_only", countMode: "unit", unit: "رأس", packLabel: "رأس", packSize: 1, price_mi: 4000, category: "شيشة" },
+      { name: "رامي", kind: "sell_only", countMode: "unit", unit: "طرح", packLabel: "طرح", packSize: 1, price_mi: 2000, category: "ألعاب وخدمات" },
+      { name: "شكولاطة ساخنة", kind: "sell_only", countMode: "unit", unit: "كأس", packLabel: "كأس", packSize: 1, price_mi: 2500, category: "قهوة ومشروبات ساخنة" },
+    ];
+
+    let bulkUidCounter = 1;
 
     createApp({
       components: { CafeSetup },
@@ -872,7 +1370,6 @@
           toastTimer = setTimeout(() => { toast.text = ""; }, 4500);
         };
 
-        // يعتمد على فلترة translateError لمنع تسجيل الأخطاء العادية (ERROR_MAP) أو أخطاء الشبكة في app_errors
         const recordAdminError = (screen, err) =>
           translateError(err, {
             silentLog: false,
@@ -1133,9 +1630,622 @@
         });
         const deleteModal = reactive({ cafe: null, typed: "" });
 
+        // ==================== التجهيز السريع دفعة واحدة (قوالب + نسخ + إضافة) ====================
+        const bulkModal = reactive({
+          open: false,
+          saving: false,
+          loadingSource: false,
+          activeTemplateId: "",
+          copySourceCafeId: "",
+          applyCoffee: true,
+          coffeeYield: 80,
+          coffeeMode: "weight_unified",
+          coffeeUnifiedPriceText: "1 600",
+          coffeeTypes: [],
+          coffeeBaseIndex: 0,
+          gobeletEnabled: false,
+          gobeletPriceText: "200",
+          gobeletPackSize: 50,
+          rows: [],
+        });
+
+        const otherCafesForCopy = computed(() =>
+          cafes.value.filter((c) => c.id !== selectedCafe.value?.id)
+        );
+
+        const targetActiveItemNames = computed(() => {
+          const set = new Set();
+          for (const p of manageCafeProducts.value) {
+            if (p.active) set.add(String(p.name || "").trim().toLowerCase());
+          }
+          for (const st of manageCafeStockItems.value) {
+            if (st.active) set.add(String(st.name || "").trim().toLowerCase());
+          }
+          return set;
+        });
+
+        const targetHasBeanStock = computed(() =>
+          manageCafeStockItems.value.some((st) => st.active && isCoffeeBeanStockItem(st))
+        );
+
+        const bulkSelectedCount = computed(() =>
+          bulkModal.rows.filter((r) => r.selected && !r.alreadyExists).length
+        );
+
+        const isNameInBulkOrTarget = (name) => {
+          const lower = String(name || "").trim().toLowerCase();
+          if (!lower) return false;
+          if (targetActiveItemNames.value.has(lower)) return true;
+          return bulkModal.rows.some((r) => String(r.name || "").trim().toLowerCase() === lower);
+        };
+
+        const makeBulkRow = (item) => {
+          const hasStock = Boolean(selectedCafe.value?.features?.stock);
+          const cleanName = String(item.name || "").trim();
+          const alreadyExists = cleanName ? targetActiveItemNames.value.has(cleanName.toLowerCase()) : false;
+          let kind = item.kind || (hasStock ? "sell_stock" : "sell_only");
+          if (!hasStock) kind = "sell_only";
+          let countMode = item.countMode || (Number(item.packSize || 1) > 1 ? "pack" : "unit");
+          if (!hasStock || kind === "sell_only") countMode = "unit";
+          return {
+            _uid: bulkUidCounter++,
+            selected: !alreadyExists,
+            alreadyExists,
+            name: cleanName,
+            kind,
+            countMode,
+            unit: item.unit || (kind === "stock_only" ? "كغ" : (kind === "sell_only" ? "كأس" : "قارورة")),
+            packLabel: item.packLabel || "ستيكة",
+            packSize: Number(item.packSize || 1) > 1 ? Number(item.packSize) : 12,
+            priceText: Number(item.price_mi || 0) > 0 ? formatMi(item.price_mi) : "",
+            category: item.category || (kind === "stock_only" ? "مواد استهلاك" : "ماء ومشروبات باردة"),
+          };
+        };
+
+        const applyBulkTemplate = (tpl) => {
+          if (!tpl || !selectedCafe.value) return;
+          bulkModal.activeTemplateId = tpl.id;
+          bulkModal.copySourceCafeId = "";
+          bulkModal.coffeeYield = tpl.coffee.yieldPerKg;
+          bulkModal.coffeeMode = tpl.coffee.mode;
+          bulkModal.coffeeUnifiedPriceText = formatMi(tpl.coffee.unifiedPriceMi);
+          bulkModal.coffeeTypes = tpl.coffee.types.map((t) => ({
+            name: t.name,
+            priceText: formatMi(t.price_mi),
+          }));
+          bulkModal.coffeeBaseIndex = tpl.coffee.baseIndex || 0;
+          bulkModal.gobeletEnabled = Boolean(tpl.coffee.gobeletEnabled);
+          bulkModal.gobeletPriceText = formatMi(tpl.coffee.gobeletPriceMi || 200);
+          bulkModal.gobeletPackSize = Number(tpl.coffee.gobeletPackSize || 50);
+
+          const hasStock = Boolean(selectedCafe.value.features?.stock);
+          const srcItems = hasStock ? tpl.items : tpl.items.filter((it) => it.kind !== "stock_only");
+          bulkModal.rows = srcItems.map((it) => makeBulkRow(it));
+        };
+
+        const openBulkSetupModal = () => {
+          if (!selectedCafe.value) return;
+          bulkModal.open = true;
+          bulkModal.saving = false;
+          bulkModal.loadingSource = false;
+          bulkModal.copySourceCafeId = "";
+          bulkModal.applyCoffee = Boolean(selectedCafe.value.features?.stock && !targetHasBeanStock.value);
+          applyBulkTemplate(CAFE_TEMPLATES[0]);
+          pushHistoryGuard();
+        };
+
+        const loadFromSourceCafe = async () => {
+          const srcId = bulkModal.copySourceCafeId;
+          if (!srcId || bulkModal.loadingSource || !selectedCafe.value) return;
+          const srcCafe = cafes.value.find((c) => c.id === srcId);
+          if (!srcCafe) return;
+
+          bulkModal.loadingSource = true;
+          try {
+            // جلب التعريفات فقط بدون الأرصدة أو التكلفة لحماية خصوصية العميل
+            const [pRes, sRes] = await Promise.all([
+              supabase.from("products").select("id, name, category, price_mi, sale_unit, stock_item_id, stock_deduct_qty, active").eq("cafe_id", srcId).eq("active", true).order("name"),
+              supabase.from("stock_items").select("id, name, unit, pack_label, pack_size, low_threshold, active").eq("cafe_id", srcId).eq("active", true).order("name"),
+            ]);
+            if (pRes.error) throw pRes.error;
+            if (sRes.error) throw sRes.error;
+
+            const srcProds = pRes.data || [];
+            const srcStocks = sRes.data || [];
+            const ws = normalizeCafeWorkSettings(srcCafe);
+            const srcBean =
+              srcStocks.find((st) => st.id === ws.coffeeStockItemId) ||
+              srcStocks.find((st) => isCoffeeBeanStockItem(st)) ||
+              null;
+            const srcBeanId = srcBean?.id || "";
+
+            // تعبئة إعدادات القهوة من المقهى المرجعي
+            bulkModal.coffeeYield = ws.coffeeYieldPerKg || Number(srcBean?.pack_size || 80);
+            bulkModal.coffeeMode = ws.coffeeMode === "weight_split" ? "weight_split" : "weight_unified";
+
+            const coffeeProds = srcProds.filter((p) => {
+              if (isGobeletItem(p)) return false;
+              if (srcBeanId && p.stock_item_id === srcBeanId) return true;
+              if (String(p.name || "").trim() === "قهوة") return true;
+              return !p.stock_item_id && isLikelyCoffeeProduct(p, srcBeanId);
+            });
+
+            if (bulkModal.coffeeMode === "weight_unified") {
+              const unified = coffeeProds.find((p) => p.id === ws.coffeeBaseProductId) || coffeeProds[0];
+              bulkModal.coffeeUnifiedPriceText = unified ? formatMi(unified.price_mi) : "1 600";
+              bulkModal.coffeeTypes = [{ name: "إكسبراس", priceText: bulkModal.coffeeUnifiedPriceText }];
+              bulkModal.coffeeBaseIndex = 0;
+            } else if (coffeeProds.length) {
+              bulkModal.coffeeTypes = coffeeProds.map((p) => ({
+                name: p.name,
+                priceText: formatMi(p.price_mi),
+              }));
+              const bIdx = coffeeProds.findIndex((p) => p.id === ws.coffeeBaseProductId);
+              bulkModal.coffeeBaseIndex = bIdx >= 0 ? bIdx : 0;
+            }
+
+            const srcGobProd = srcProds.find((p) => isGobeletItem(p)) || null;
+            const srcGobStock = srcStocks.find((st) => isGobeletItem(st)) || null;
+            bulkModal.gobeletEnabled = Boolean(srcGobProd);
+            bulkModal.gobeletPriceText = srcGobProd ? formatMi(srcGobProd.price_mi) : "200";
+            bulkModal.gobeletPackSize = Number(srcGobStock?.pack_size || 50);
+
+            // بناء قائمة السلع العادية
+            const stockMap = new Map(srcStocks.map((st) => [st.id, st]));
+            const imported = [];
+            const hasTargetStock = Boolean(selectedCafe.value.features?.stock);
+
+            if (hasTargetStock) {
+              for (const st of srcStocks) {
+                if (st.id === srcBeanId || isCoffeeBeanStockItem(st) || isGobeletItem(st)) continue;
+                const linkedProd = srcProds.find((p) => p.stock_item_id === st.id && Number(p.stock_deduct_qty || 0) > 0) || null;
+                const packSize = Number(st.pack_size || 1);
+                let countMode = "unit";
+                if (packSize > 1 && st.pack_label === "قارورة" && st.unit === "كأس") countMode = "bottle";
+                else if (packSize > 1) countMode = "pack";
+
+                imported.push({
+                  name: st.name,
+                  kind: linkedProd ? "sell_stock" : "stock_only",
+                  countMode,
+                  unit: st.unit || "قطعة",
+                  packLabel: st.pack_label && st.pack_label !== st.unit ? st.pack_label : "ستيكة",
+                  packSize: packSize > 1 ? packSize : 12,
+                  price_mi: linkedProd ? Number(linkedProd.price_mi || 0) : 0,
+                  category: linkedProd?.category || "ماء ومشروبات باردة",
+                });
+              }
+            }
+
+            for (const p of srcProds) {
+              if (isGobeletItem(p)) continue;
+              if (srcBeanId && p.stock_item_id === srcBeanId) continue;
+              if (String(p.name || "").trim() === "قهوة") continue;
+              if (!p.stock_item_id && isLikelyCoffeeProduct(p, srcBeanId)) continue;
+              if (hasTargetStock && p.stock_item_id && stockMap.has(p.stock_item_id)) continue;
+
+              imported.push({
+                name: p.name,
+                kind: "sell_only",
+                countMode: "unit",
+                unit: p.sale_unit || "كأس",
+                packLabel: p.sale_unit || "كأس",
+                packSize: 1,
+                price_mi: Number(p.price_mi || 0),
+                category: p.category || "قهوة ومشروبات ساخنة",
+              });
+            }
+
+            bulkModal.activeTemplateId = "";
+            bulkModal.rows = imported.map((it) => makeBulkRow(it));
+            notify(`تم تحميل ${bulkModal.rows.length} سلعة من «${srcCafe.name}» — راجع الأسعار ثم احفظ.`);
+          } catch (e) {
+            notify(recordAdminError("admin:loadSourceCafe", e), "err");
+          } finally {
+            bulkModal.loadingSource = false;
+          }
+        };
+
+        const appendBulkPresetRow = (pr) => {
+          if (isNameInBulkOrTarget(pr.name)) return;
+          bulkModal.rows.push(makeBulkRow(pr));
+        };
+
+        const addCustomBulkRow = () => {
+          const hasStock = Boolean(selectedCafe.value?.features?.stock);
+          bulkModal.rows.push(
+            makeBulkRow({
+              name: "",
+              kind: hasStock ? "sell_stock" : "sell_only",
+              countMode: hasStock ? "pack" : "unit",
+              unit: hasStock ? "قارورة" : "كأس",
+              packLabel: "ستيكة",
+              packSize: 12,
+              price_mi: 0,
+              category: "ماء ومشروبات باردة",
+            })
+          );
+        };
+
+        const removeBulkRow = (idx) => {
+          bulkModal.rows.splice(idx, 1);
+        };
+
+        const toggleAllBulkRows = (val) => {
+          for (const r of bulkModal.rows) {
+            if (!r.alreadyExists) r.selected = val;
+          }
+        };
+
+        const onBulkRowKindChange = (row) => {
+          if (row.kind === "sell_only") {
+            row.countMode = "unit";
+            if (!["كأس", "رأس", "طرح", "قطعة"].includes(row.unit)) row.unit = "كأس";
+          } else if (row.kind === "stock_only") {
+            if (row.countMode === "bottle") row.countMode = "unit";
+            if (!["كغ", "لتر", "علبة", "قطعة", "كيس"].includes(row.unit)) row.unit = "كغ";
+            row.category = "مواد استهلاك";
+          } else {
+            if (!["قارورة", "علبة", "قطعة", "كأس"].includes(row.unit)) row.unit = "قارورة";
+            row.category = "ماء ومشروبات باردة";
+          }
+        };
+
+        const onBulkRowCountModeChange = (row) => {
+          if (row.countMode === "bottle") {
+            row.unit = "كأس";
+            row.packLabel = "قارورة";
+            if (![6, 8].includes(Number(row.packSize))) row.packSize = 6;
+          } else if (row.countMode === "pack") {
+            if (row.packLabel === "قارورة" && row.unit === "كأس") {
+              row.unit = "قارورة";
+              row.packLabel = "ستيكة";
+            }
+            if (Number(row.packSize || 0) <= 1) row.packSize = 12;
+          }
+        };
+
+        const addBulkCoffeeType = () => {
+          bulkModal.coffeeTypes.push({ name: "", priceText: "" });
+        };
+
+        const removeBulkCoffeeType = (idx) => {
+          if (bulkModal.coffeeTypes.length <= 1) return;
+          bulkModal.coffeeTypes.splice(idx, 1);
+          if (bulkModal.coffeeBaseIndex >= bulkModal.coffeeTypes.length) bulkModal.coffeeBaseIndex = 0;
+        };
+
+        const submitBulkSetup = async () => {
+          if (!selectedCafe.value || bulkModal.saving || busy.value) return;
+          const cid = selectedCafe.value.id;
+          const hasStock = Boolean(selectedCafe.value.features?.stock);
+          const nowIso = new Date().toISOString();
+
+          // 1. التحقق من صحة المدخلات قبل أي كتابة
+          const chosenRows = bulkModal.rows.filter((r) => r.selected && !r.alreadyExists);
+          const seenBatch = new Set();
+
+          for (const r of chosenRows) {
+            const cleanName = String(r.name || "").trim();
+            if (!cleanName) return notify("يوجد سطر محدّد بدون اسم — اكتب اسمه أو أزل التحديد.", "err");
+            const lower = cleanName.toLowerCase();
+            if (seenBatch.has(lower)) return notify(`السلعة «${cleanName}» مكرّرة داخل الجدول.`, "err");
+            seenBatch.add(lower);
+            if (hasStock && (isGobeletItem({ name: cleanName }) || isCoffeeBeanStockItem({ name: cleanName }) || isLikelyCoffeeProduct({ name: cleanName }))) {
+              return notify(`«${cleanName}» تُضبط من قسم القهوة بالأعلى وليس في جدول السلع.`, "err");
+            }
+            const willSell = !hasStock || r.kind !== "stock_only";
+            if (willSell && inputToMi(r.priceText) <= 0) {
+              return notify(`أدخل سعر بيع صحيح لـ «${cleanName}».`, "err");
+            }
+          }
+
+          if (hasStock && bulkModal.applyCoffee) {
+            if (bulkModal.coffeeMode === "weight_unified") {
+              if (inputToMi(bulkModal.coffeeUnifiedPriceText) <= 0) {
+                return notify("أدخل ثمن القهوة الموحّد بالمليم.", "err");
+              }
+            } else {
+              const validTypes = bulkModal.coffeeTypes.filter((t) => String(t.name || "").trim());
+              if (!validTypes.length) return notify("أضف نوع قهوة واحد على الأقل.", "err");
+              for (const t of validTypes) {
+                if (inputToMi(t.priceText) <= 0) return notify(`أدخل ثمن «${t.name}».`, "err");
+              }
+            }
+            if (bulkModal.gobeletEnabled && inputToMi(bulkModal.gobeletPriceText) <= 0) {
+              return notify("أدخل ثمن الكوب الورقي بالمليم.", "err");
+            }
+          }
+
+          bulkModal.saving = true;
+          try {
+            // أ) حفظ إعدادات القهوة والقوبلي إن طُلبت
+            if (hasStock && bulkModal.applyCoffee) {
+              const yieldVal = Math.max(20, Math.min(500, Math.round(Number(bulkModal.coffeeYield || 80))));
+              let beanStock = manageCafeStockItems.value.find((st) => isCoffeeBeanStockItem(st)) || null;
+
+              if (beanStock) {
+                const { error: bErr } = await supabase
+                  .from("stock_items")
+                  .update({ unit: "قهوة", pack_label: "كغ", pack_size: yieldVal, low_threshold: yieldVal, active: true, updated_at: nowIso })
+                  .eq("id", beanStock.id)
+                  .eq("cafe_id", cid);
+                if (bErr) throw bErr;
+              } else {
+                const { data: createdBean, error: bInsErr } = await supabase
+                  .from("stock_items")
+                  .insert({
+                    cafe_id: cid,
+                    name: "بن قهوة",
+                    unit: "قهوة",
+                    pack_label: "كغ",
+                    pack_size: yieldVal,
+                    unit_cost_mi: 0,
+                    low_threshold: yieldVal,
+                    current_qty: 0,
+                    active: true,
+                    updated_at: nowIso,
+                  })
+                  .select()
+                  .single();
+                if (bInsErr) throw bInsErr;
+                beanStock = createdBean;
+              }
+
+              let baseProductId = null;
+              const keptIds = new Set();
+
+              if (bulkModal.coffeeMode === "weight_unified") {
+                const uPrice = inputToMi(bulkModal.coffeeUnifiedPriceText);
+                const exUni = manageCafeProducts.value.find((p) => String(p.name || "").trim() === "قهوة") || null;
+                if (exUni) {
+                  const { error: uErr } = await supabase
+                    .from("products")
+                    .update({ price_mi: uPrice, sale_unit: "كأس", stock_item_id: beanStock.id, stock_deduct_qty: 1, active: true, updated_at: nowIso })
+                    .eq("id", exUni.id)
+                    .eq("cafe_id", cid);
+                  if (uErr) throw uErr;
+                  baseProductId = exUni.id;
+                } else {
+                  const { data: newU, error: uInsErr } = await supabase
+                    .from("products")
+                    .insert({
+                      cafe_id: cid,
+                      name: "قهوة",
+                      category: "قهوة ومشروبات ساخنة",
+                      price_mi: uPrice,
+                      sale_unit: "كأس",
+                      stock_item_id: beanStock.id,
+                      stock_deduct_qty: 1,
+                      active: true,
+                      updated_at: nowIso,
+                    })
+                    .select()
+                    .single();
+                  if (uInsErr) throw uInsErr;
+                  baseProductId = newU.id;
+                }
+                keptIds.add(baseProductId);
+              } else {
+                const validTypes = bulkModal.coffeeTypes
+                  .map((t, idx) => ({
+                    name: String(t.name || "").trim(),
+                    priceMi: inputToMi(t.priceText),
+                    isBase: idx === bulkModal.coffeeBaseIndex,
+                  }))
+                  .filter((t) => t.name);
+                if (!validTypes.some((t) => t.isBase)) validTypes[0].isBase = true;
+
+                for (const ct of validTypes) {
+                  const exP = manageCafeProducts.value.find(
+                    (p) => !keptIds.has(p.id) && String(p.name || "").trim().toLowerCase() === ct.name.toLowerCase()
+                  ) || null;
+                  let savedId = null;
+                  if (exP) {
+                    const { error: pErr } = await supabase
+                      .from("products")
+                      .update({ name: ct.name, price_mi: ct.priceMi, sale_unit: "كأس", stock_item_id: beanStock.id, stock_deduct_qty: 1, active: true, updated_at: nowIso })
+                      .eq("id", exP.id)
+                      .eq("cafe_id", cid);
+                    if (pErr) throw pErr;
+                    savedId = exP.id;
+                  } else {
+                    const { data: newP, error: pInsErr } = await supabase
+                      .from("products")
+                      .insert({
+                        cafe_id: cid,
+                        name: ct.name,
+                        category: "قهوة ومشروبات ساخنة",
+                        price_mi: ct.priceMi,
+                        sale_unit: "كأس",
+                        stock_item_id: beanStock.id,
+                        stock_deduct_qty: 1,
+                        active: true,
+                        updated_at: nowIso,
+                      })
+                      .select()
+                      .single();
+                    if (pInsErr) throw pInsErr;
+                    savedId = newP.id;
+                  }
+                  keptIds.add(savedId);
+                  if (ct.isBase) baseProductId = savedId;
+                }
+              }
+
+              // تعطيل أي منتجات قهوة قديمة لم تعد مستعملة
+              const oldCoffeeProds = manageCafeProducts.value.filter(
+                (p) => p.active && !keptIds.has(p.id) && !isGobeletItem(p) && (p.stock_item_id === beanStock.id || String(p.name || "").trim() === "قهوة")
+              );
+              for (const op of oldCoffeeProds) {
+                await supabase.from("products").update({ active: false, updated_at: nowIso }).eq("id", op.id).eq("cafe_id", cid);
+              }
+
+              // القوبلي
+              let gobStock = manageCafeStockItems.value.find((st) => isGobeletItem(st)) || null;
+              const gobProd = manageCafeProducts.value.find((p) => isGobeletItem(p)) || null;
+              if (bulkModal.gobeletEnabled) {
+                const gPrice = inputToMi(bulkModal.gobeletPriceText);
+                const gPack = Math.max(1, Math.min(10000, Math.round(Number(bulkModal.gobeletPackSize || 50))));
+                if (gobStock) {
+                  await supabase.from("stock_items").update({ unit: "كأس", pack_label: "رولو", pack_size: gPack, active: true, updated_at: nowIso }).eq("id", gobStock.id).eq("cafe_id", cid);
+                } else {
+                  const { data: newGs, error: gsErr } = await supabase
+                    .from("stock_items")
+                    .insert({ cafe_id: cid, name: "قوبلي (كأس ورقي)", unit: "كأس", pack_label: "رولو", pack_size: gPack, unit_cost_mi: 0, low_threshold: gPack, current_qty: 0, active: true, updated_at: nowIso })
+                    .select()
+                    .single();
+                  if (gsErr) throw gsErr;
+                  gobStock = newGs;
+                }
+                if (gobProd) {
+                  await supabase.from("products").update({ price_mi: gPrice, sale_unit: "كأس", stock_item_id: gobStock.id, stock_deduct_qty: 1, active: true, updated_at: nowIso }).eq("id", gobProd.id).eq("cafe_id", cid);
+                } else {
+                  await supabase.from("products").insert({ cafe_id: cid, name: "قوبلي (كأس ورقي)", category: "قهوة ومشروبات ساخنة", price_mi: gPrice, sale_unit: "كأس", stock_item_id: gobStock.id, stock_deduct_qty: 1, active: true, updated_at: nowIso });
+                }
+              }
+
+              await callRpc("update_cafe_work_settings", {
+                p_cafe_id: cid,
+                p_sales_entry_mode: "shift_count",
+                p_handover_scope: "shift_allocation",
+                p_coffee_mode: bulkModal.coffeeMode,
+                p_coffee_yield_per_kg: yieldVal,
+                p_coffee_stock_item_id: beanStock.id,
+                p_coffee_base_product_id: baseProductId,
+              });
+            }
+
+            // ب) حفظ السلع المختارة دفعة واحدة (مع إعادة تفعيل أي سلعة موقوفة تحمل نفس الاسم)
+            const newStockPayloads = [];
+            const reusedStockIdByName = new Map();
+            const parsedItems = [];
+
+            for (const r of chosenRows) {
+              const cleanName = String(r.name || "").trim();
+              const lower = cleanName.toLowerCase();
+              if (targetActiveItemNames.value.has(lower)) continue;
+
+              const willTrackStock = hasStock && r.kind !== "sell_only";
+              const willSell = !hasStock || r.kind !== "stock_only";
+              const priceMi = willSell ? inputToMi(r.priceText) : 0;
+
+              let unitClean = String(r.unit || (willSell ? "قطعة" : "كغ")).trim() || "قطعة";
+              let packSizeNum = 1;
+              let packLabelClean = unitClean;
+
+              if (willTrackStock && r.countMode === "bottle") {
+                unitClean = "كأس";
+                packLabelClean = "قارورة";
+                packSizeNum = Math.max(2, Math.min(1000, Math.round(Number(r.packSize || 6))));
+              } else if (willTrackStock && r.countMode === "pack") {
+                packSizeNum = Math.max(2, Math.min(100000, Math.round(Number(r.packSize || 12))));
+                const rawPk = String(r.packLabel || "").trim();
+                packLabelClean = rawPk && rawPk !== unitClean ? rawPk : (unitClean === "صندوق" ? "ستيكة" : "صندوق");
+              }
+
+              const lowThreshold = packSizeNum > 1 ? packSizeNum : 5;
+
+              if (willTrackStock) {
+                const inactiveSt = manageCafeStockItems.value.find(
+                  (st) => !st.active && String(st.name || "").trim().toLowerCase() === lower
+                );
+                if (inactiveSt) {
+                  const { error: stUpdErr } = await supabase
+                    .from("stock_items")
+                    .update({ unit: unitClean, pack_label: packLabelClean, pack_size: packSizeNum, low_threshold: lowThreshold, active: true, updated_at: nowIso })
+                    .eq("id", inactiveSt.id)
+                    .eq("cafe_id", cid);
+                  if (stUpdErr) throw stUpdErr;
+                  reusedStockIdByName.set(lower, inactiveSt.id);
+                } else {
+                  newStockPayloads.push({
+                    cafe_id: cid,
+                    name: cleanName,
+                    unit: unitClean,
+                    pack_label: packLabelClean,
+                    pack_size: packSizeNum,
+                    unit_cost_mi: 0,
+                    low_threshold: lowThreshold,
+                    current_qty: 0,
+                    active: true,
+                    updated_at: nowIso,
+                  });
+                }
+              }
+
+              parsedItems.push({
+                cleanName,
+                lower,
+                willTrackStock,
+                willSell,
+                priceMi,
+                unitClean,
+                category: r.category || (willTrackStock ? "ماء ومشروبات باردة" : "قهوة ومشروبات ساخنة"),
+              });
+            }
+
+            if (newStockPayloads.length) {
+              const { data: insertedStocks, error: sBatchErr } = await supabase
+                .from("stock_items")
+                .insert(newStockPayloads)
+                .select("id, name");
+              if (sBatchErr) throw sBatchErr;
+              for (const st of insertedStocks || []) {
+                reusedStockIdByName.set(String(st.name || "").trim().toLowerCase(), st.id);
+              }
+            }
+
+            const newProductPayloads = [];
+            for (const it of parsedItems) {
+              if (!it.willSell) continue;
+              const stockId = it.willTrackStock ? (reusedStockIdByName.get(it.lower) || null) : null;
+              const inactiveProd = manageCafeProducts.value.find(
+                (p) => !p.active && String(p.name || "").trim().toLowerCase() === it.lower
+              );
+              const payload = {
+                name: it.cleanName,
+                category: it.category,
+                price_mi: it.priceMi,
+                sale_unit: it.unitClean,
+                stock_item_id: stockId,
+                stock_deduct_qty: stockId ? 1 : 0,
+                active: true,
+                updated_at: nowIso,
+              };
+              if (inactiveProd) {
+                const { error: pUpdErr } = await supabase
+                  .from("products")
+                  .update(payload)
+                  .eq("id", inactiveProd.id)
+                  .eq("cafe_id", cid);
+                if (pUpdErr) throw pUpdErr;
+              } else {
+                newProductPayloads.push({ ...payload, cafe_id: cid });
+              }
+            }
+
+            if (newProductPayloads.length) {
+              const { error: pBatchErr } = await supabase.from("products").insert(newProductPayloads);
+              if (pBatchErr) throw pBatchErr;
+            }
+
+            bulkModal.open = false;
+            notify(
+              `تم التجهيز السريع بنجاح (${parsedItems.length} سلعة${hasStock && bulkModal.applyCoffee ? " + إعدادات القهوة" : ""}).`
+            );
+            await onCafeSetupSaved();
+          } catch (e) {
+            notify(recordAdminError("admin:bulkSetup", e), "err");
+          } finally {
+            bulkModal.saving = false;
+          }
+        };
+
         const closeTopModal = () => {
           if (uiDialog.open) { closeUiDialog(false); return true; }
           if (shareCard.value) { shareCard.value = null; return true; }
+          if (bulkModal.open && !bulkModal.saving) { bulkModal.open = false; return true; }
           if (selectedCafe.value && cafeSetupRef.value?.closeTopModal?.()) return true;
           if (deleteModal.cafe) { deleteModal.cafe = null; return true; }
           if (resetModal.worker) { resetModal.worker = null; return true; }
@@ -1256,6 +2366,7 @@
           healthCheck.ranAt = "";
           healthCheck.rttMs = 0;
           selectedCafe.value = null;
+          bulkModal.open = false;
           manageCatalogLoading.value = false;
           manageCafeProducts.value = [];
           manageCafeStockItems.value = [];
@@ -1418,7 +2529,6 @@
             healthCheck.rttMs = Math.round(performance.now() - t0);
             healthCheck.ranAt = formatDateTime(new Date().toISOString());
 
-            // 1. اتصال الخادم والوقت
             if (timeRes.ok) {
               results.push({
                 level: healthCheck.rttMs > 2500 ? "warn" : "ok",
@@ -1435,7 +2545,6 @@
               });
             }
 
-            // 2. فحص العزل الأمني لمعطيات العملاء المالية (RLS Isolation Check)
             const probeNetFailed =
               !timeRes.ok ||
               (shiftsProbe.error && isLikelyNetworkError(shiftsProbe.error)) ||
@@ -1471,7 +2580,6 @@
               }
             }
 
-            // 3. المقاهي النشطة بدون سلع مجهزة
             if (!timeRes.ok || prodRes.error) {
               results.push({
                 level: "warn",
@@ -1499,7 +2607,6 @@
               }
             }
 
-            // 4. المقاهي المفعّل بها المخزن بدون مواد معرّفة
             if (!timeRes.ok || stockDefRes.error) {
               results.push({
                 level: "warn",
@@ -1529,7 +2636,6 @@
               }
             }
 
-            // 5. سلامة حسابات الملاك والعمال
             const brokenAccounts = [];
             for (const c of cafes.value.filter((x) => x.active)) {
               const cm = members.value.filter((m) => m.cafe_id === c.id && m.active);
@@ -1556,7 +2662,6 @@
               });
             }
 
-            // 6. اشتراكات منتهية أو قريبة الانتهاء
             const expiring = cafes.value.filter((c) => c.active && daysRemaining(c.subscription_until, serverEpochMs.value) <= 5);
             if (expiring.length) {
               results.push({
@@ -1574,7 +2679,6 @@
               });
             }
 
-            // 7. أعطال ومحاولات دخول فاشلة خلال آخر 24 ساعة
             const dayAgoMs = Date.now() - 86400000;
             const recentErrs = errors.value.filter((e) => Date.parse(e.created_at || 0) >= dayAgoMs);
             const recentLogins = recentErrs.filter((e) => isLoginFailureRow(e));
@@ -1779,7 +2883,6 @@
             showCreate.value = false;
             notify("تم إنشاء المقهى وحساباته بنجاح.");
 
-            // تجهيز رسائل ترحيب منفصلة تماماً للمالك وللعامل
             const pins = res.worker_pins || {};
             const shareItems = [
               {
@@ -2211,6 +3314,8 @@
 
         return {
           APP_VERSION,
+          CAFE_TEMPLATES,
+          BULK_EXTRA_CHIPS,
           booting, busy, member, serverToday, tab, search,
           shareCard, activeShareItem, whatsappShareUrl, cafeSetupRef,
           navigateTab, pushHistoryGuard, uiDialog, closeUiDialog, notify,
@@ -2219,6 +3324,10 @@
           runSystemHealthCheck, copyErrorReport, deleteError, clearAllErrors,
           activeCafesCount, openFeedbackCount, cafeWorkers,
           manageCatalogLoading, manageCafeProducts, manageCafeStockItems, onCafeSetupSaved,
+          bulkModal, otherCafesForCopy, targetHasBeanStock, bulkSelectedCount,
+          isNameInBulkOrTarget, openBulkSetupModal, applyBulkTemplate, loadFromSourceCafe,
+          appendBulkPresetRow, addCustomBulkRow, removeBulkRow, toggleAllBulkRows,
+          onBulkRowKindChange, onBulkRowCountModeChange, addBulkCoffeeType, removeBulkCoffeeType, submitBulkSetup,
           loginForm, toast, showCreate, createForm, selectedCafe, editForm, ownerNewPass,
           pinModal, resetModal, deleteModal,
           WORK_PATTERNS, FEATURE_LABELS,
