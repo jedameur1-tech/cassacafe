@@ -34,7 +34,7 @@ import {
   FEATURE_LABELS,
 } from "./supabase.js?v=1.3.6";
 import { isCoffeeBeanStockItem } from "./finance.js?v=1.3.6";
-import { ShiftBoard } from "./shift-board.js?v=1.3.6";
+import { ShiftBoard } from "./shift-board.js?v=1.3.8";
 import { CafeSetup } from "./cafe-setup.js?v=1.3.6";
 
 const OWNER_EMAIL_KEY = "cc_last_owner_email";
