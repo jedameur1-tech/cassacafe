@@ -1,10 +1,9 @@
 // =====================================================================
-// CassaCafe v1.3.7 — Owner Dashboard Application Module
-// - 3 clear Stock tabs: Current Balance | Inline Purchase | Bulk Inventory Count
-// - 4 clear Expense categories + 1-tap consumables quick picker
-// - Weight display (kg/g) for coffee beans + unsettled shifts filter + workers due
-// - Preserves manual invoice line cost edits when bumping quantity
-// - Owner-only cafe isolation + filtered error logging + double-tap guards
+// CassaCafe v1.3.9 — Owner Dashboard Application Module
+// - Loads shift-board.js?v=1.3.8 (LTR-isolated numbers & larger inputs)
+// - Empty line cost on purchase pick + per-line >0 validation
+// - Dynamic Help & Quickstart guide matching all active screens/modes
+// - 3 Stock tabs | 4 Expense categories | Weight (kg/g) | Workers due
 // =====================================================================
 
 import {
@@ -386,39 +385,61 @@ createApp({
       return list;
     });
 
-    const QUICKSTART_STEPS = [
-      {
-        title: "1. اضبط القهوة والسلع أولاً",
-        desc: "اذهب إلى «الإعدادات ← القهوة والسلع»: حدّد دوزة القهوة وثمنها، ثم أضف سلع المقهى بوضوح (تُباع + مخزن، تُباع فقط، أو للمخزن فقط).",
-      },
-      {
-        title: "2. أدخل بضاعة المخزن من «شراء بضاعة»",
-        desc: "من «المخزن ← شراء بضاعة» اضغط على المواد التي اشتريتها وأدخل الكمية والتكلفة، فيرتفع الرصيد وتُحسب التكلفة تلقائياً.",
-      },
-      {
-        title: "3. سجّل اليوميات أو سلّم الرمز للعامل",
-        desc: "إذا كنت تعمل بنفسك افتح «الكاسة» من الرئيسية، وإذا كان لديك عامل سلّمه رابط الدخول ورمز المقهى ورقم PIN من «الإعدادات ← العمال».",
-      },
-      {
-        title: "4. راقب المصاريف والجرد الفعلي بانتظام",
-        desc: "سجّل الاستهلاكية والفواتير بضغطة واحدة من «المحاسبة ← المصاريف»، وجرّد مخزونك من «المخزن ← جرد فعلي»، وسوِّ حساب العمال من «التسويات».",
-      },
-    ];
+    const QUICKSTART_STEPS = computed(() => {
+      const steps = [
+        {
+          title: "اضبط القهوة والسلع أولاً",
+          desc: "من «الإعدادات ← القهوة والسلع»: حدّد دوزة القهوة وثمنها والكوب الورقي، ثم أضف سلع المقهى بوضوح.",
+        },
+      ];
+      if (hasFeature("stock")) {
+        steps.push({
+          title: "أدخل بضاعة المخزن من «شراء بضاعة»",
+          desc: "من «المخزن ← شراء بضاعة» اضغط على المواد المشتراة، أدخل العدد والمبلغ الجملي، فيرتفع الرصيد وتُحسب التكلفة تلقائياً بالمتوسط المرجّح.",
+        });
+      }
+      if (isOwnerOnly.value) {
+        steps.push({
+          title: "سجّل يومياتك من «الكاسة»",
+          desc: "افتح «☕ فتح الكاسة» من الرئيسية لتسجيل بداية الوردية ثم الباقي في النهاية، أو أضف يومية مباشرةً من «المحاسبة ← + يومية».",
+        });
+      } else {
+        steps.push({
+          title: "سلّم رمز الدخول للعمال أو افتح الكاسة",
+          desc: "من «الإعدادات ← العمال» شارك رابط العامل ورمز المقهى ورقم PIN عبر واتساب، وتابع يومياتهم واعتمادها من «المحاسبة».",
+        });
+      }
+      steps.push({
+        title: "تابع المصاريف" + (hasFeature("stock") ? " والجرد" : "") + (!isOwnerOnly.value ? " والتسويات" : ""),
+        desc:
+          "سجّل الاستهلاكية والفواتير من المربّعات الأربعة في «المحاسبة ← المصاريف»" +
+          (hasFeature("stock") ? "، وجرّد رصيدك من «المخزن ← جرد فعلي»" : "") +
+          (!isOwnerOnly.value ? "، وسوِّ ذمّة العمال من «التسويات»" : "") +
+          ".",
+      });
+      return steps;
+    });
 
     const currentHelpData = computed(() => {
       const t = helpModal.topic;
 
       if (t === "home") {
+        const items = [
+          "<strong>ربح الشهر الحالي:</strong> البطاقة الخضراء تعرض صافي شهرك (إجمالي المبيعات المعتمدة ناقص المصاريف والفواتير المدفوعة فعلياً).",
+          "<strong>التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة للمراجعة، أو مصروف اقترب موعده، اضغط على الشريط الأصفر للانتقال إليه مباشرة.",
+        ];
+        if (!isOwnerOnly.value) {
+          items.push("<strong>المبلغ عند العمال:</strong> بطاقة «المبلغ الموجود عند العمال» تعرض ذمّة كل عامل فوراً، والضغط عليها ينقلك مباشرةً إلى التسوية.");
+        }
+        if (ownerWorksInShift.value) {
+          items.push("<strong>فتح الكاسة:</strong> اضغط <strong>«☕ فتح الكاسة»</strong> لتسجيل مبيعاتك ومصاريفك اليومية خطوة بخطوة.");
+        }
         return {
           blocks: [
             {
               heading: "🏠 الشاشة الرئيسية",
               highlight: tab.value === "home",
-              items: [
-                "<strong>متابعة ربح الشهر:</strong> البطاقة الخضراء تعرض صافي شهرك الحالي (إجمالي المبيعات ناقص كل المصاريف المدفوعة).",
-                "<strong>التنبيهات الفورية:</strong> عند وجود يومية أو فاتورة معلّقة، أو مصروف مستحق، اضغط على الشريط الأصفر للانتقال إليه مباشرة.",
-                "<strong>فتح الكاسة:</strong> إذا كنت تعمل في الوردية بنفسك، اضغط <strong>«☕ فتح الكاسة»</strong> لتسجيل مبيعاتك ومصاريفك.",
-              ],
+              items,
             },
           ],
           actionTab: ownerWorksInShift.value && canWrite.value ? "cassa" : null,
@@ -434,9 +455,9 @@ createApp({
               heading: "☕ الكاسة (3 خطوات متسلسلة)",
               highlight: tab.value === "cassa",
               items: [
-                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ وعدد السلع في بداية الوردية ثم اضغط «حفظ البداية والمتابعة للباقي».",
-                "<strong>2. الباقي والتزويد:</strong> عند إضافة بضاعة أثناء العمل اضغط «+ تزويد»، وعند نهاية الوردية أدخل ما بقي.",
-                "<strong>3. المحاسبة والإغلاق:</strong> سجّل السلع التي تُحسب بالعدد (شاي، عصير، شيشة...) والمصاريف اليومية ثم أغلق الكاسة.",
+                "<strong>1. البداية (المستلم):</strong> أدخل وزن البنّ <strong>بالغرام</strong> وعدد السلع في بداية الوردية ثم اضغط «حفظ البداية» (تُحفظ محلياً في الهاتف).",
+                "<strong>2. الباقي والتزويد:</strong> أي بضاعة تضاف أثناء العمل سجّلها بزر <strong>«+ تزويد»</strong>، وفي نهاية الوردية أدخل ما بقي ليُحسب المباع تلقائياً.",
+                "<strong>3. المحاسبة والإغلاق:</strong> سجّل بقية السلع بالعدد (شاي، عصير، شيشة...) والمصاريف اليومية ثم أغلق الكاسة.",
               ],
             },
           ],
@@ -447,23 +468,33 @@ createApp({
       }
 
       if (t === "accounting") {
+        const shiftItems = [
+          "اضغط على أي يوم لعرض التفاصيل أو اعتماد/تعديل/حذف اليومية، واستعمل زر <strong>«+ يومية»</strong> بالأعلى للإضافة اليدوية.",
+        ];
+        if (!isOwnerOnly.value) {
+          shiftItems.push("استعمل فلتر <strong>«⏳ غير مُسوّاة»</strong> لعرض الأيام التي لم تدخل في تسوية العامل بعد، أو إرجاع يومية للعامل لتعديلها.");
+        }
+
+        const fixedItems = [
+          "اختر أحد المربّعات الأربعة (<strong>استهلاكية وغلة، كراء واشتراكات، ماء وكهرباء، صيانة ومعدات</strong>) للتسجيل السريع بضغطة واحدة.",
+          "<strong>حالة الدفع:</strong> المصروف «مدفوع (نقداً)» يُخصم فوراً من ربح الشهر، أما «كريدي / لاحقاً» فلا يُخصم إلا عند الضغط على <strong>«تم الدفع»</strong>.",
+          "يدعم تذكير تجديد <strong>beIN Sports</strong> تلقائياً، ويعرض ملخّص مصاريف الشهر وجملة فواتير المخزن بالكريدي.",
+        ];
+        if (!isOwnerOnly.value) {
+          fixedItems.push("<strong>ملاحظة:</strong> أي مصروف دفعه العامل من كاسته اليومية يُسجّل داخل مصاريف اليومية ليُخصم تلقائياً من ذمّته عند التسوية.");
+        }
+
         return {
           blocks: [
             {
               heading: "📅 1. اليوميات",
               highlight: (tab.value === "accounting" && accountingSubTab.value === "shifts") || tab.value === "shift_detail",
-              items: [
-                "اضغط على أي يوم لعرض التفاصيل أو اعتماد/إرجاع/تعديل/حذف يومية.",
-                "لإضافة يومية يدوياً، اضغط <strong>«+ يومية»</strong> في الشريط العلوي.",
-              ],
+              items: shiftItems,
             },
             {
               heading: "🧾 2. المصاريف والفواتير",
               highlight: tab.value === "accounting" && accountingSubTab.value === "fixed",
-              items: [
-                "اختر أحد المربّعات الأربعة (<strong>استهلاكية وغلة، كراء واشتراكات، ماء وكهرباء، صيانة ومعدات</strong>) لتسجيل المصروف بضغطة واحدة.",
-                "يعرض أيضاً ملخّص مصاريف الشهر وجملة الفواتير بالكريدي غير الخالصة، ويدعم تذكير تجديد <strong>beIN Sports</strong>.",
-              ],
+              items: fixedItems,
             },
             ...(!isOwnerOnly.value
               ? [
@@ -471,7 +502,7 @@ createApp({
                     heading: "💰 3. تسويات العمال",
                     highlight: tab.value === "accounting" && accountingSubTab.value === "settlements",
                     items: [
-                      "يعرض ذمّة كل عامل مع زر <strong>«تسوية الحساب الآن»</strong> وإرسال كشف التسوية عبر واتساب.",
+                      "يعرض ذمّة كل عامل والباقي المرحّل مع زر <strong>«تسوية الحساب الآن»</strong> وإرسال كشف التسوية عبر واتساب.",
                     ],
                   },
                 ]
@@ -480,7 +511,7 @@ createApp({
               heading: "📊 4. الأرشيف والرسوم البيانية",
               highlight: tab.value === "accounting" && accountingSubTab.value === "archive",
               items: [
-                "تابع تطوّر المداخيل والمصاريف والربح <strong>يومياً</strong> أو <strong>سنوياً</strong>.",
+                "تابع تطوّر المداخيل والمصاريف والربح <strong>يومياً</strong> للشهر الحالي أو <strong>سنوياً</strong> للأشهر المنقضية.",
               ],
             },
           ],
@@ -497,23 +528,24 @@ createApp({
               heading: "📦 1. الرصيد الحالي",
               highlight: tab.value === "stock" && stockSubTab.value === "items",
               items: [
-                "يعرض الكمية الموجودة من كل مادة مع قيمة البضاعة بالمخزون.",
-                "<strong>✏️ تعديل:</strong> لتصحيح الرصيد أو سعر البيع أو التكلفة. <strong>📜 حركة السلعة:</strong> لعرض سجل الحركات.",
+                "يعرض الكمية الحالية وقيمة البضاعة بالمخزون (وللبنّ يعرض الوزن بالكيلو والغرام وتكلفة الكيلو والقهوة الواحدة).",
+                "<strong>التكلفة التلقائية:</strong> تتحدّث تكلفة كل مادة تلقائياً بالمتوسط المرجّح عند كل عملية شراء، وتعود لسعرها السابق عند حذف الفاتورة.",
+                "<strong>✏️ تعديل:</strong> لتصحيح الرصيد أو سعر البيع أو التكلفة. <strong>📜 حركة السلعة:</strong> لمتابعة سجل الدخول والخروج.",
               ],
             },
             {
               heading: "🛒 2. شراء بضاعة وكريدي المزوّدين",
               highlight: tab.value === "stock" && stockSubTab.value === "invoices",
               items: [
-                "اضغط على المواد المشتراة مباشرةً، حدّد العدد (بالجملة أو المفرد، والبنّ بالكغ فقط) واكتب المبلغ ثم احفظ.",
-                "اسم المزوّد اختياري، وفاتورة <strong>كريدي مزوّد</strong> تزيد المخزون فوراً ولا تُخصم من ربح الشهر إلا عند <strong>«💰 خلاص»</strong>.",
+                "اضغط على المواد المشتراة، حدّد العدد (بالجملة أو المفرد، والبنّ بالكغ فقط) واكتب المبلغ الجملي ثم احفظ.",
+                "اسم المزوّد اختياري، وفاتورة <strong>كريدي مزوّد</strong> تزيد المخزون فوراً ولا تُخصم من ربح الشهر إلا عند الضغط على <strong>«💰 خلاص»</strong>.",
               ],
             },
             {
               heading: "📋 3. جرد فعلي (جماعي)",
               highlight: tab.value === "stock" && stockSubTab.value === "inventory",
               items: [
-                "أدخل الكمية الموجودة فعلياً على الرف لأي سلع قمت بعدّها، واترك الباقي فارغاً ليبقى كما هو، ثم اضغط <strong>«اعتماد الجرد الفعلي»</strong>.",
+                "أدخل الكمية الفعلية الموجودة في المقهى (مع زر <strong>±</strong> إن كان الرصيد سالباً) واترك ما لم تعدّه فارغاً، ثم اضغط <strong>«اعتماد الجرد الفعلي»</strong>.",
               ],
             },
           ],
@@ -529,7 +561,7 @@ createApp({
             heading: "☕ 1. القهوة والسلع",
             highlight: tab.value === "settings" && settingsSubTab.value === "catalog",
             items: [
-              "اضبط دوزة القهوة وثمنها والكوب الورقي، ثم أضف السلع باختيار نوعها وعبوتها من نافذة واحدة واضحة.",
+              "اضبط دوزة القهوة وثمنها والكوب الورقي، ثم أضف سلع المقهى باختيار نوعها وعبوتها من نافذة واحدة واضحة.",
             ],
           },
           ...(!isOwnerOnly.value
@@ -538,7 +570,7 @@ createApp({
                   heading: "👷 2. إدارة العمال",
                   highlight: tab.value === "settings" && settingsSubTab.value === "workers",
                   items: [
-                    "تعديل الاسم والأجر، توليد PIN جديد، أو تصفير المقعد عند قدوم عامل جديد.",
+                    "تعديل الاسم والأجر، توليد PIN جديد ومشاركته عبر واتساب، أو تصفير المقعد عند قدوم عامل جديد.",
                   ],
                 },
               ]
@@ -547,7 +579,7 @@ createApp({
             heading: "🛡️ 3. المقهى وسجل الرقابة",
             highlight: tab.value === "settings" && settingsSubTab.value === "cafe",
             items: [
-              "مراجعة رمز الدخول وتاريخ الاشتراك و<strong>سجل الحركات والرقابة</strong>.",
+              "مراجعة رمز الدخول وتاريخ الاشتراك و<strong>سجل الحركات والرقابة</strong> وتحديث البيانات.",
             ],
           },
         ],
@@ -2659,22 +2691,10 @@ createApp({
       resetInvoiceTxId();
     };
 
-    const recalcInvoiceLineCost = (ln) => {
-      const st = stockItemById(ln.stock_item_id);
-      if (!st || !st.unit_cost_mi) return;
-      const curText = String(ln.line_cost_mi_text || "").trim();
-      if (curText !== "" && curText !== String(ln._auto_cost_text || "")) return;
-      const isByUnit = !isCoffeePackOnly(st) && Boolean(ln.by_unit);
-      const units = isByUnit ? Number(ln.pack_qty || 0) : Number(ln.pack_qty || 0) * Number(st.pack_size || 1);
-      const nextText = formatMi(units * Number(st.unit_cost_mi));
-      ln.line_cost_mi_text = nextText;
-      ln._auto_cost_text = nextText;
-    };
-
-    const onInvoiceQtyChange = (ln) => { recalcInvoiceLineCost(ln); resetInvoiceTxId(); };
+    const onInvoiceQtyChange = () => { resetInvoiceTxId(); };
     const bumpInvoiceQty = (ln, delta) => {
       ln.pack_qty = Math.max(1, Math.round(Number(ln.pack_qty || 1)) + delta);
-      onInvoiceQtyChange(ln);
+      resetInvoiceTxId();
     };
 
     const quickPickInvoiceItem = (st) => {
@@ -2683,9 +2703,7 @@ createApp({
         bumpInvoiceQty(existing, 1);
         return;
       }
-      const ln = { stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "", _auto_cost_text: "" };
-      invoiceForm.items.push(ln);
-      recalcInvoiceLineCost(ln);
+      invoiceForm.items.push({ stock_item_id: st.id, pack_qty: 1, by_unit: false, line_cost_mi_text: "" });
       resetInvoiceTxId();
     };
 
@@ -2706,6 +2724,9 @@ createApp({
           };
         });
       if (!items.length) return notify(translateError("EMPTY_INVOICE"), "err");
+      if (items.some((it) => it.line_cost_mi <= 0)) {
+        return notify("أدخل مبلغاً أكبر من صفر لكل مادة في الفاتورة.", "err");
+      }
 
       const src = isOwnerOnly.value && invoiceForm.payment_source === "worker_cash"
         ? "owner_cash"
