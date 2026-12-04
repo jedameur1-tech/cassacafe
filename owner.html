@@ -100,6 +100,40 @@
       margin-top: 2px;
     }
 
+    /* إطار تبديل الفئات الأربعة داخل نافذة المصروف */
+    .cc-modal-cats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      background: #f3f4f6;
+      padding: 6px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .cc-modal-cat-btn {
+      border: 1.5px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 7px 6px;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .cc-modal-cat-btn.active {
+      font-weight: 800;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
     /* صندوق الكمية الكبير في بطاقة المخزن */
     .cc-qty-box {
       min-width: 88px;
@@ -243,27 +277,32 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      margin: 8px 0;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
     }
     .cc-inv-controls .cc-stepper {
-      gap: 4px;
+      gap: 6px;
       flex-shrink: 0;
     }
     .cc-inv-controls .cc-step-input {
-      width: 74px !important;
-      min-width: 74px !important;
-      height: 42px !important;
-      font-size: 1.05rem !important;
+      width: 96px !important;
+      min-width: 96px !important;
+      height: 48px !important;
+      font-size: 1.3rem !important;
       font-weight: 800;
       text-align: center;
-      padding: 0 6px !important;
+      padding: 0 8px !important;
+      background: #fff !important;
+      border: 1.5px solid var(--primary) !important;
+      border-radius: 11px;
+      color: var(--primary-dark);
       box-sizing: border-box;
     }
     .cc-inv-controls .cc-step-btn {
-      width: 34px;
-      height: 42px;
-      font-size: 1.05rem;
+      width: 42px;
+      height: 48px;
+      font-size: 1.25rem;
     }
     .cc-unit-toggle {
       display: grid;
@@ -3441,21 +3480,23 @@
         </div>
 
         <form @submit.prevent="saveFixedExpense">
-          <!-- تبديل الفئة بسهولة إن أخطأ المستخدم -->
-          <div class="cc-chips" style="margin-bottom:10px;">
+          <!-- 1. شريط الفئات الأربعة (تبويبات 2×2 داخل إطار رمادي) -->
+          <div class="cc-modal-cats">
             <button
               v-for="cat in EXPENSE_CATEGORIES"
               :key="cat.id"
               type="button"
-              class="cc-chip cc-tap"
+              class="cc-modal-cat-btn cc-tap"
               :class="{ active: fixedModal.category === cat.id }"
-              style="font-size:0.76rem; padding:5px 8px;"
-              @click="fixedModal.category = cat.id; fixedModal.is_paid = cat.defaultPaid; fixedModal.reminder_enabled = !cat.defaultPaid"
+              :style="fixedModal.category === cat.id ? { background: cat.bg, borderColor: cat.border, color: cat.color } : null"
+              @click="if (fixedModal.category !== cat.id) { if (QUICK_FIXED_LABELS.includes(fixedModal.title)) fixedModal.title = ''; fixedModal.category = cat.id; fixedModal.is_paid = cat.defaultPaid; fixedModal.reminder_enabled = !cat.defaultPaid; }"
             >
-              {{ cat.icon }} {{ cat.label }}
+              <span>{{ cat.icon }}</span>
+              <span>{{ cat.label }}</span>
             </button>
           </div>
 
+          <!-- 2. أزرار الاختيار السريع للمادة (بإشارة + للتمييز الواضح) -->
           <div class="field">
             <label>اختيار سريع بضغطة واحدة (أو اكتب الاسم):</label>
             <div class="cc-chips">
@@ -3467,7 +3508,7 @@
                 :class="{ active: fixedModal.title === ft }"
                 @click="selectQuickFixedLabel(ft)"
               >
-                {{ ft }}
+                {{ fixedModal.title === ft ? "✓" : "+" }} {{ ft }}
               </button>
             </div>
             <input type="text" v-model.trim="fixedModal.title" required maxlength="120" placeholder="أو اكتب اسم المادة / المصروف هنا..." />
@@ -3519,10 +3560,10 @@
             <label>حالة الدفع</label>
             <div class="cc-segment" style="margin-bottom:0;">
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: fixedModal.is_paid }" @click="fixedModal.is_paid = true">
-                ✓ مدفوع الآن (نقداً)
+                ✓ مدفوع (نقداً)
               </button>
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: !fixedModal.is_paid }" @click="fixedModal.is_paid = false">
-                ⏳ غير مدفوع (كريدي / لاحقاً)
+                ⏳ كريدي / لاحقاً
               </button>
             </div>
           </div>
@@ -3533,9 +3574,11 @@
             <span v-else>تفعيل التذكير عند اقتراب موعد الدفع</span>
           </label>
 
-          <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
-            {{ busy ? "جارٍ الحفظ..." : (isBeinFixedTitle ? "حفظ الاشتراك وتفعيل التذكير" : "✓ حفظ المصروف") }}
-          </button>
+          <div class="cc-sticky-footer">
+            <button type="submit" class="btn btn-primary btn-block" :disabled="busy">
+              {{ busy ? "جارٍ الحفظ..." : (isBeinFixedTitle ? "حفظ الاشتراك وتفعيل التذكير" : "✓ حفظ المصروف") }}
+            </button>
+          </div>
         </form>
       </div>
     </div>
