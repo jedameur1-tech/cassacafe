@@ -25,6 +25,16 @@
       }
     }
 
+    .cc-topbar .cc-brand {
+      min-width: 0;
+    }
+    .cc-topbar .cc-brand h1 {
+      font-size: clamp(0.95rem, 3.8vw, 1.12rem);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .num-ltr {
       direction: ltr !important;
       unicode-bidi: isolate !important;
@@ -34,16 +44,44 @@
     }
     .input-ltr {
       direction: ltr !important;
+      unicode-bidi: isolate !important;
       text-align: center;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
     }
     .input-big {
-      font-size: 1.35rem !important;
+      font-size: 1.3rem !important;
       padding: 10px !important;
       font-weight: 800;
       color: var(--primary-dark);
-      border-width: 1.5px;
+      background: #fff !important;
+      border: 1.5px solid var(--primary) !important;
+      border-radius: 11px !important;
     }
+
+    /* خانة العدد المكبّرة في فواتير العامل */
+    .cc-w-inv-stepper {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      width: 100%;
+    }
+    .cc-w-inv-stepper .cc-step-btn {
+      min-width: 44px;
+      height: 48px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .cc-w-inv-stepper .input-big {
+      flex: 1;
+      min-width: 0;
+      height: 48px !important;
+      padding: 0 8px !important;
+      box-sizing: border-box;
+    }
+
     .cc-pin-wrap {
       display: flex;
       gap: 6px;
@@ -183,7 +221,7 @@
         <p class="muted" style="margin:0 0 16px;">أدخل رمز المقهى والمقعد ورمز PIN الخاص بك</p>
 
         <div v-if="!isOnline" class="cc-alert danger" style="font-size:0.82rem; margin-bottom:12px;">
-          ⚠️ لا يوجد اتصال بالإنترنت حالياً — فعّل الـ 4G أو Wi-Fi لتسجيل الدخول.
+          ⚠️ لا يوجد اتصال بالإنترنت حالياً — فعّل الـ <bdi class="num-ltr">4G</bdi> أو <bdi class="num-ltr">Wi-Fi</bdi> لتسجيل الدخول.
         </div>
 
         <form @submit.prevent="loginWorker" autocomplete="on">
@@ -210,16 +248,16 @@
             <label>المقعد</label>
             <div class="cc-segment" style="margin-bottom:0;">
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: loginForm.slot === 'w1' }" @click="loginForm.slot = 'w1'">
-                العامل 1 (<span class="num-ltr">w1</span>)
+                العامل <bdi class="num-ltr">1</bdi> (<bdi class="num-ltr">w1</bdi>)
               </button>
               <button type="button" class="cc-seg-btn cc-tap" :class="{ active: loginForm.slot === 'w2' }" @click="loginForm.slot = 'w2'">
-                العامل 2 (<span class="num-ltr">w2</span>)
+                العامل <bdi class="num-ltr">2</bdi> (<bdi class="num-ltr">w2</bdi>)
               </button>
             </div>
           </div>
 
           <div class="field">
-            <label>رمز PIN (6 إلى 8 أرقام)</label>
+            <label>رمز PIN (<bdi class="num-ltr">6</bdi> إلى <bdi class="num-ltr">8</bdi> أرقام)</label>
             <div class="cc-pin-wrap">
               <input
                 :type="showPin ? 'tel' : 'password'"
@@ -273,7 +311,7 @@
     <!-- 4. واجهة العمل الرئيسية -->
     <div v-else class="cc-shell">
       <header class="cc-topbar">
-        <div class="cc-brand" style="min-width:0;">
+        <div class="cc-brand">
           <h1>{{ headerInfo.title }}</h1>
           <div class="cc-brand-sub">
             {{ headerInfo.sub }}
@@ -301,7 +339,7 @@
           <div v-if="notifications.length" class="cc-notif-box">
             <div class="row">
               <strong style="font-size:0.9rem; color:var(--primary-dark);">
-                🔔 إشعارات الإدارة ({{ notifications.length }})
+                🔔 إشعارات الإدارة (<bdi class="num-ltr">{{ notifications.length }}</bdi>)
               </strong>
               <button
                 v-if="notifications.length > 1"
@@ -327,8 +365,8 @@
                   <div v-if="n.body" style="font-size:0.8rem; margin-top:3px; line-height:1.55;">
                     {{ n.body }}
                   </div>
-                  <div class="muted num-ltr" style="font-size:0.7rem; margin-top:4px;">
-                    {{ formatNotifTime(n.created_at) }}
+                  <div class="muted" style="font-size:0.7rem; margin-top:4px;">
+                    <bdi class="num-ltr">{{ formatNotifTime(n.created_at) }}</bdi>
                   </div>
                 </div>
                 <button
@@ -407,20 +445,20 @@
                   >
                     {{ st.name }}
                     <span v-if="draftItemByStockId(st.id)" style="color:var(--ok); margin-right:4px;">
-                      ✓ <span class="num-ltr">{{ draftItemByStockId(st.id).enteredQty }}</span>
+                      ✓ <bdi class="num-ltr">{{ draftItemByStockId(st.id).enteredQty }}</bdi>
                     </span>
                   </button>
                 </div>
 
                 <div v-if="invDraftItems.length" style="margin-bottom:10px;">
                   <div class="muted" style="font-size:0.78rem; font-weight:700; margin-bottom:4px;">
-                    المواد المضافة للفاتورة ({{ invDraftItems.length }}):
+                    المواد المضافة للفاتورة (<bdi class="num-ltr">{{ invDraftItems.length }}</bdi>):
                   </div>
                   <div v-for="(it, idx) in invDraftItems" :key="it.stock_item_id" class="cc-list-row">
                     <div style="min-width:0; flex:1; font-size:0.84rem;">
                       <strong>{{ it.name }}</strong>
                       <span class="muted" style="margin-right:4px;">
-                        <span class="num-ltr">{{ it.enteredQty }}</span> {{ it.unitLabel }} (+<span class="num-ltr">{{ formatMi(it.convertedUnits) }}</span> {{ it.baseUnit }})
+                        <bdi class="num-ltr">{{ it.enteredQty }}</bdi> {{ it.unitLabel }} (<bdi class="num-ltr">+{{ formatMi(it.convertedUnits) }}</bdi> {{ it.baseUnit }})
                       </span>
                     </div>
                     <button type="button" class="btn btn-sm btn-danger-soft" @click="removeInvoiceDraftItem(idx)">×</button>
@@ -430,24 +468,29 @@
                 <form v-if="currentInvStockItem" @submit.prevent="addInvoiceDraftItem">
                   <div class="field">
                     <label>
-                      الكمية — {{ currentInvStockItem.name }} ({{ currentInvStockItem.pack_label || currentInvStockItem.unit }} = <span class="num-ltr">{{ currentInvStockItem.pack_size }}</span> {{ currentInvStockItem.unit }})
+                      الكمية — {{ currentInvStockItem.name }} (<bdi class="num-ltr">1</bdi> {{ currentInvStockItem.pack_label || currentInvStockItem.unit }} = <bdi class="num-ltr">{{ currentInvStockItem.pack_size }}</bdi> {{ currentInvStockItem.unit }})
                     </label>
-                    <div class="cc-stepper" style="width:100%;">
-                      <button type="button" class="cc-step-btn cc-tap" @click="bumpInvQty(-1)">-1</button>
+                    <div class="cc-w-inv-stepper">
+                      <button type="button" class="cc-step-btn cc-tap" @click="bumpInvQty(-1)">
+                        <bdi class="num-ltr">-1</bdi>
+                      </button>
                       <input
                         type="tel"
                         inputmode="numeric"
                         :value="invQtyInputText"
                         @input="invQtyInputText = formatSpacedIntInput($event.target.value)"
                         class="input-ltr input-big"
-                        style="flex:1;"
                         placeholder="0"
                       />
-                      <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvQty(1)">+1</button>
-                      <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvQty(5)">+5</button>
+                      <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvQty(1)">
+                        <bdi class="num-ltr">+1</bdi>
+                      </button>
+                      <button type="button" class="cc-step-btn plus cc-tap" @click="bumpInvQty(5)">
+                        <bdi class="num-ltr">+5</bdi>
+                      </button>
                     </div>
                     <div v-if="invQtyPreview.units > 0" style="text-align:center; margin-top:6px; font-size:0.82rem; color:var(--ok); font-weight:700;">
-                      سيُضاف للمخزون: <span class="num-ltr">{{ formatMi(invQtyPreview.units) }}</span> {{ currentInvStockItem.unit }}
+                      سيُضاف للمخزون: <bdi class="num-ltr">+{{ formatMi(invQtyPreview.units) }}</bdi> {{ currentInvStockItem.unit }}
                       <span v-if="invQtyPreview.isDirectGrams" style="color:var(--warn);"> (إدخال مباشر بالغرام)</span>
                     </div>
                   </div>
@@ -500,7 +543,7 @@
                 <div v-for="it in invDraftItems" :key="it.stock_item_id" class="card" style="background:#f9fafb; padding:10px; margin-bottom:8px;">
                   <div class="row" style="margin-bottom:6px;">
                     <strong>{{ it.name }}</strong>
-                    <span class="badge badge-info">+<span class="num-ltr">{{ formatMi(it.convertedUnits) }}</span> {{ it.baseUnit }}</span>
+                    <span class="badge badge-info"><bdi class="num-ltr">+{{ formatMi(it.convertedUnits) }}</bdi> {{ it.baseUnit }}</span>
                   </div>
                   <input
                     type="tel"
@@ -523,7 +566,7 @@
                   <div class="row">
                     <strong>إجمالي الفاتورة:</strong>
                     <strong style="color:var(--primary-dark); font-size:1.05rem;">
-                      <span class="num-ltr">{{ formatMi(invTotalCostMi) }}</span> مي
+                      <bdi class="num-ltr">{{ formatMi(invTotalCostMi) }}</bdi> مي
                     </strong>
                   </div>
                   <div class="muted" style="font-size:0.74rem; margin-top:3px; color:var(--primary-dark);">
@@ -544,11 +587,11 @@
           <!-- فواتير اليوم المرسلة -->
           <div v-if="todayInvoices.length" class="card">
             <strong style="display:block; font-size:0.9rem; margin-bottom:6px;">
-              فواتير اليوم (<span class="num-ltr">{{ serverDateStr }}</span>)
+              فواتير اليوم (<bdi class="num-ltr">{{ serverDateStr }}</bdi>)
             </strong>
             <div v-for="inv in todayInvoices" :key="inv.id" class="cc-list-row">
               <div>
-                <strong>#<span class="num-ltr">{{ inv.invoice_number }}</span> {{ inv.supplier_name }}</strong>
+                <strong><bdi class="num-ltr">#{{ inv.invoice_number }}</bdi> {{ inv.supplier_name }}</strong>
                 <span
                   class="badge"
                   :class="inv.status === 'approved' ? 'badge-ok' : (inv.status === 'pending' ? 'badge-warn' : 'badge-danger')"
@@ -557,7 +600,7 @@
                   {{ invoiceStatusLabel(inv.status) }}
                 </span>
               </div>
-              <strong style="color:var(--primary);"><span class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</span> مي</strong>
+              <strong style="color:var(--primary);"><bdi class="num-ltr">{{ formatMi(inv.total_amount_mi) }}</bdi> مي</strong>
             </div>
           </div>
         </section>
@@ -583,21 +626,21 @@
               </div>
               <div class="row">
                 <span class="muted">صافي اليوميات المعتمدة</span>
-                <strong style="color:var(--ok);"><span class="num-ltr">{{ formatMi(balanceState.data?.shifts_net_mi || 0) }}</span> مي</strong>
+                <strong style="color:var(--ok);"><bdi class="num-ltr">{{ formatMi(balanceState.data?.shifts_net_mi || 0) }}</bdi> مي</strong>
               </div>
               <div v-if="(balanceState.data?.worker_invoices_mi || 0) > 0" class="row">
                 <span class="muted">فواتير دفعتها من الكاسة</span>
-                <strong style="color:var(--danger);"><span class="num-ltr">-{{ formatMi(balanceState.data.worker_invoices_mi) }}</span> مي</strong>
+                <strong style="color:var(--danger);"><bdi class="num-ltr">-{{ formatMi(balanceState.data.worker_invoices_mi) }}</bdi> مي</strong>
               </div>
               <div class="row">
                 <span class="muted">الباقي المرحّل سابقاً</span>
-                <strong><span class="num-ltr">{{ formatMi(balanceState.data?.prev_carry_mi || 0) }}</span> مي</strong>
+                <strong><bdi class="num-ltr">{{ formatMi(balanceState.data?.prev_carry_mi || 0) }}</bdi> مي</strong>
               </div>
               <hr class="divider" />
               <div class="row" style="font-size:1.04rem;">
                 <strong>{{ (balanceState.data?.gross_due_mi || 0) >= 0 ? "صافي الذمّة للمالك" : "مستحق لك عند المالك" }}</strong>
                 <strong :style="{ color: (balanceState.data?.gross_due_mi || 0) >= 0 ? 'var(--primary)' : 'var(--ok)' }">
-                  <span class="num-ltr">{{ formatMi(Math.abs(balanceState.data?.gross_due_mi || 0)) }}</span> مي
+                  <bdi class="num-ltr">{{ formatMi(Math.abs(balanceState.data?.gross_due_mi || 0)) }}</bdi> مي
                 </strong>
               </div>
             </div>
@@ -605,10 +648,10 @@
 
           <div class="card">
             <div class="muted" style="line-height:1.95; margin-bottom:12px;">
-              العامل: <strong>{{ member.display_name }}</strong> (<span class="num-ltr">{{ member.slot }}</span>)<br />
+              العامل: <strong>{{ member.display_name }}</strong> (<bdi class="num-ltr">{{ member.slot }}</bdi>)<br />
               المقهى: <strong>{{ cafeDisplayTitle }}</strong><br />
               {{ isFullDoubleWagePattern ? "أجر الحصّة الافتراضي:" : "الأجر اليومي:" }}
-              <strong><span class="num-ltr">{{ formatMi(baseWorkerWageMi) }}</span> مي</strong>
+              <strong><bdi class="num-ltr">{{ formatMi(baseWorkerWageMi) }}</bdi> مي</strong>
             </div>
             <button type="button" class="btn btn-danger-soft btn-block" :disabled="busy" @click="requestLogout">
               🚪 تسجيل الخروج
@@ -651,7 +694,7 @@
         <h3 style="margin:0 0 8px; color:var(--primary-dark);">يعطيك الصحة يا {{ member.display_name }}</h3>
         <div class="card" style="background:var(--ok-soft); border-color:#86efac; color:var(--ok); line-height:1.8;">
           تم إرسال يومية <strong class="num-ltr">{{ thankYouInfo.date }}</strong> بنجاح إلى الإدارة.<br />
-          الصافي المودع: <strong><span class="num-ltr">{{ formatMi(thankYouInfo.netMi) }}</span> مي</strong>
+          الصافي المودع: <strong><bdi class="num-ltr">{{ formatMi(thankYouInfo.netMi) }}</bdi> مي</strong>
         </div>
         <button type="button" class="btn btn-primary btn-block" @click="thankYouInfo = null">متابعة</button>
       </div>
@@ -676,7 +719,7 @@
     <div v-if="toast.text" class="toast" :class="toast.type" style="z-index:1200;">{{ toast.text }}</div>
   </div>
 
-  <script type="module" src="./core/worker-app.js?v=1.3.6"></script>
+  <script type="module" src="./core/worker-app.js?v=1.3.8"></script>
   <script src="./core/pwa.js?v=1.3.6"></script>
 </body>
 </html>
