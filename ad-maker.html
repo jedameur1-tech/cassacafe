@@ -47,6 +47,23 @@
       font-weight: 700;
     }
     .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+    .speed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 10px; }
+    .speed-btn {
+      padding: 9px 8px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .speed-btn.active {
+      background: #f0fdfa;
+      border-color: #0f766e;
+      color: #0f766e;
+    }
     .video-box {
       background: #f8fafc;
       border: 1.5px dashed #94a3b8;
@@ -136,7 +153,7 @@
       border-radius: 16px;
       padding: 12px 18px;
       font-weight: 900;
-      font-size: 1.04rem;
+      font-size: 1.02rem;
       width: 100%;
       max-width: 360px;
       box-shadow: 0 8px 24px rgba(34, 197, 94, 0.42);
@@ -225,7 +242,7 @@
     .reel-bars {
       flex: 1;
       display: grid;
-      gap: 5px;
+      gap: 4px;
     }
     .reel-bar-bg {
       height: 5px;
@@ -257,9 +274,7 @@
       min-height: 0;
       padding: 2px 0;
     }
-    .reel-header-anim {
-      animation: fadeSlide 0.3s ease;
-    }
+    .reel-header-anim { animation: fadeSlide 0.3s ease; }
     @keyframes fadeSlide {
       from { opacity: 0; transform: translateY(12px) scale(0.98); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -276,18 +291,27 @@
       margin-bottom: 8px;
     }
     .reel-title {
-      font-size: 1.52rem;
+      font-size: 1.5rem;
       font-weight: 900;
       line-height: 1.28;
-      margin: 0 0 8px;
+      margin: 0 0 6px;
     }
-    .reel-stage.compact-head .reel-pill { font-size: 0.76rem; padding: 3px 12px; margin-bottom: 5px; }
-    .reel-stage.compact-head .reel-title { font-size: 1.18rem; margin-bottom: 8px; }
+    .reel-caption {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #ccfbf1;
+      margin: 0 0 8px;
+      max-width: 330px;
+      line-height: 1.4;
+    }
+    .reel-stage.compact-head .reel-pill { font-size: 0.75rem; padding: 3px 12px; margin-bottom: 4px; }
+    .reel-stage.compact-head .reel-title { font-size: 1.15rem; margin-bottom: 4px; }
+    .reel-stage.compact-head .reel-caption { font-size: 0.76rem; margin-bottom: 7px; }
     .reel-sub {
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       line-height: 1.5;
       color: #e2e8f0;
-      margin: 0 0 14px;
+      margin: 0 0 12px;
       max-width: 350px;
     }
 
@@ -295,7 +319,7 @@
     .reel-video-wrap {
       display: none;
       position: relative;
-      height: min(60vh, 520px);
+      height: min(58vh, 500px);
       aspect-ratio: 9 / 18;
       max-width: 84vw;
       border-radius: 22px;
@@ -319,15 +343,15 @@
       transform: none;
     }
 
-    /* إطار الشاشات المدمجة الواقعية (للمعاينة والرابط التفاعلي) */
+    /* إطار الشاشات المدمجة المفصّلة */
     .reel-shot-frame {
       border-radius: 20px;
       border: 3px solid rgba(255, 255, 255, 0.92);
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
       overflow: hidden;
       background: #f4f7f6;
-      max-height: 57vh;
-      width: min(320px, 86vw);
+      max-height: 56vh;
+      width: min(325px, 88vw);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -338,12 +362,12 @@
       color: #0f172a;
       text-align: right;
       padding: 10px;
-      font-size: 0.72rem;
+      font-size: 0.71rem;
       line-height: 1.35;
     }
-    .mock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .mock-head strong { font-size: 0.94rem; color: #0f172a; display: block; }
-    .mock-head small { font-size: 0.65rem; color: #64748b; }
+    .mock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+    .mock-head strong { font-size: 0.92rem; color: #0f172a; display: block; }
+    .mock-head small { font-size: 0.64rem; color: #64748b; }
     .mock-hero {
       background: linear-gradient(135deg, #0f766e, #115e59);
       color: #fff;
@@ -352,7 +376,7 @@
       text-align: center;
       margin-bottom: 7px;
     }
-    .mock-hero .val { font-size: 1.12rem; font-weight: 900; margin-top: 2px; }
+    .mock-hero .val { font-size: 1.14rem; font-weight: 900; margin-top: 2px; }
     .mock-hero .sub2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -361,12 +385,20 @@
       border-top: 1px solid rgba(255, 255, 255, 0.22);
       font-size: 0.64rem;
     }
-    .mock-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 9px; margin-bottom: 7px; }
+    .mock-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 11px; padding: 7px 9px; margin-bottom: 6px; }
+    .mock-grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 7px; }
+    .mock-cat {
+      border-radius: 10px;
+      padding: 7px 8px;
+      border: 1.5px solid;
+      font-weight: 800;
+      font-size: 0.66rem;
+    }
     .mock-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e2e8f0; border-radius: 10px; padding: 3px; margin-bottom: 7px; }
-    .mock-tab { text-align: center; padding: 5px 2px; border-radius: 8px; font-weight: 800; font-size: 0.64rem; color: #475569; }
+    .mock-tab { text-align: center; padding: 5px 2px; border-radius: 8px; font-weight: 800; font-size: 0.63rem; color: #475569; }
     .mock-tab.active { background: #fff; color: #0f766e; }
     .mock-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .mock-badge { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 999px; font-weight: 800; font-size: 0.66rem; white-space: nowrap; }
+    .mock-badge { background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.65rem; white-space: nowrap; }
     .mock-badge.warn { background: #fef3c7; color: #92400e; }
     .mock-bars {
       display: grid;
@@ -397,15 +429,16 @@
       background: rgba(255, 255, 255, 0.13);
       border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 18px;
-      padding: 13px 15px;
+      padding: 12px 14px;
       text-align: right;
       backdrop-filter: blur(6px);
     }
     .reel-item {
-      padding: 8px 0;
+      padding: 7px 0;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
-      font-size: 0.93rem;
+      font-size: 0.91rem;
       font-weight: 800;
+      line-height: 1.45;
     }
     .reel-item:last-child { border-bottom: none; }
 
@@ -449,8 +482,8 @@
 <body>
   <div id="editorWrap" class="wrap">
     <div class="card">
-      <h1>📢 صانع الفيديو الإعلاني والصور — CassaCafe</h1>
-      <p class="muted">أدخل رقمك وسعر الاشتراك، ويمكنك اختيار تسجيل الشاشة من هاتفك لعرض مقاطع حقيقية منه أو استخدام العرض المدمج.</p>
+      <h1>📢 صانع الفيديو المفصّل والصور — CassaCafe</h1>
+      <p class="muted">أدخل رقمك وسعر الاشتراك، واختر تسجيل الشاشة لعرض 8 مقاطع مفصّلة ونظيفة من التطبيق أو شغّل العرض التفاعلي المدمج.</p>
 
       <div class="grid2">
         <div>
@@ -469,7 +502,7 @@
     </div>
 
     <div class="tabs">
-      <button type="button" id="tabVideo" class="tab-btn active" onclick="switchTab('video')">🎬 الفيديو الإعلاني</button>
+      <button type="button" id="tabVideo" class="tab-btn active" onclick="switchTab('video')">🎬 الفيديو الإعلاني المفصّل</button>
       <button type="button" id="tabPosters" class="tab-btn" onclick="switchTab('posters')">🖼️ 3 صور جاهزة</button>
     </div>
 
@@ -481,7 +514,7 @@
             🎥 فيديو تسجيل التطبيق (اختياري)
           </strong>
           <p id="videoStatusText" class="muted" style="margin-bottom:8px; font-size:0.79rem;">
-            اختر ملف تسجيل الشاشة من هاتفك ليتم تشغيل مقاطع مختارة منه تلقائياً داخل الإعلان.
+            اختر ملف تسجيل الشاشة (5 دقائق) ليتم استخراج 8 مقاطع مفصّلة ونظيفة منه تلقائياً (الكاسة، المصاريف، الربح، اليوميات، المخزون، والإعدادات).
           </p>
           <input id="videoFileInput" type="file" accept="video/*" onchange="onVideoFileChange(this)" />
           <div style="display:grid; grid-template-columns:1fr auto; gap:6px;">
@@ -492,6 +525,12 @@
               حذف
             </button>
           </div>
+        </div>
+
+        <label style="margin-top:4px;">طول الفيديو وسرعة العرض</label>
+        <div class="speed-grid">
+          <button type="button" id="paceNormalBtn" class="speed-btn" onclick="setPaceMode('normal')">⚡ متوسط (مناسب لـ Reels)</button>
+          <button type="button" id="paceDetailedBtn" class="speed-btn active" onclick="setPaceMode('detailed')">📖 مفصّل وهادئ (قراءة مريحة)</button>
         </div>
 
         <label class="toggle-row">
@@ -511,7 +550,7 @@
 
         <div style="display:grid; gap:9px; margin-top:10px;">
           <button type="button" id="playMainBtn" class="btn btn-primary" onclick="startReel(false)">
-            ▶ تشغيل العرض الآن (18 ثانية)
+            ▶ تشغيل العرض المفصّل الآن
           </button>
           <button type="button" class="btn btn-wa" onclick="copyInteractiveLink()">
             🔗 نسخ رابط العرض التفاعلي للواتساب
@@ -550,9 +589,9 @@
   <div id="viewerGate" class="viewer-gate">
     <div class="reel-pill">CassaCafe • للمقاهي في تونس ☕</div>
     <h2 class="reel-title" style="max-width:350px;">حسابات المقهى، المخزون، الفواتير، والربح الصافي من هاتفك</h2>
-    <p class="reel-sub" style="margin-bottom:4px;">نجهّز التطبيق ليلائم مقهاك من حيث السلع • ملخّص سريع</p>
+    <p class="reel-sub" style="margin-bottom:4px;">نجهّز التطبيق ليلائم مقهاك من حيث السلع • عرض تفصيلي سريع</p>
     <button type="button" class="play-circle" onclick="startReel(true)" aria-label="تشغيل">▶</button>
-    <div style="font-size:0.9rem; font-weight:800; color:#fef08a; margin-bottom:20px;">اضغط لمشاهدة العرض 🎵</div>
+    <div style="font-size:0.9rem; font-weight:800; color:#fef08a; margin-bottom:20px;">اضغط لمشاهدة العرض المفصّل 🎵</div>
     <a id="gateWaLink" class="wa-shine" href="#" target="_blank" rel="noopener">
       💬 واتساب مباشر: <bdi id="gateWaNum" class="num-ltr" dir="ltr"></bdi>
     </a>
@@ -593,38 +632,75 @@
     const LS_PHONE = "cc_ad_maker_phone";
     const LS_PRICE = "cc_ad_maker_price";
 
-    // مقاطع الفيديو الحقيقي (عناوين واقعية تطابق التطبيق فقط)
+    // 8 مقاطع مفصّلة ونظيفة تماماً من تسجيلك (بلا بريد إلكتروني ولا لوحة مفاتيح ولا رصيد سالب)
     const REAL_VIDEO_CLIPS = [
       {
-        pill: "1 • حسابات الكاسة واليومية ☕",
-        title: "تسجيل المبيعات والمصاريف اليومية بسهولة",
-        start: 91.5,
-        end: 97.5,
-        rate: 1.5,
+        pill: "1 • الكاسة وتفصيل المبيعات ☕",
+        title: "صافي الكاسة وتفصيل المشروبات والقهوة",
+        caption: "تسجيل المبيعات والمواد المباشرة وملخّص الأصناف تلقائياً",
+        start: 93.0,   // 01:33
+        end: 100.5,    // 01:40.5
+        rate: 1.15,
       },
       {
-        pill: "2 • إغلاق الكاسة وحساب الصافي 💰",
-        title: "حفظ اليومية واستخراج الصافي تلقائياً",
-        start: 140.5,
-        end: 147.5,
-        rate: 1.35,
+        pill: "2 • المصاريف اليومية بالضغط 💸",
+        title: "سجّل مصاريفك اليومية في ثوانٍ",
+        caption: "سكر، حليب، ماء، نعناع، ليمون، ثلج، غاز... بضغطة زر",
+        start: 120.0,  // 02:00
+        end: 125.5,    // 02:05.5
+        rate: 1.1,
       },
       {
-        pill: "3 • سجلّ اليوميات والمصاريف 📊",
-        title: "كل يومية وفاتورة محفوظة ومفصّلة بالملّيم",
-        start: 149.5,
-        end: 153.5,
-        rate: 1.2,
+        pill: "3 • إغلاق الكاسة ← الربح الصافي 💰",
+        title: "صافي ربح الشهر يتحدّث فوراً",
+        caption: "المداخيل ناقص المصاريف والفواتير المدفوعة بالملّيم",
+        start: 139.5,  // 02:19.5
+        end: 147.0,    // 02:27
+        rate: 1.15,
       },
       {
-        pill: "4 • تخصيص سلع المقهى 📦",
-        title: "نجهّز التطبيق ليلائم سلع وأسعار مقهاك",
-        start: 308.5,
-        end: 313.0,
-        rate: 1.35,
+        pill: "4 • سجلّ اليوميات وتفاصيلها 📅",
+        title: "كل يومية معتمدة ومفصّلة سلعة بسلعة",
+        caption: "مراجعة سهلة لكل يوم من الشهر في أي وقت",
+        start: 148.0,  // 02:28
+        end: 154.0,    // 02:34
+        rate: 1.1,
+      },
+      {
+        pill: "5 • فواتير ومصاريف الشهر 🧾",
+        title: "4 فئات واضحة + ملخّص المصاريف",
+        caption: "استهلاكية، كراء واشتراكات، ماء وكهرباء، وصيانة ومعدات",
+        start: 155.5,  // 02:35.5
+        end: 160.5,    // 02:40.5
+        rate: 1.0,
+      },
+      {
+        pill: "6 • متابعة المخزون والتكلفة 📦",
+        title: "الكميات وتكلفة البضاعة تحت عينيك",
+        caption: "تحديث الكميات ومتابعة تكلفة كل مادة بوضوح",
+        start: 241.0,  // 04:01
+        end: 246.0,    // 04:06
+        rate: 1.0,
+      },
+      {
+        pill: "7 • ضبط إعدادات القهوة والكوب ⚙️",
+        title: "ضبط الدوزة وثمن القهوة والكوب الورقي",
+        caption: "مرونة كاملة حسب طريقة عمل مقهاك",
+        start: 253.0,  // 04:13
+        end: 263.5,    // 04:23.5
+        rate: 1.4,
+      },
+      {
+        pill: "8 • تجهيز التطبيق حسب سلعك 🥤",
+        title: "نجهّز التطبيق ليلائم سلع مقهاك",
+        caption: "إضافة السلع بالمفرد أو بالعبوة (ستيكة، كاجو، صندوق...)",
+        start: 308.8,  // 05:08.8
+        end: 311.6,    // 05:11.6
+        rate: 0.78,
       },
     ];
 
+    let paceMode = "detailed"; // 'normal' | 'detailed'
     let videoBlobUrl = "";
     let loadedVideoDuration = 0;
 
@@ -689,6 +765,38 @@
       syncWaButtons(getCfg());
     }
 
+    function estimateTotalSeconds(slides) {
+      let ms = 0;
+      for (const s of slides) {
+        if (s.type === "video") {
+          const span = Math.max(0.5, s.end - s.start);
+          ms += (span / (s.rate || 1)) * 1000;
+        } else {
+          ms += s.dur || 3500;
+        }
+      }
+      return Math.round(ms / 1000);
+    }
+
+    function updatePlayBtnText() {
+      const btn = document.getElementById("playMainBtn");
+      if (!btn) return;
+      const slides = buildSlides(getCfg());
+      const sec = estimateTotalSeconds(slides);
+      if (videoBlobUrl) {
+        btn.textContent = "▶ تشغيل الفيديو الحقيقي المفصّل (" + sec + " ثانية)";
+      } else {
+        btn.textContent = "▶ تشغيل العرض التفاعلي المفصّل (" + sec + " ثانية)";
+      }
+    }
+
+    function setPaceMode(mode) {
+      paceMode = mode;
+      document.getElementById("paceNormalBtn").classList.toggle("active", mode === "normal");
+      document.getElementById("paceDetailedBtn").classList.toggle("active", mode === "detailed");
+      updatePlayBtnText();
+    }
+
     function syncWaButtons(cfg) {
       const cleanNum = cfg.phone.replace(/\s+/g, "\u00A0");
       ["previewWaLink", "gateWaLink", "reelWaBtn"].forEach((id) => {
@@ -730,9 +838,9 @@
         document.getElementById("videoStatusText").innerHTML =
           "✓ تم تحميل الفيديو (<strong>" + escapeHtml(file.name) + "</strong> • " +
           ltrHtml(mins + ":" + String(secs).padStart(2, "0")) +
-          ") — جاهز للتشغيل داخل العرض!";
-        document.getElementById("playMainBtn").textContent = "▶ تشغيل الإعلان بالفيديو الحقيقي (22 ثانية)";
-        showToast("✓ تم تجهيز مقاطع الفيديو بنجاح");
+          ") — تم تجهيز 8 مقاطع مفصّلة ونظيفة تلقائياً!";
+        updatePlayBtnText();
+        showToast("✓ تم تجهيز 8 مقاطع مفصّلة من فيديوك");
       };
     }
 
@@ -750,8 +858,8 @@
       document.getElementById("videoPickerBox").classList.remove("loaded");
       document.getElementById("clearVideoBtn").style.display = "none";
       document.getElementById("videoStatusText").textContent =
-        "اختر ملف تسجيل الشاشة من هاتفك ليتم تشغيل مقاطع مختارة منه تلقائياً داخل الإعلان.";
-      document.getElementById("playMainBtn").textContent = "▶ تشغيل العرض الآن (18 ثانية)";
+        "اختر ملف تسجيل الشاشة (5 دقائق) ليتم استخراج 8 مقاطع مفصّلة ونظيفة منه تلقائياً (الكاسة، المصاريف، الربح، اليوميات، المخزون، والإعدادات).";
+      updatePlayBtnText();
     }
 
     async function copyInteractiveLink() {
@@ -767,29 +875,75 @@
       }
     }
 
-    // ==================== الشاشات المدمجة الواقعية (للرابط التفاعلي أو بدون فيديو) ====================
+    // ==================== الشاشات المدمجة المفصّلة (8 شرائح واقعية) ====================
+    function buildCassaMockHtml() {
+      return (
+        '<div class="mock-screen">' +
+          '<div class="mock-head">' +
+            '<div><strong>الكاسة اليومية</strong><small>مبيعات ومصاريف الوردية</small></div>' +
+            '<span class="mock-badge">💾 حفظ محلي</span>' +
+          '</div>' +
+          '<div class="mock-hero">' +
+            '<div style="font-size:0.64rem;opacity:0.9;">صافي الكاسة الحالية</div>' +
+            '<div class="val">' + ltrHtml("313 200") + ' <small style="font-size:0.7rem;">مي</small></div>' +
+            '<div class="sub2">' +
+              '<div>المبيعات: <strong>' + ltrHtml("319 900") + '</strong></div>' +
+              '<div>المصاريف: <strong>' + ltrHtml("6 700") + '</strong></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="mock-box">' +
+            '<div class="mock-row"><strong>☕ القهوة والمشروبات</strong><span class="mock-badge">' + ltrHtml("11") + ' صنف</span></div>' +
+            '<div style="color:#475569;font-size:0.63rem;margin-top:2px;">تسجيل المبيعات والمصاريف اليومية (سكر، حليب، ثلج، غاز...)</div>' +
+          '</div>' +
+          '<div class="mock-box" style="margin-bottom:0;">' +
+            '<div class="mock-row"><strong>✓ إغلاق واعتماد اليومية</strong><span style="color:#0f766e;font-weight:800;">تلقائياً</span></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
     function buildProfitScreenHtml() {
       return (
         '<div class="mock-screen">' +
           '<div class="mock-head">' +
-            '<div><strong>ملخّص الحسابات والربح</strong><small>مقهى نموذجي • شهر ديسمبر</small></div>' +
+            '<div><strong>ملخّص الربح الصافي</strong><small>مقهى نموذجي • شهر ديسمبر</small></div>' +
             '<span class="mock-badge">محسوب تلقائياً</span>' +
           '</div>' +
           '<div class="mock-hero">' +
-            '<div style="font-size:0.65rem;opacity:0.9;">صافي الربح بعد المصاريف والفواتير المدفوعة</div>' +
+            '<div style="font-size:0.64rem;opacity:0.9;">ربح الشهر الصافي الحقيقي</div>' +
             '<div class="val">' + ltrHtml("1 840 500") + ' <small style="font-size:0.7rem;">مي</small></div>' +
             '<div class="sub2">' +
               '<div>المداخيل: <strong>' + ltrHtml("3 120 000") + '</strong></div>' +
-              '<div>المصاريف والفواتير: <strong>' + ltrHtml("1 279 500") + '</strong></div>' +
+              '<div>كل المصاريف: <strong>' + ltrHtml("1 279 500") + '</strong></div>' +
             '</div>' +
           '</div>' +
           '<div class="mock-box">' +
-            '<div class="mock-row"><strong>🧾 المصاريف والفواتير</strong><span class="mock-badge warn">مدفوع / كريدي</span></div>' +
-            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">استهلاكية، كراء، ماء وكهرباء، صيانة، ومشتريات بضاعة</div>' +
+            '<div class="mock-row"><strong>📅 سجلّ اليوميات المعتمدة</strong><span class="mock-badge">مفصّلة</span></div>' +
+            '<div style="color:#475569;font-size:0.63rem;margin-top:2px;">كل يوم محفوظ بتفاصيل مبيعاته ومصاريفه سلعة بسلعة</div>' +
           '</div>' +
           '<div class="mock-box" style="margin-bottom:0;">' +
             '<div class="mock-row"><strong>👷 تسوية العمال (إن وُجدوا)</strong><span class="mock-badge">كشف واتساب</span></div>' +
-            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">حساب الذمّة والباقي المرحّل بوضوح تام</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function buildExpensesMockHtml() {
+      return (
+        '<div class="mock-screen">' +
+          '<div class="mock-head">' +
+            '<div><strong>المحاسبة — المصاريف والفواتير</strong><small>تسجيل سريع بضغطة زر</small></div>' +
+            '<span class="mock-badge warn">مدفوع / كريدي</span>' +
+          '</div>' +
+          '<div class="mock-grid4">' +
+            '<div class="mock-cat" style="background:#fffbeb;border-color:#fcd34d;color:#b45309;">🍋 استهلاكية وغلة</div>' +
+            '<div class="mock-cat" style="background:#f5f3ff;border-color:#ddd6fe;color:#6d28d9;">🏠 كراء واشتراكات</div>' +
+            '<div class="mock-cat" style="background:#f0f9ff;border-color:#bae6fd;color:#0369a1;">⚡ ماء وكهرباء وغاز</div>' +
+            '<div class="mock-cat" style="background:#f0fdfa;border-color:#99f6e4;color:#0f766e;">🔧 صيانة ومعدات</div>' +
+          '</div>' +
+          '<div class="mock-box" style="margin-bottom:0;">' +
+            '<div class="mock-row"><strong>💳 متابعة الكريدي والفواتير</strong><span class="mock-badge">واضح</span></div>' +
+            '<div style="color:#475569;font-size:0.63rem;margin-top:3px;">لا يُخصم الكريدي من ربح الشهر إلا عند تسجيل خلاصه فعلياً</div>' +
           '</div>' +
         '</div>'
       );
@@ -799,13 +953,13 @@
       return (
         '<div class="mock-screen">' +
           '<div class="mock-head">' +
-            '<div><strong>المخزن — الرصيد الحالي</strong><small>مضبوط حسب سلع مقهاك</small></div>' +
+            '<div><strong>المخزن وتخصيص السلع</strong><small>مضبوط حسب سلع مقهاك</small></div>' +
             '<span class="mock-badge">متابعة دقيقة</span>' +
           '</div>' +
           '<div class="mock-box" style="background:#f0fdfa;border-color:#99f6e4;">' +
             '<div class="mock-row">' +
-              '<div><div style="color:#475569;font-size:0.64rem;">قيمة البضاعة الموجودة بالمخزون</div><strong style="font-size:1rem;color:#0f766e;">' + ltrHtml("285 000") + ' مي</strong></div>' +
-              '<span style="font-size:1.3rem;">📦</span>' +
+              '<div><div style="color:#475569;font-size:0.63rem;">قيمة البضاعة الموجودة بالمخزون</div><strong style="font-size:0.98rem;color:#0f766e;">' + ltrHtml("285 000") + ' مي</strong></div>' +
+              '<span style="font-size:1.25rem;">📦</span>' +
             '</div>' +
           '</div>' +
           '<div class="mock-tabs">' +
@@ -814,10 +968,10 @@
             '<div class="mock-tab">📋 جرد فعلي</div>' +
           '</div>' +
           '<div class="mock-box">' +
-            '<div class="mock-row"><div><strong>بن قهوة</strong><div style="color:#64748b;font-size:0.63rem;">تحديث التكلفة تلقائياً عند كل شراء</div></div><span class="mock-badge">' + ltrHtml("10.00") + ' كغ</span></div>' +
+            '<div class="mock-row"><div><strong>بن قهوة ومشروبات المقهى</strong><div style="color:#64748b;font-size:0.62rem;">شراء بالجملة أو المفرد (ستيكة، كاجو، كغ) وتحديث التكلفة</div></div><span class="mock-badge">حركة مسجّلة</span></div>' +
           '</div>' +
           '<div class="mock-box" style="margin-bottom:0;">' +
-            '<div class="mock-row"><div><strong>مشروبات وسلع المقهى</strong><div style="color:#64748b;font-size:0.63rem;">شراء بالجملة أو المفرد + متابعة كريدي المزوّدين</div></div><span class="mock-badge">حركة مسجّلة</span></div>' +
+            '<div class="mock-row"><strong>⚙️ نجهّز السلع والأسعار حسب مقهاك</strong></div>' +
           '</div>' +
         '</div>'
       );
@@ -826,11 +980,11 @@
     function buildArchiveChartScreenHtml() {
       const bars = [
         { m: "جوي", h: 46, c: "#0f766e" },
-        { m: "أوت", h: 72, c: "#0f766e" },
+        { m: "أوت", h: 74, c: "#0f766e" },
         { m: "سبت", h: 42, c: "#0f766e" },
-        { m: "أكت", h: 58, c: "#0f766e" },
+        { m: "أكت", h: 60, c: "#0f766e" },
         { m: "نوف", h: 52, c: "#0f766e" },
-        { m: "ديس", h: 80, c: "#d97706" },
+        { m: "ديس", h: 82, c: "#d97706" },
       ];
       return (
         '<div class="mock-screen">' +
@@ -850,8 +1004,8 @@
             '</div>' +
           '</div>' +
           '<div class="mock-box" style="margin-bottom:0;">' +
-            '<div class="mock-row"><strong>📈 اعرف فتراتك الرابحة بوضوح</strong></div>' +
-            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">قارن الأيام والأشهر المنقضية لمعرفة الفترات الرابحة والفترات ذات المصاريف المرتفعة</div>' +
+            '<div class="mock-row"><strong>📈 اعرف الفترات الرابحة في مقهاك</strong></div>' +
+            '<div style="color:#475569;font-size:0.63rem;margin-top:3px;">قارن الأيام والأشهر المنقضية لمعرفة الفترات الأكثر ربحاً</div>' +
           '</div>' +
         '</div>'
       );
@@ -1015,7 +1169,7 @@
       else stopUpbeatMusic();
     }
 
-    // ==================== محرّك العرض (فيديو حقيقي أو شاشات مدمجة + إيقاف مؤقت) ====================
+    // ==================== محرّك العرض المفصّل (فيديو حقيقي 8 مقاطع أو عرض تفاعلي 8 شرائح) ====================
     let reelTimer = null;
     let reelSeekTimer = null;
     let reelRaf = null;
@@ -1023,11 +1177,14 @@
     let activeSlides = [];
     let currentSlideIdx = 0;
     let slideElapsedMs = 0;
-    let slideDurMs = 3000;
+    let slideDurMs = 4000;
     let slideLastTickTs = 0;
 
     function buildSlides(cfg) {
       const hasRealVideo = Boolean(videoBlobUrl && !isViewerMode);
+      const isFast = paceMode === "normal";
+      const durMult = isFast ? 0.8 : 1.0;
+      const rateMult = isFast ? 1.25 : 1.0;
 
       if (hasRealVideo) {
         const maxDur = loadedVideoDuration > 5 ? loadedVideoDuration : 318;
@@ -1040,9 +1197,10 @@
                 type: "video",
                 pill: c.pill,
                 title: c.title,
+                caption: c.caption,
                 start: c.start,
                 end: safeEnd,
-                rate: c.rate,
+                rate: Number((c.rate * rateMult).toFixed(2)),
               });
             }
           }
@@ -1052,93 +1210,123 @@
             type: "video",
             pill: "من داخل CassaCafe 📱",
             title: "تنظيم الحسابات والمخزون والفواتير",
+            caption: "كل حسابات المقهى في هاتفك بوضوح",
             start: 0,
-            end: Math.min(maxDur, 16),
-            rate: 1.25,
+            end: Math.min(maxDur, 28),
+            rate: isFast ? 1.25 : 1.0,
           });
         }
 
         return [
           {
             type: "card",
-            dur: 2800,
+            dur: Math.round(3800 * durMult),
             pill: "CassaCafe • للمقاهي في تونس ☕",
             title: "نظّم حسابات مقهاك من هاتفك",
             sub: "اليوميات، المخزون، الفواتير، والربح الصافي بدون حاسوب.",
             card: [
-              "☕ نجهّز التطبيق ليلائم سلع وأسعار مقهاك",
+              "☕ نجهّز التطبيق ليلائم مقهاك من حيث السلع والأسعار",
               "🔒 خصوصية تامة: حساباتك معزولة عليك وحدك",
             ],
           },
           ...clips,
           {
+            type: "mock",
+            dur: Math.round(4500 * durMult),
+            pill: "9 • الأرشيف والرسوم البيانية 📈",
+            title: "قارن الأشهر واعرف الفترات الرابحة",
+            caption: "رسوم بيانية يومية وسنوية للمداخيل والمصاريف والربح",
+            mockHtml: buildArchiveChartScreenHtml(),
+          },
+          {
             type: "card",
-            dur: 3800,
+            dur: Math.round(4800 * durMult),
             pill: "عرض التجربة 🎁",
             title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
             sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك سلع مقهاك مجاناً.",
             card: [
-              "📊 أرشفة الأشهر والرسوم البيانية للفترات الرابحة",
-              "✅ تجربة كاملة قبل أي التزام",
+              "✅ يعمل سواء كنت تعمل بمفردك أو مع عمّال",
+              "🔒 فضاء مستقلّ للعامل لا يرى فيه أرباحك ولا أسعار الشراء",
+              "📲 راسلنا على واتساب لتبدأ اليوم",
             ],
           },
         ];
       }
 
-      // العرض التفاعلي المدمج (6 شرائح واقعية — 18 ثانية)
+      // العرض التفاعلي المدمج المفصّل (8 شرائح: ~35 ثانية في المتوسط / ~44 ثانية في المفصّل)
       return [
         {
           type: "card",
-          dur: 2800,
+          dur: Math.round(4200 * durMult),
           pill: "CassaCafe • للمقاهي في تونس ☕",
           title: "نظّم حسابات مقهاك من هاتفك",
           sub: "كل حسابات المقهى في مكان واحد بدون حاسوب ولا كاسة مكلفة.",
           card: [
-            "☕ نجهّز التطبيق ليلائم سلع مقهاك بالكامل",
-            "💾 حفظ محلي لمسوّدة الكاسة حتى لا تضيع بياناتك",
+            "☕ نجهّز التطبيق ليلائم مقهاك من حيث السلع والأسعار",
+            "💾 حفظ محلي لمسوّدة الكاسة على الهاتف حتى لا تضيع بياناتك",
           ],
         },
         {
           type: "mock",
-          dur: 3200,
-          pill: "1 • اليوميات والربح الصافي 💰",
+          dur: Math.round(5200 * durMult),
+          pill: "1 • الكاسة اليومية ☕",
+          title: "تسجيل المبيعات والمصاريف اليومية",
+          caption: "متابعة واضحة لكل وردية وحساب صافي اليومية تلقائياً",
+          mockHtml: buildCassaMockHtml(),
+        },
+        {
+          type: "mock",
+          dur: Math.round(5400 * durMult),
+          pill: "2 • الربح الصافي واليوميات 💰",
           title: "اعرف ربحك الصافي الحقيقي كل شهر",
+          caption: "المداخيل ناقص المصاريف والفواتير المدفوعة بالملّيم",
           mockHtml: buildProfitScreenHtml(),
         },
         {
           type: "mock",
-          dur: 3200,
-          pill: "2 • متابعة المخزون والفواتير 📦",
-          title: "مخزونك وفواتير الكريدي بوضوح",
+          dur: Math.round(5400 * durMult),
+          pill: "3 • المصاريف وكريدي المزوّدين 🧾",
+          title: "4 فئات واضحة لكل مصاريف المقهى",
+          caption: "استهلاكية، كراء، ماء وكهرباء، صيانة، ومتابعة خلاص الكريدي",
+          mockHtml: buildExpensesMockHtml(),
+        },
+        {
+          type: "mock",
+          dur: Math.round(5400 * durMult),
+          pill: "4 • متابعة المخزون وتخصيص السلع 📦",
+          title: "مخزونك وقيمة بضاعتك تحت عينيك",
+          caption: "شراء بالجملة أو المفرد، تحديث التكلفة، وجرد فعلي سريع",
           mockHtml: buildStockScreenHtml(),
         },
         {
           type: "mock",
-          dur: 3200,
-          pill: "3 • الأرشيف والرسوم البيانية 📈",
+          dur: Math.round(5400 * durMult),
+          pill: "5 • الأرشيف والرسوم البيانية 📈",
           title: "اعرف الفترات الرابحة في مقهاك",
+          caption: "أرشفة للأشهر المنقضية ومقارنة سهلة بين الأيام والأشهر",
           mockHtml: buildArchiveChartScreenHtml(),
         },
         {
           type: "card",
-          dur: 2800,
-          pill: "4 • سريّة وحسابات العمال 🔒",
-          title: "حساباتك معزولة عليك وحدك",
-          sub: "يعمل سواء كنت تعمل بمفردك أو مع عمّال.",
+          dur: Math.round(4800 * durMult),
+          pill: "6 • خصوصية وحسابات العمال 🔒",
+          title: "معطياتك معزولة عليك وحدك",
+          sub: "سواء كنت تعمل بمفردك أو مع عمّال.",
           card: [
             "🔒 لا أحد يطّلع على مداخيلك أو أرباحك غيرك",
             "👷 فضاء خاص للعامل لا يرى فيه أرباحك ولا أسعار الشراء",
+            "🧾 تسوية ذمّة العامل وإرسال الكشف عبر واتساب",
           ],
         },
         {
           type: "card",
-          dur: 3600,
+          dur: Math.round(5200 * durMult),
           pill: "عرض التجربة 🎁",
           title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
-          sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك التطبيق حسب سلعك مجاناً.",
+          sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك سلع مقهاك مجاناً.",
           card: [
             "✅ إعداد السلع والأسعار ونمط العمل معك خطوة بخطوة",
-            "📲 راسلنا على واتساب لتبدأ اليوم",
+            "📲 راسلنا على واتساب لتبدأ التجربة اليوم",
           ],
         },
       ];
@@ -1206,7 +1394,7 @@
       clearSlideTimers();
       const vid = document.getElementById("reelVideo");
       const spanSec = Math.max(0.5, s.end - s.start);
-      const rate = s.rate || 1.25;
+      const rate = s.rate || 1.1;
       const remSec = Math.max(0.1, s.end - Math.max(s.start, vid.currentTime));
       const remMs = Math.round((remSec / rate) * 1000);
 
@@ -1281,7 +1469,8 @@
       header.style.animation = "fadeSlide 0.3s ease";
       header.innerHTML =
         '<div class="reel-pill">' + s.pill + "</div>" +
-        '<h2 class="reel-title">' + s.title + "</h2>";
+        '<h2 class="reel-title">' + s.title + "</h2>" +
+        (s.caption ? '<div class="reel-caption">' + s.caption + "</div>" : "");
 
       if (idx > 0) playSlideChime();
 
@@ -1332,7 +1521,7 @@
         try { vid.currentTime = nextClip.start; } catch (e) {}
       }
 
-      slideDurMs = s.dur || 3000;
+      slideDurMs = s.dur || 4000;
       slideElapsedMs = 0;
       runStaticSlideLoop(sessionId);
     }
@@ -1609,6 +1798,7 @@
       saveInputsToStorage();
       const cfg = getCfg();
       syncWaButtons(cfg);
+      updatePlayBtnText();
       if (notify) showToast("✓ تم حفظ رقمك وسعر الاشتراك");
       if (isViewerMode) return;
       try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
@@ -1645,6 +1835,7 @@
       if (params.get("price")) document.getElementById("priceInput").value = params.get("price");
 
       syncWaButtons(getCfg());
+      updatePlayBtnText();
       if (isViewerMode) {
         document.getElementById("editorWrap").style.display = "none";
         document.getElementById("viewerGate").classList.add("open");
