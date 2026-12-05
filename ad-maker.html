@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>عرض تطبيق تسيير المقاهي</title>
+  <title>CassaCafe — تنظيم حسابات المقاهي من الهاتف</title>
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="تطبيق تسيير المقاهي في تونس — تجربة مجانية 15 يوماً" />
-  <meta property="og:description" content="امسك حساب القهوة بالغرام والمخزون والعمال من هاتفك فقط بدون ماكينة كاسة." />
+  <meta property="og:title" content="CassaCafe — حسابات المقاهي في تونس | تجربة 14 يوماً مجاناً" />
+  <meta property="og:description" content="حسابات اليومية، متابعة المخزون، الفواتير والكريدي، استخراج الربح الصافي، وأرشفة الأشهر بالرسوم البيانية — نجهّزه ليلائم سلع مقهاك." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <style>
@@ -200,7 +200,7 @@
       box-shadow: 0 0 0 12px rgba(251, 191, 36, 0.22);
     }
 
-    /* مشغّل الفيديو بملء الشاشة */
+    /* مشغّل العرض بملء الشاشة */
     .reel-overlay {
       position: fixed;
       inset: 0;
@@ -214,10 +214,12 @@
       overflow: hidden;
     }
     .reel-overlay.open { display: flex; }
+    .reel-overlay.clean-rec .reel-ctrl { display: none !important; }
+
     .reel-top-row {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 6px;
     }
     .reel-bars {
@@ -238,9 +240,9 @@
       border: 1px solid rgba(255, 255, 255, 0.24);
       height: 32px;
       min-width: 32px;
-      padding: 0 9px;
+      padding: 0 8px;
       border-radius: 999px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-family: inherit;
       font-weight: 800;
       cursor: pointer;
@@ -274,15 +276,15 @@
       margin-bottom: 8px;
     }
     .reel-title {
-      font-size: 1.55rem;
+      font-size: 1.52rem;
       font-weight: 900;
       line-height: 1.28;
       margin: 0 0 8px;
     }
     .reel-stage.compact-head .reel-pill { font-size: 0.76rem; padding: 3px 12px; margin-bottom: 5px; }
-    .reel-stage.compact-head .reel-title { font-size: 1.2rem; margin-bottom: 8px; }
+    .reel-stage.compact-head .reel-title { font-size: 1.18rem; margin-bottom: 8px; }
     .reel-sub {
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       line-height: 1.5;
       color: #e2e8f0;
       margin: 0 0 14px;
@@ -317,7 +319,7 @@
       transform: none;
     }
 
-    /* إطار الشاشات المدمجة (الاحتياطية للرابط التفاعلي) */
+    /* إطار الشاشات المدمجة الواقعية (للمعاينة والرابط التفاعلي) */
     .reel-shot-frame {
       border-radius: 20px;
       border: 3px solid rgba(255, 255, 255, 0.92);
@@ -340,28 +342,54 @@
       line-height: 1.35;
     }
     .mock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .mock-head strong { font-size: 0.95rem; color: #0f172a; display: block; }
-    .mock-head small { font-size: 0.66rem; color: #64748b; }
-    .mock-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
-    .mock-step {
-      border-radius: 9px; padding: 5px 3px; text-align: center;
-      border: 1.5px solid #cbd5e1; background: #e2e8f0; color: #64748b; font-weight: 800; font-size: 0.64rem;
+    .mock-head strong { font-size: 0.94rem; color: #0f172a; display: block; }
+    .mock-head small { font-size: 0.65rem; color: #64748b; }
+    .mock-hero {
+      background: linear-gradient(135deg, #0f766e, #115e59);
+      color: #fff;
+      border-radius: 12px;
+      padding: 9px;
+      text-align: center;
+      margin-bottom: 7px;
     }
-    .mock-step.active { background: #ccfbf1; border-color: #0f766e; color: #0f766e; }
+    .mock-hero .val { font-size: 1.12rem; font-weight: 900; margin-top: 2px; }
+    .mock-hero .sub2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      font-size: 0.64rem;
+    }
     .mock-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 9px; margin-bottom: 7px; }
-    .mock-coffee { background: #f0fdfa; border: 1.5px solid #5eead4; border-radius: 12px; padding: 8px 9px; margin-bottom: 7px; }
-    .mock-stepper { display: grid; grid-template-columns: 44px 1fr 48px 48px; gap: 4px; margin-top: 6px; }
-    .mock-st-btn { background: #ccfbf1; color: #0f766e; border-radius: 8px; padding: 5px 2px; text-align: center; font-weight: 800; font-size: 0.66rem; }
-    .mock-st-btn.minus { background: #f1f5f9; color: #334155; }
-    .mock-st-val { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 4px; text-align: center; font-weight: 900; font-size: 0.82rem; }
     .mock-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e2e8f0; border-radius: 10px; padding: 3px; margin-bottom: 7px; }
-    .mock-tab { text-align: center; padding: 5px 2px; border-radius: 8px; font-weight: 800; font-size: 0.65rem; color: #475569; }
+    .mock-tab { text-align: center; padding: 5px 2px; border-radius: 8px; font-weight: 800; font-size: 0.64rem; color: #475569; }
     .mock-tab.active { background: #fff; color: #0f766e; }
     .mock-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .mock-badge { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 999px; font-weight: 800; font-size: 0.68rem; white-space: nowrap; }
-    .mock-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
-    .mock-btn-p { background: #0f766e; color: #fff; border-radius: 8px; padding: 4px; text-align: center; font-weight: 800; font-size: 0.64rem; }
-    .mock-btn-o { background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px; text-align: center; font-weight: 800; font-size: 0.64rem; }
+    .mock-badge { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 999px; font-weight: 800; font-size: 0.66rem; white-space: nowrap; }
+    .mock-badge.warn { background: #fef3c7; color: #92400e; }
+    .mock-bars {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      align-items: end;
+      gap: 5px;
+      height: 76px;
+      padding: 8px 6px 4px;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      margin-top: 6px;
+    }
+    .mock-bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 3px;
+    }
+    .mock-bar { width: 100%; border-radius: 5px 5px 0 0; }
+    .mock-bar-lbl { font-size: 0.58rem; color: #475569; font-weight: 700; }
 
     .reel-card {
       width: 100%;
@@ -376,7 +404,7 @@
     .reel-item {
       padding: 8px 0;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
-      font-size: 0.95rem;
+      font-size: 0.93rem;
       font-weight: 800;
     }
     .reel-item:last-child { border-bottom: none; }
@@ -421,8 +449,8 @@
 <body>
   <div id="editorWrap" class="wrap">
     <div class="card">
-      <h1>📢 صانع الفيديو الإعلاني والصور</h1>
-      <p class="muted">أدخل رقمك وسعر الاشتراك، واختر فيديو التسجيل من هاتفك ليتحوّل تلقائياً إلى إعلان سريع (22 ثانية) بالموسيقى.</p>
+      <h1>📢 صانع الفيديو الإعلاني والصور — CassaCafe</h1>
+      <p class="muted">أدخل رقمك وسعر الاشتراك، ويمكنك اختيار تسجيل الشاشة من هاتفك لعرض مقاطع حقيقية منه أو استخدام العرض المدمج.</p>
 
       <div class="grid2">
         <div>
@@ -453,7 +481,7 @@
             🎥 فيديو تسجيل التطبيق (اختياري)
           </strong>
           <p id="videoStatusText" class="muted" style="margin-bottom:8px; font-size:0.79rem;">
-            اختر ملف تسجيل الشاشة (5 دقائق) ليقصّ منه التطبيق تلقائياً أفضل 4 لقطات نظيفة دون لوحة مفاتيح ولا بريد إلكتروني.
+            اختر ملف تسجيل الشاشة من هاتفك ليتم تشغيل مقاطع مختارة منه تلقائياً داخل الإعلان.
           </p>
           <input id="videoFileInput" type="file" accept="video/*" onchange="onVideoFileChange(this)" />
           <div style="display:grid; grid-template-columns:1fr auto; gap:6px;">
@@ -472,13 +500,18 @@
         </label>
 
         <label class="toggle-row">
+          <input id="cleanRecordToggle" type="checkbox" checked />
+          <span>🎥 إخفاء أزرار التحكّم أثناء التشغيل (لتسجيل شاشة نظيف)</span>
+        </label>
+
+        <label class="toggle-row">
           <input id="musicToggle" type="checkbox" checked />
-          <span>🎵 تشغيل موسيقى إيقاعية حيوية (مسموعة بوضوح)</span>
+          <span>🎵 تشغيل موسيقى إيقاعية خفيفة</span>
         </label>
 
         <div style="display:grid; gap:9px; margin-top:10px;">
           <button type="button" id="playMainBtn" class="btn btn-primary" onclick="startReel(false)">
-            ▶ تشغيل العرض الآن (15 ثانية)
+            ▶ تشغيل العرض الآن (18 ثانية)
           </button>
           <button type="button" class="btn btn-wa" onclick="copyInteractiveLink()">
             🔗 نسخ رابط العرض التفاعلي للواتساب
@@ -496,28 +529,28 @@
     <!-- قسم الصور الـ 3 -->
     <div id="sectionPosters" style="display:none;">
       <div class="card poster-box">
-        <h3>1. الصورة الرئيسية</h3>
+        <h3>1. الصورة الرئيسية (الحسابات والربح الصافي)</h3>
         <canvas id="c1" width="1080" height="1350"></canvas>
-        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c1', 'ad-main.png')">⬇️ تحميل الصورة 1 (PNG)</button>
+        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c1', 'cassacafe-main.png')">⬇️ تحميل الصورة 1 (PNG)</button>
       </div>
       <div class="card poster-box">
-        <h3>2. صورة مراقبة البنّ</h3>
+        <h3>2. صورة المخزون والفواتير والخصوصية</h3>
         <canvas id="c2" width="1080" height="1350"></canvas>
-        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c2', 'ad-coffee.png')">⬇️ تحميل الصورة 2 (PNG)</button>
+        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c2', 'cassacafe-stock-invoices.png')">⬇️ تحميل الصورة 2 (PNG)</button>
       </div>
       <div class="card poster-box">
-        <h3>3. صورة الاشتراك والتجربة</h3>
+        <h3>3. صورة التجهيز حسب السلع والتجربة المجانية</h3>
         <canvas id="c3" width="1080" height="1350"></canvas>
-        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'ad-price.png')">⬇️ تحميل الصورة 3 (PNG)</button>
+        <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'cassacafe-custom-trial.png')">⬇️ تحميل الصورة 3 (PNG)</button>
       </div>
     </div>
   </div>
 
   <!-- شاشة الترحيب للزبون (?view=1) -->
   <div id="viewerGate" class="viewer-gate">
-    <div class="reel-pill">تطبيق خاص بالمقهى التونسي ☕</div>
-    <h2 class="reel-title" style="max-width:350px;">حساب مقهاك والمخزون والعمال من هاتفك فقط</h2>
-    <p class="reel-sub" style="margin-bottom:4px;">ملخّص سريع في 15 ثانية</p>
+    <div class="reel-pill">CassaCafe • للمقاهي في تونس ☕</div>
+    <h2 class="reel-title" style="max-width:350px;">حسابات المقهى، المخزون، الفواتير، والربح الصافي من هاتفك</h2>
+    <p class="reel-sub" style="margin-bottom:4px;">نجهّز التطبيق ليلائم مقهاك من حيث السلع • ملخّص سريع</p>
     <button type="button" class="play-circle" onclick="startReel(true)" aria-label="تشغيل">▶</button>
     <div style="font-size:0.9rem; font-weight:800; color:#fef08a; margin-bottom:20px;">اضغط لمشاهدة العرض 🎵</div>
     <a id="gateWaLink" class="wa-shine" href="#" target="_blank" rel="noopener">
@@ -525,12 +558,13 @@
     </a>
   </div>
 
-  <!-- مشغّل الفيديو التفاعلي -->
+  <!-- مشغّل العرض التفاعلي -->
   <div id="reelOverlay" class="reel-overlay">
-    <div class="reel-top-row">
+    <div class="reel-top-row" onclick="if (reelCleanRecord) stopReel();">
       <div id="reelBars" class="reel-bars"></div>
-      <button type="button" id="reelMuteBtn" class="reel-ctrl" onclick="toggleReelMusic()" title="الموسيقى">🎵</button>
-      <button type="button" id="reelCloseBtn" class="reel-ctrl" onclick="stopReel()" title="إغلاق">✕</button>
+      <button type="button" id="reelPauseBtn" class="reel-ctrl" onclick="event.stopPropagation(); toggleReelPause()" title="إيقاف مؤقت / استئناف">⏸</button>
+      <button type="button" id="reelMuteBtn" class="reel-ctrl" onclick="event.stopPropagation(); toggleReelMusic()" title="الموسيقى">🎵</button>
+      <button type="button" id="reelCloseBtn" class="reel-ctrl" onclick="event.stopPropagation(); stopReel()" title="إغلاق">✕</button>
     </div>
 
     <div id="reelStage" class="reel-stage">
@@ -559,34 +593,34 @@
     const LS_PHONE = "cc_ad_maker_phone";
     const LS_PRICE = "cc_ad_maker_price";
 
-    // مقاطع الفيديو الحقيقي المختارة بدقّة (خالٍ من لوحة المفاتيح والبريد والأرقام السالبة)
+    // مقاطع الفيديو الحقيقي (عناوين واقعية تطابق التطبيق فقط)
     const REAL_VIDEO_CLIPS = [
       {
-        pill: "1 • الكاسة وتفصيل القهوة بالوزن ☕",
-        title: "الميزان يحسب القهاوي والمبلغ وحده!",
-        start: 91.5,  // 01:31.5
-        end: 97.5,    // 01:37.5
+        pill: "1 • حسابات الكاسة واليومية ☕",
+        title: "تسجيل المبيعات والمصاريف اليومية بسهولة",
+        start: 91.5,
+        end: 97.5,
         rate: 1.5,
       },
       {
-        pill: "2 • إغلاق الكاسة وربح الشهر 💰",
-        title: "ضغطة زر ← صافي الشهر جاهز!",
-        start: 140.5, // 02:20.5
-        end: 147.5,   // 02:27.5
+        pill: "2 • إغلاق الكاسة وحساب الصافي 💰",
+        title: "حفظ اليومية واستخراج الصافي تلقائياً",
+        start: 140.5,
+        end: 147.5,
         rate: 1.35,
       },
       {
-        pill: "3 • سجلّ اليوميات والتفاصيل 📊",
-        title: "كل يومية معتمدة ومفصّلة بالملّيم",
-        start: 149.5, // 02:29.5
-        end: 153.5,   // 02:33.5
+        pill: "3 • سجلّ اليوميات والمصاريف 📊",
+        title: "كل يومية وفاتورة محفوظة ومفصّلة بالملّيم",
+        start: 149.5,
+        end: 153.5,
         rate: 1.2,
       },
       {
-        pill: "4 • إعداد السلع والعبوات 📦",
-        title: "أضف سلعتك بالستيكة أو الكاجو في ثوانٍ",
-        start: 308.5, // 05:08.5
-        end: 313.0,   // 05:13.0
+        pill: "4 • تخصيص سلع المقهى 📦",
+        title: "نجهّز التطبيق ليلائم سلع وأسعار مقهاك",
+        start: 308.5,
+        end: 313.0,
         rate: 1.35,
       },
     ];
@@ -631,7 +665,7 @@
 
     function buildWhatsAppUrl(phone) {
       const d = formatWaDigits(phone);
-      const msg = "السلام عليكم، شاهدت عرض تطبيق تسيير المقاهي وأرغب في التجربة المجانية لمدة 15 يوماً.";
+      const msg = "السلام عليكم، شاهدت عرض تطبيق CassaCafe وأرغب في التجربة المجانية لمدة 14 يوماً وتجهيز سلع مقهاي.";
       if (!d) return "https://wa.me/?text=" + encodeURIComponent(msg);
       return "https://wa.me/" + d + "?text=" + encodeURIComponent(msg);
     }
@@ -696,9 +730,9 @@
         document.getElementById("videoStatusText").innerHTML =
           "✓ تم تحميل الفيديو (<strong>" + escapeHtml(file.name) + "</strong> • " +
           ltrHtml(mins + ":" + String(secs).padStart(2, "0")) +
-          ") — جاهز للتشغيل المختصر في 22 ثانية!";
+          ") — جاهز للتشغيل داخل العرض!";
         document.getElementById("playMainBtn").textContent = "▶ تشغيل الإعلان بالفيديو الحقيقي (22 ثانية)";
-        showToast("✓ تم تجهيز أفضل 4 مقاطع من فيديوك تلقائياً");
+        showToast("✓ تم تجهيز مقاطع الفيديو بنجاح");
       };
     }
 
@@ -716,8 +750,8 @@
       document.getElementById("videoPickerBox").classList.remove("loaded");
       document.getElementById("clearVideoBtn").style.display = "none";
       document.getElementById("videoStatusText").textContent =
-        "اختر ملف تسجيل الشاشة (5 دقائق) ليقصّ منه التطبيق تلقائياً أفضل 4 لقطات نظيفة دون لوحة مفاتيح ولا بريد إلكتروني.";
-      document.getElementById("playMainBtn").textContent = "▶ تشغيل العرض الآن (15 ثانية)";
+        "اختر ملف تسجيل الشاشة من هاتفك ليتم تشغيل مقاطع مختارة منه تلقائياً داخل الإعلان.";
+      document.getElementById("playMainBtn").textContent = "▶ تشغيل العرض الآن (18 ثانية)";
     }
 
     async function copyInteractiveLink() {
@@ -733,72 +767,91 @@
       }
     }
 
-    // ==================== الشاشتان المدمجتان (للرابط التفاعلي أو بدون فيديو) ====================
-    function buildFixedCassaScreenHtml() {
+    // ==================== الشاشات المدمجة الواقعية (للرابط التفاعلي أو بدون فيديو) ====================
+    function buildProfitScreenHtml() {
       return (
         '<div class="mock-screen">' +
           '<div class="mock-head">' +
-            '<div><strong>الكاسة</strong><small>مقهى النجاح • وردية المالك</small></div>' +
-            '<span class="mock-badge" style="background:#f1f5f9;color:#334155;">💾 ذاكرة الهاتف</span>' +
+            '<div><strong>ملخّص الحسابات والربح</strong><small>مقهى نموذجي • شهر ديسمبر</small></div>' +
+            '<span class="mock-badge">محسوب تلقائياً</span>' +
           '</div>' +
-          '<div class="mock-steps">' +
-            '<div class="mock-step active">1. البداية<br/><span style="font-weight:600;">المستلم</span></div>' +
-            '<div class="mock-step">🔒 2. الباقي<br/><span style="font-weight:600;">+ التزويد</span></div>' +
-            '<div class="mock-step">🔒 3. المحاسبة<br/><span style="font-weight:600;">المصاريف</span></div>' +
-          '</div>' +
-          '<div class="mock-coffee">' +
-            '<div class="mock-row"><strong style="color:#0f766e;">☕ بن قهوة (بالغرام)</strong><span class="mock-badge">دوزة ' + ltrHtml("80") + ' / كغ</span></div>' +
-            '<div style="color:#475569;font-size:0.64rem;margin-top:2px;">الوزن المستلم في البداية (' + ltrHtml("1") + ' كغ = ' + ltrHtml("1 000") + ' غ)</div>' +
-            '<div class="mock-stepper">' +
-              '<div class="mock-st-btn minus">' + ltrHtml("-100") + '</div>' +
-              '<div class="mock-st-val">' + ltrHtml("1 500") + '</div>' +
-              '<div class="mock-st-btn">' + ltrHtml("+500") + '</div>' +
-              '<div class="mock-st-btn">' + ltrHtml("+1") + ' كغ</div>' +
+          '<div class="mock-hero">' +
+            '<div style="font-size:0.65rem;opacity:0.9;">صافي الربح بعد المصاريف والفواتير المدفوعة</div>' +
+            '<div class="val">' + ltrHtml("1 840 500") + ' <small style="font-size:0.7rem;">مي</small></div>' +
+            '<div class="sub2">' +
+              '<div>المداخيل: <strong>' + ltrHtml("3 120 000") + '</strong></div>' +
+              '<div>المصاريف والفواتير: <strong>' + ltrHtml("1 279 500") + '</strong></div>' +
             '</div>' +
           '</div>' +
           '<div class="mock-box">' +
-            '<div class="mock-row"><strong>Canette</strong><span style="color:#64748b;">' + ltrHtml("2 000") + ' مي / علبة</span></div>' +
-            '<div class="mock-stepper" style="grid-template-columns:36px 1fr 44px 44px;">' +
-              '<div class="mock-st-btn minus">-</div>' +
-              '<div class="mock-st-val">' + ltrHtml("24") + '</div>' +
-              '<div class="mock-st-btn">' + ltrHtml("+1") + '</div>' +
-              '<div class="mock-st-btn">' + ltrHtml("+5") + '</div>' +
-            '</div>' +
+            '<div class="mock-row"><strong>🧾 المصاريف والفواتير</strong><span class="mock-badge warn">مدفوع / كريدي</span></div>' +
+            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">استهلاكية، كراء، ماء وكهرباء، صيانة، ومشتريات بضاعة</div>' +
           '</div>' +
           '<div class="mock-box" style="margin-bottom:0;">' +
-            '<div class="mock-row"><strong>عصير ليمون</strong><span class="mock-badge">' + ltrHtml("+1") + ' قارورة (' + ltrHtml("+6") + ')</span></div>' +
+            '<div class="mock-row"><strong>👷 تسوية العمال (إن وُجدوا)</strong><span class="mock-badge">كشف واتساب</span></div>' +
+            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">حساب الذمّة والباقي المرحّل بوضوح تام</div>' +
           '</div>' +
         '</div>'
       );
     }
 
-    function buildFixedStockScreenHtml() {
+    function buildStockScreenHtml() {
       return (
         '<div class="mock-screen">' +
           '<div class="mock-head">' +
-            '<div><strong>المخزن — الرصيد الحالي</strong><small>الكميات والأسعار وحركة السلع</small></div>' +
-            '<span class="mock-badge">ممتاز ✓</span>' +
+            '<div><strong>المخزن — الرصيد الحالي</strong><small>مضبوط حسب سلع مقهاك</small></div>' +
+            '<span class="mock-badge">متابعة دقيقة</span>' +
           '</div>' +
           '<div class="mock-box" style="background:#f0fdfa;border-color:#99f6e4;">' +
             '<div class="mock-row">' +
-              '<div><div style="color:#475569;font-size:0.65rem;">قيمة البضاعة بالمخزون (' + ltrHtml("10") + ' مواد)</div><strong style="font-size:1rem;color:#0f766e;">' + ltrHtml("285 000") + ' مي</strong></div>' +
-              '<span style="font-size:1.35rem;">📦</span>' +
+              '<div><div style="color:#475569;font-size:0.64rem;">قيمة البضاعة الموجودة بالمخزون</div><strong style="font-size:1rem;color:#0f766e;">' + ltrHtml("285 000") + ' مي</strong></div>' +
+              '<span style="font-size:1.3rem;">📦</span>' +
             '</div>' +
           '</div>' +
           '<div class="mock-tabs">' +
-            '<div class="mock-tab active">📦 الرصيد الحالي</div>' +
+            '<div class="mock-tab active">📦 الرصيد</div>' +
             '<div class="mock-tab">🛒 شراء بضاعة</div>' +
             '<div class="mock-tab">📋 جرد فعلي</div>' +
           '</div>' +
           '<div class="mock-box">' +
-            '<div class="mock-row"><div><strong>بن قهوة</strong><div style="color:#64748b;font-size:0.64rem;">≈ ' + ltrHtml("2") + ' كغ (' + ltrHtml("1") + ' كغ = ' + ltrHtml("80") + ' قهوة)</div></div><span class="mock-badge">' + ltrHtml("160") + ' قهوة</span></div>' +
-            '<div class="mock-btn-row"><div class="mock-btn-p">✏️ تعديل</div><div class="mock-btn-o">📜 حركة السلعة</div></div>' +
-          '</div>' +
-          '<div class="mock-box">' +
-            '<div class="mock-row"><div><strong>Canette</strong><div style="color:#64748b;font-size:0.64rem;">التكلفة: ' + ltrHtml("1 200") + ' مي / علبة</div></div><span class="mock-badge">' + ltrHtml("50") + ' علبة</span></div>' +
+            '<div class="mock-row"><div><strong>بن قهوة</strong><div style="color:#64748b;font-size:0.63rem;">تحديث التكلفة تلقائياً عند كل شراء</div></div><span class="mock-badge">' + ltrHtml("10.00") + ' كغ</span></div>' +
           '</div>' +
           '<div class="mock-box" style="margin-bottom:0;">' +
-            '<div class="mock-row"><div><strong>عصير ليمون</strong><div style="color:#64748b;font-size:0.64rem;">' + ltrHtml("1") + ' قارورة = ' + ltrHtml("6") + ' كؤوس</div></div><span class="mock-badge">' + ltrHtml("24") + ' كأس</span></div>' +
+            '<div class="mock-row"><div><strong>مشروبات وسلع المقهى</strong><div style="color:#64748b;font-size:0.63rem;">شراء بالجملة أو المفرد + متابعة كريدي المزوّدين</div></div><span class="mock-badge">حركة مسجّلة</span></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function buildArchiveChartScreenHtml() {
+      const bars = [
+        { m: "جوي", h: 46, c: "#0f766e" },
+        { m: "أوت", h: 72, c: "#0f766e" },
+        { m: "سبت", h: 42, c: "#0f766e" },
+        { m: "أكت", h: 58, c: "#0f766e" },
+        { m: "نوف", h: 52, c: "#0f766e" },
+        { m: "ديس", h: 80, c: "#d97706" },
+      ];
+      return (
+        '<div class="mock-screen">' +
+          '<div class="mock-head">' +
+            '<div><strong>الأرشيف والرسوم البيانية</strong><small>مقارنة يومية وسنوية للأداء</small></div>' +
+            '<span class="mock-badge">أرشيف محفوظ</span>' +
+          '</div>' +
+          '<div class="mock-box">' +
+            '<div class="mock-row"><strong>📊 مقارنة الأشهر (المداخيل والربح)</strong></div>' +
+            '<div class="mock-bars">' +
+              bars.map((b) =>
+                '<div class="mock-bar-col">' +
+                  '<div class="mock-bar" style="height:' + b.h + '%;background:' + b.c + ';"></div>' +
+                  '<span class="mock-bar-lbl">' + b.m + '</span>' +
+                '</div>'
+              ).join("") +
+            '</div>' +
+          '</div>' +
+          '<div class="mock-box" style="margin-bottom:0;">' +
+            '<div class="mock-row"><strong>📈 اعرف فتراتك الرابحة بوضوح</strong></div>' +
+            '<div style="color:#475569;font-size:0.64rem;margin-top:3px;">قارن الأيام والأشهر المنقضية لمعرفة الفترات الرابحة والفترات ذات المصاريف المرتفعة</div>' +
           '</div>' +
         '</div>'
       );
@@ -811,6 +864,8 @@
     let musicTimer = null;
     let musicStep = 0;
     let reelMusicOn = true;
+    let reelPaused = false;
+    let reelCleanRecord = false;
 
     function initAudioEngine() {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -821,7 +876,7 @@
         comp.threshold.value = -14;
         comp.ratio.value = 4;
         masterGain = audioCtx.createGain();
-        masterGain.gain.value = 0.72;
+        masterGain.gain.value = 0.65;
         masterGain.connect(comp);
         comp.connect(audioCtx.destination);
 
@@ -840,7 +895,7 @@
       osc.type = "sine";
       osc.frequency.setValueAtTime(145, t);
       osc.frequency.exponentialRampToValueAtTime(46, t + 0.11);
-      g.gain.setValueAtTime(0.58, t);
+      g.gain.setValueAtTime(0.54, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
       osc.connect(g);
       g.connect(masterGain);
@@ -856,7 +911,7 @@
       filt.type = "bandpass";
       filt.frequency.value = accent ? 2600 : 5200;
       const g = audioCtx.createGain();
-      g.gain.setValueAtTime(accent ? 0.24 : 0.11, t);
+      g.gain.setValueAtTime(accent ? 0.22 : 0.1, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + (accent ? 0.055 : 0.03));
       src.connect(filt);
       filt.connect(g);
@@ -874,7 +929,7 @@
       filt.type = "lowpass";
       filt.frequency.value = 420;
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.36, t + 0.02);
+      g.gain.linearRampToValueAtTime(0.34, t + 0.02);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       osc.connect(filt);
       filt.connect(g);
@@ -907,15 +962,15 @@
     }
 
     function playSlideChime() {
-      if (!reelMusicOn || !initAudioEngine()) return;
+      if (!reelMusicOn || reelPaused || !initAudioEngine()) return;
       const t = audioCtx.currentTime;
-      playMelody(t, 587.33, 0.16, 0.24);
-      playMelody(t + 0.08, 880.0, 0.22, 0.22);
+      playMelody(t, 587.33, 0.16, 0.22);
+      playMelody(t + 0.08, 880.0, 0.22, 0.2);
     }
 
     function startUpbeatMusic() {
       stopUpbeatMusic();
-      if (!reelMusicOn || !initAudioEngine()) return;
+      if (!reelMusicOn || reelPaused || !initAudioEngine()) return;
       const bassSeq = [
         130.81, 0, 130.81, 164.81,
         196.00, 0, 196.00, 146.83,
@@ -931,14 +986,14 @@
       musicStep = 0;
 
       const stepTick = () => {
-        if (!reelMusicOn || !audioCtx) return;
+        if (!reelMusicOn || reelPaused || !audioCtx) return;
         const t = audioCtx.currentTime + 0.01;
         const i = musicStep % 16;
         if (i % 4 === 0) playKick(t);
         if (i % 4 === 2) playSnap(t, true);
         else if (i % 2 === 1) playSnap(t, false);
         if (bassSeq[i]) playBass(t, bassSeq[i]);
-        if (leadSeq[i]) playMelody(t, leadSeq[i], 0.21, i % 2 === 0 ? 0.25 : 0.17);
+        if (leadSeq[i]) playMelody(t, leadSeq[i], 0.21, i % 2 === 0 ? 0.23 : 0.16);
         musicStep += 1;
       };
 
@@ -956,15 +1011,20 @@
     function toggleReelMusic() {
       reelMusicOn = !reelMusicOn;
       document.getElementById("reelMuteBtn").textContent = reelMusicOn ? "🎵" : "🔇";
-      if (reelMusicOn) startUpbeatMusic();
+      if (reelMusicOn && !reelPaused) startUpbeatMusic();
       else stopUpbeatMusic();
     }
 
-    // ==================== محرّك العرض (فيديو حقيقي مقصوص أو شاشات مدمجة) ====================
+    // ==================== محرّك العرض (فيديو حقيقي أو شاشات مدمجة + إيقاف مؤقت) ====================
     let reelTimer = null;
     let reelSeekTimer = null;
     let reelRaf = null;
     let reelSessionId = 0;
+    let activeSlides = [];
+    let currentSlideIdx = 0;
+    let slideElapsedMs = 0;
+    let slideDurMs = 3000;
+    let slideLastTickTs = 0;
 
     function buildSlides(cfg) {
       const hasRealVideo = Boolean(videoBlobUrl && !isViewerMode);
@@ -987,12 +1047,11 @@
             }
           }
         }
-        // إذا اختار المستخدم فيديو قصيراً مختلفاً عن تسجيل الـ 5 دقائق
         if (!clips.length) {
           clips.push({
             type: "video",
-            pill: "من داخل التطبيق 📱",
-            title: "شاهد بساطة الحسابات والمخزون",
+            pill: "من داخل CassaCafe 📱",
+            title: "تنظيم الحسابات والمخزون والفواتير",
             start: 0,
             end: Math.min(maxDur, 16),
             rate: 1.25,
@@ -1002,77 +1061,84 @@
         return [
           {
             type: "card",
-            dur: 2600,
-            pill: "لأصحاب المقاهي في تونس ☕",
-            title: "حساب مقهاك في جيبك!",
-            sub: "بدون ماكينة كاسة بـ " + ltrHtml("1 500") + " د ولا أوراق.",
+            dur: 2800,
+            pill: "CassaCafe • للمقاهي في تونس ☕",
+            title: "نظّم حسابات مقهاك من هاتفك",
+            sub: "اليوميات، المخزون، الفواتير، والربح الصافي بدون حاسوب.",
             card: [
-              "⚡ حساب البنّ والسلع أوتوماتيكياً",
-              "🔒 تطبيق خاص للعامل بسريّة تامّة",
+              "☕ نجهّز التطبيق ليلائم سلع وأسعار مقهاك",
+              "🔒 خصوصية تامة: حساباتك معزولة عليك وحدك",
             ],
           },
           ...clips,
           {
             type: "card",
-            dur: 3600,
-            pill: "عرض الإطلاق 🎁",
-            title: ltrHtml("15") + " يوماً مجاناً في مقهاك!",
-            sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر فقط • شامل كل شيء.",
+            dur: 3800,
+            pill: "عرض التجربة 🎁",
+            title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
+            sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك سلع مقهاك مجاناً.",
             card: [
-              "✅ تركيب وتهيئة كاملة مجاناً",
-              "✅ تجربة كاملة قبل أي دفع",
+              "📊 أرشفة الأشهر والرسوم البيانية للفترات الرابحة",
+              "✅ تجربة كاملة قبل أي التزام",
             ],
           },
         ];
       }
 
-      // العرض الاحتياطي (عند فتح الرابط التفاعلي أو بدون اختيار ملف فيديو)
+      // العرض التفاعلي المدمج (6 شرائح واقعية — 18 ثانية)
       return [
         {
           type: "card",
-          dur: 3000,
-          pill: "لأصحاب المقاهي في تونس ☕",
-          title: "حساب مقهاك في جيبك!",
-          sub: "بدون ماكينة كاسة بـ " + ltrHtml("1 500") + " د ولا أوراق.",
+          dur: 2800,
+          pill: "CassaCafe • للمقاهي في تونس ☕",
+          title: "نظّم حسابات مقهاك من هاتفك",
+          sub: "كل حسابات المقهى في مكان واحد بدون حاسوب ولا كاسة مكلفة.",
           card: [
-            "⚡ حساب تلقائي في ثوانٍ",
-            "📱 يعمل على هاتفك حتى بلا إنترنت",
+            "☕ نجهّز التطبيق ليلائم سلع مقهاك بالكامل",
+            "💾 حفظ محلي لمسوّدة الكاسة حتى لا تضيع بياناتك",
           ],
         },
         {
           type: "mock",
-          dur: 3000,
-          pill: "1 • الكاسة والبنّ بالغرام ☕",
-          title: "البداية والباقي ← الحساب جاهز!",
-          mockHtml: buildFixedCassaScreenHtml(),
-        },
-        {
-          type: "card",
-          dur: 3000,
-          pill: "2 • سريّة وأمان 🔒",
-          title: "تطبيق مستقلّ للعامل وحده",
-          sub: "سهولة للعامل وحماية تامّة لأسرار مقهاك.",
-          card: [
-            "🔒 لا يرى أرباحك ولا أسعار الشراء",
-            "🔒 لا يغيّر أي يومية بعد إرسالها",
-          ],
+          dur: 3200,
+          pill: "1 • اليوميات والربح الصافي 💰",
+          title: "اعرف ربحك الصافي الحقيقي كل شهر",
+          mockHtml: buildProfitScreenHtml(),
         },
         {
           type: "mock",
-          dur: 3000,
-          pill: "3 • المخزن والربح الصافي 📦",
-          title: "المخزون والأرباح في لمحة",
-          mockHtml: buildFixedStockScreenHtml(),
+          dur: 3200,
+          pill: "2 • متابعة المخزون والفواتير 📦",
+          title: "مخزونك وفواتير الكريدي بوضوح",
+          mockHtml: buildStockScreenHtml(),
+        },
+        {
+          type: "mock",
+          dur: 3200,
+          pill: "3 • الأرشيف والرسوم البيانية 📈",
+          title: "اعرف الفترات الرابحة في مقهاك",
+          mockHtml: buildArchiveChartScreenHtml(),
         },
         {
           type: "card",
-          dur: 3500,
-          pill: "عرض الإطلاق 🎁",
-          title: ltrHtml("15") + " يوماً مجاناً في مقهاك!",
-          sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر فقط • شامل كل شيء.",
+          dur: 2800,
+          pill: "4 • سريّة وحسابات العمال 🔒",
+          title: "حساباتك معزولة عليك وحدك",
+          sub: "يعمل سواء كنت تعمل بمفردك أو مع عمّال.",
           card: [
-            "✅ تركيب وتهيئة كاملة مجاناً",
-            "✅ تجربة كاملة قبل أي دفع",
+            "🔒 لا أحد يطّلع على مداخيلك أو أرباحك غيرك",
+            "👷 فضاء خاص للعامل لا يرى فيه أرباحك ولا أسعار الشراء",
+          ],
+        },
+        {
+          type: "card",
+          dur: 3600,
+          pill: "عرض التجربة 🎁",
+          title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
+          sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك التطبيق حسب سلعك مجاناً.",
+          card: [
+            "✅ إعداد السلع والأسعار ونمط العمل معك خطوة بخطوة",
+            "📲 راسلنا على واتساب لتبدأ اليوم",
           ],
         },
       ];
@@ -1093,22 +1159,116 @@
       if (el) el.style.width = Math.max(0, Math.min(100, pct)) + "%";
     }
 
-    function showReelSlide(slides, idx, sessionId) {
+    function clearSlideTimers() {
+      clearTimeout(reelTimer);
+      clearTimeout(reelSeekTimer);
+      cancelAnimationFrame(reelRaf);
+      reelTimer = null;
+      reelSeekTimer = null;
+      reelRaf = null;
+    }
+
+    function finishCurrentSlide(sessionId) {
       if (sessionId !== reelSessionId) return;
-      const s = slides[idx];
-      const isLast = idx === slides.length - 1;
+      clearSlideTimers();
+      const vid = document.getElementById("reelVideo");
+      vid.onseeked = null;
+      setBarWidth(currentSlideIdx, 100);
+      if (currentSlideIdx < activeSlides.length - 1) {
+        showReelSlide(currentSlideIdx + 1, sessionId);
+      } else {
+        vid.pause();
+        stopUpbeatMusic();
+        reelCleanRecord = false;
+        document.getElementById("reelOverlay").classList.remove("clean-rec");
+        document.getElementById("reelReplayBtn").style.display = "inline-block";
+      }
+    }
+
+    function runStaticSlideLoop(sessionId) {
+      clearSlideTimers();
+      const remMs = Math.max(50, slideDurMs - slideElapsedMs);
+      slideLastTickTs = performance.now();
+
+      const tick = (now) => {
+        if (sessionId !== reelSessionId || reelPaused) return;
+        const delta = Math.max(0, now - slideLastTickTs);
+        slideLastTickTs = now;
+        slideElapsedMs = Math.min(slideDurMs, slideElapsedMs + delta);
+        setBarWidth(currentSlideIdx, (slideElapsedMs / slideDurMs) * 100);
+        if (slideElapsedMs < slideDurMs) reelRaf = requestAnimationFrame(tick);
+      };
+      reelRaf = requestAnimationFrame(tick);
+      reelTimer = setTimeout(() => finishCurrentSlide(sessionId), remMs);
+    }
+
+    function runVideoSlideLoop(s, sessionId) {
+      clearSlideTimers();
+      const vid = document.getElementById("reelVideo");
+      const spanSec = Math.max(0.5, s.end - s.start);
+      const rate = s.rate || 1.25;
+      const remSec = Math.max(0.1, s.end - Math.max(s.start, vid.currentTime));
+      const remMs = Math.round((remSec / rate) * 1000);
+
+      vid.playbackRate = rate;
+      vid.play().catch(() => {});
+
+      const startTs = performance.now();
+      const tick = (now) => {
+        if (sessionId !== reelSessionId || reelPaused) return;
+        const byVideo = (vid.currentTime - s.start) / spanSec;
+        const pct = Math.max(0, byVideo) * 100;
+        setBarWidth(currentSlideIdx, pct);
+        if (vid.currentTime >= s.end - 0.05 || now - startTs >= remMs + 500) {
+          vid.pause();
+          finishCurrentSlide(sessionId);
+          return;
+        }
+        reelRaf = requestAnimationFrame(tick);
+      };
+      reelRaf = requestAnimationFrame(tick);
+      reelTimer = setTimeout(() => {
+        vid.pause();
+        finishCurrentSlide(sessionId);
+      }, remMs + 850);
+    }
+
+    function toggleReelPause() {
+      if (!document.getElementById("reelOverlay").classList.contains("open")) return;
+      const btn = document.getElementById("reelPauseBtn");
+      const vid = document.getElementById("reelVideo");
+      const s = activeSlides[currentSlideIdx];
+      if (!s) return;
+
+      if (!reelPaused) {
+        reelPaused = true;
+        clearSlideTimers();
+        if (s.type === "video") vid.pause();
+        stopUpbeatMusic();
+        btn.textContent = "▶";
+      } else {
+        reelPaused = false;
+        btn.textContent = "⏸";
+        if (reelMusicOn) startUpbeatMusic();
+        if (s.type === "video") runVideoSlideLoop(s, reelSessionId);
+        else runStaticSlideLoop(reelSessionId);
+      }
+    }
+
+    function showReelSlide(idx, sessionId) {
+      if (sessionId !== reelSessionId) return;
+      currentSlideIdx = idx;
+      const s = activeSlides[idx];
       const stage = document.getElementById("reelStage");
       const header = document.getElementById("reelHeader");
       const videoWrap = document.getElementById("reelVideoWrap");
       const cardWrap = document.getElementById("reelCardWrap");
       const vid = document.getElementById("reelVideo");
 
-      clearTimeout(reelTimer);
-      clearTimeout(reelSeekTimer);
-      cancelAnimationFrame(reelRaf);
+      clearSlideTimers();
       vid.onseeked = null;
 
-      for (let i = 0; i < slides.length; i++) {
+      for (let i = 0; i < activeSlides.length; i++) {
         setBarWidth(i, i < idx ? 100 : 0);
       }
       document.getElementById("reelReplayBtn").style.display = "none";
@@ -1125,24 +1285,6 @@
 
       if (idx > 0) playSlideChime();
 
-      let finished = false;
-      const finishSlide = () => {
-        if (finished || sessionId !== reelSessionId) return;
-        finished = true;
-        clearTimeout(reelTimer);
-        clearTimeout(reelSeekTimer);
-        cancelAnimationFrame(reelRaf);
-        vid.onseeked = null;
-        setBarWidth(idx, 100);
-        if (!isLast) {
-          showReelSlide(slides, idx + 1, sessionId);
-        } else {
-          vid.pause();
-          stopUpbeatMusic();
-          document.getElementById("reelReplayBtn").style.display = "inline-block";
-        }
-      };
-
       if (s.type === "video") {
         cardWrap.innerHTML = "";
         cardWrap.style.display = "none";
@@ -1150,50 +1292,24 @@
         videoWrap.classList.toggle("no-crop", !shouldCrop);
         videoWrap.classList.add("visible");
 
-        const spanSec = Math.max(0.5, s.end - s.start);
-        const rate = s.rate || 1.25;
-        const expectedMs = Math.round((spanSec / rate) * 1000);
-
-        const beginPlayback = () => {
-          if (finished || sessionId !== reelSessionId) return;
+        const startWhenReady = () => {
+          if (sessionId !== reelSessionId || reelPaused) return;
           clearTimeout(reelSeekTimer);
           vid.onseeked = null;
-          vid.playbackRate = rate;
-          vid.play().catch(() => {});
-
-          const startTs = performance.now();
-          const tick = (now) => {
-            if (finished || sessionId !== reelSessionId) return;
-            const byVideo = (vid.currentTime - s.start) / spanSec;
-            const byClock = (now - startTs) / expectedMs;
-            const pct = Math.max(byVideo, byClock * 0.92) * 100;
-            setBarWidth(idx, pct);
-            if (vid.currentTime >= s.end - 0.05 || now - startTs >= expectedMs + 450) {
-              vid.pause();
-              finishSlide();
-              return;
-            }
-            reelRaf = requestAnimationFrame(tick);
-          };
-          reelRaf = requestAnimationFrame(tick);
-          reelTimer = setTimeout(() => {
-            vid.pause();
-            finishSlide();
-          }, expectedMs + 800);
+          runVideoSlideLoop(s, sessionId);
         };
 
         if (Math.abs(vid.currentTime - s.start) < 0.25) {
-          beginPlayback();
+          startWhenReady();
         } else {
           vid.pause();
-          vid.onseeked = beginPlayback;
+          vid.onseeked = startWhenReady;
           try { vid.currentTime = s.start; } catch (e) {}
-          reelSeekTimer = setTimeout(beginPlayback, 650);
+          reelSeekTimer = setTimeout(startWhenReady, 650);
         }
         return;
       }
 
-      // شريحة نصية أو شاشة مدمجة
       vid.pause();
       videoWrap.classList.remove("visible");
       cardWrap.style.display = "flex";
@@ -1211,22 +1327,14 @@
         cardWrap.innerHTML = html;
       }
 
-      // تجهيز الفيديو مسبقاً عند بداية المقطع التالي حتى يكون الانتقال فورياً
-      const nextClip = slides.slice(idx + 1).find((x) => x.type === "video");
+      const nextClip = activeSlides.slice(idx + 1).find((x) => x.type === "video");
       if (nextClip && videoBlobUrl) {
         try { vid.currentTime = nextClip.start; } catch (e) {}
       }
 
-      const dur = s.dur || 3000;
-      const startTs = performance.now();
-      const tick = (now) => {
-        if (finished || sessionId !== reelSessionId) return;
-        const pct = ((now - startTs) / dur) * 100;
-        setBarWidth(idx, pct);
-        if (pct < 100) reelRaf = requestAnimationFrame(tick);
-      };
-      reelRaf = requestAnimationFrame(tick);
-      reelTimer = setTimeout(finishSlide, dur);
+      slideDurMs = s.dur || 3000;
+      slideElapsedMs = 0;
+      runStaticSlideLoop(sessionId);
     }
 
     function startReel(fromViewer) {
@@ -1234,17 +1342,22 @@
       saveInputsToStorage();
       const cfg = getCfg();
       syncWaButtons(cfg);
+      activeSlides = buildSlides(cfg);
+      reelPaused = false;
+      reelCleanRecord = !isViewerMode && Boolean(document.getElementById("cleanRecordToggle")?.checked);
       reelMusicOn = fromViewer ? true : Boolean(document.getElementById("musicToggle").checked);
+
+      document.getElementById("reelPauseBtn").textContent = "⏸";
       document.getElementById("reelMuteBtn").textContent = reelMusicOn ? "🎵" : "🔇";
       document.getElementById("reelCloseBtn").style.display = isViewerMode ? "none" : "inline-block";
       document.getElementById("viewerGate").classList.remove("open");
-      document.getElementById("reelOverlay").classList.add("open");
+      const overlay = document.getElementById("reelOverlay");
+      overlay.classList.toggle("clean-rec", reelCleanRecord);
+      overlay.classList.add("open");
 
-      const slides = buildSlides(cfg);
-      renderProgressBars(slides.length);
+      renderProgressBars(activeSlides.length);
 
-      // فك قفل التشغيل التلقائي للفيديو على الهواتف داخل نفس نقرة المستخدم
-      const firstVideoSlide = slides.find((x) => x.type === "video");
+      const firstVideoSlide = activeSlides.find((x) => x.type === "video");
       if (firstVideoSlide && videoBlobUrl) {
         const vid = document.getElementById("reelVideo");
         vid.muted = true;
@@ -1262,14 +1375,14 @@
 
       if (reelMusicOn) startUpbeatMusic();
       reelSessionId += 1;
-      showReelSlide(slides, 0, reelSessionId);
+      showReelSlide(0, reelSessionId);
     }
 
     function stopReel() {
       reelSessionId += 1;
-      clearTimeout(reelTimer);
-      clearTimeout(reelSeekTimer);
-      cancelAnimationFrame(reelRaf);
+      reelPaused = false;
+      reelCleanRecord = false;
+      clearSlideTimers();
       stopUpbeatMusic();
       const vid = document.getElementById("reelVideo");
       if (vid) {
@@ -1277,11 +1390,12 @@
         vid.pause();
       }
       document.getElementById("reelVideoWrap").classList.remove("visible");
-      document.getElementById("reelOverlay").classList.remove("open");
+      const overlay = document.getElementById("reelOverlay");
+      overlay.classList.remove("open", "clean-rec");
       if (isViewerMode) document.getElementById("viewerGate").classList.add("open");
     }
 
-    // ==================== رسم الصور الـ 3 ====================
+    // ==================== رسم الصور الـ 3 (واقعية 100%) ====================
     function drawRoundRect(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
@@ -1332,7 +1446,7 @@
       ctx.fillStyle = "#fbbf24";
       ctx.fill();
       ctx.fillStyle = "#0f172a";
-      ctx.font = "900 40px Cairo, sans-serif";
+      ctx.font = "900 38px Cairo, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(ctaText, 540, 1130);
@@ -1345,29 +1459,30 @@
     function drawPoster1(cfg) {
       const ctx = document.getElementById("c1").getContext("2d");
       drawBg(ctx, 1080, 1350);
-      drawTopBadge(ctx, "تطبيق خاص بالمقهى التونسي ☕");
+      drawTopBadge(ctx, "CassaCafe • تطبيق حسابات المقاهي ☕");
       ctx.save();
       ctx.direction = "rtl";
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
-      ctx.font = "900 76px Cairo, sans-serif";
-      ctx.fillText("امسك حساب قهوتك", 540, 240);
+      ctx.font = "900 72px Cairo, sans-serif";
+      ctx.fillText("نظّم حسابات قهوتك", 540, 238);
       ctx.fillStyle = "#fef08a";
-      ctx.fillText("من تليفونك فقط", 540, 332);
+      ctx.fillText("من تليفونك فقط", 540, 328);
       ctx.fillStyle = "#ccfbf1";
-      ctx.font = "700 34px Cairo, sans-serif";
-      ctx.fillText("بدون ماكينة كاسة بـ " + ltrCanvas("1 500") + " دينار ولا أوراق", 540, 412);
-      drawRoundRect(ctx, 70, 470, 940, 565, 30);
+      ctx.font = "700 32px Cairo, sans-serif";
+      ctx.fillText("نجهّز التطبيق ليلائم مقهاك من حيث السلع والأسعار", 540, 408);
+
+      drawRoundRect(ctx, 70, 468, 940, 566, 30);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
       const rows = [
-        { ico: "☕", t: "حساب البنّ بالغرام والدوزة أوتوماتيكياً", s: "البداية والباقي ← يخرج عدد القهاوي والمبلغ وحده" },
-        { ico: "📦", t: "مخزون وجرد فعلي وكريدي المزوّدين", s: "شراء بالستيكة والكاجو والكغ وتكلفة تلقائية" },
-        { ico: "🔒", t: "تطبيق خاص للعامل بسريّة تامّة", s: "لا يرى أرباحك ولا أسعار الجملة ولا يغيّر اليومية" },
-        { ico: "💰", t: "ربح الشهر الحقيقي وتسوية العمال", s: "كشف حساب جاهز للواتساب بضغطة زر" },
+        { ico: "📊", t: "حسابات اليومية والربح الصافي", s: "المداخيل ناقص المصاريف والفواتير المدفوعة بوضوح" },
+        { ico: "📦", t: "متابعة المخزون والجرد الفعلي", s: "الكميات المتوفّرة، قيمة البضاعة، وحركة كل مادة" },
+        { ico: "🧾", t: "حسابات الفواتير وكريدي المزوّدين", s: "مشتريات البضاعة، الكراء، الماء والكهرباء، والصيانة" },
+        { ico: "📈", t: "أرشفة الأشهر والرسوم البيانية", s: "مقارنة الأيام والأشهر لمعرفة الفترات الرابحة" },
       ];
       rows.forEach((r, i) => {
-        const y = 505 + i * 130;
+        const y = 502 + i * 130;
         drawRoundRect(ctx, 102, y, 876, 112, 20);
         ctx.fillStyle = "#f0fdfa";
         ctx.fill();
@@ -1376,111 +1491,118 @@
         ctx.stroke();
         ctx.textAlign = "right";
         ctx.fillStyle = "#0f172a";
-        ctx.font = "900 34px Cairo, sans-serif";
+        ctx.font = "900 33px Cairo, sans-serif";
         ctx.fillText(r.ico + "  " + r.t, 948, y + 46);
         ctx.fillStyle = "#475569";
         ctx.font = "700 25px Cairo, sans-serif";
         ctx.fillText(r.s, 948, y + 88);
       });
       ctx.restore();
-      drawCtaAndFooter(ctx, "🎁 جرّبه مجاناً " + ltrCanvas("15") + " يوم في مقهاك", cfg.phone);
+      drawCtaAndFooter(ctx, "🎁 جرّبه مجاناً " + ltrCanvas("14") + " يوماً في مقهاك", cfg.phone);
     }
 
     function drawPoster2(cfg) {
       const ctx = document.getElementById("c2").getContext("2d");
       drawBg(ctx, 1080, 1350);
-      drawTopBadge(ctx, "وداعاً لنقص البنّ والسلعة ⚠️");
+      drawTopBadge(ctx, "وضوح كامل وخصوصية تامّة 🔒");
       ctx.save();
       ctx.direction = "rtl";
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
-      ctx.font = "900 70px Cairo, sans-serif";
-      ctx.fillText("اعرف قدّاش تباعت قهوة", 540, 232);
+      ctx.font = "900 66px Cairo, sans-serif";
+      ctx.fillText("المخزون والفواتير والعمال", 540, 232);
       ctx.fillStyle = "#fef08a";
-      ctx.fillText("بالغرام وبالدقّة", 540, 320);
-      drawRoundRect(ctx, 70, 385, 940, 560, 30);
+      ctx.fillText("كل شيء واضح بالأرقام", 540, 318);
+
+      drawRoundRect(ctx, 70, 382, 940, 565, 30);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
-      drawRoundRect(ctx, 70, 385, 940, 92, 30);
-      ctx.fillStyle = "#ccfbf1";
-      ctx.fill();
-      ctx.fillStyle = "#0f766e";
-      ctx.font = "900 36px Cairo, sans-serif";
-      ctx.fillText("☕ مثال واقعي (دوزة " + ltrCanvas("80") + " / كغ)", 540, 444);
-      [
-        { k: "المستلم في البداية:", v: ltrCanvas("2 000") + " غرام", y: 515 },
-        { k: "الباقي في نهاية الوردية:", v: ltrCanvas("500") + " غرام", y: 615 },
-      ].forEach((ln) => {
-        drawRoundRect(ctx, 108, ln.y, 864, 82, 18);
-        ctx.fillStyle = "#f8fafc";
+
+      const boxes = [
+        {
+          title: "📦 متابعة المخزون وتكلفة البضاعة",
+          desc: "تسجيل الشراء بالجملة أو المفرد، تحديث التكلفة، والجرد الفعلي.",
+          bg: "#f0fdfa",
+          border: "#5eead4",
+          y: 416,
+        },
+        {
+          title: "🧾 المصاريف الشهرية وكريدي المزوّدين",
+          desc: "تتبّع الفواتير المدفوعة والكريدي غير الخالص حتى تمام الدفع.",
+          bg: "#f8fafc",
+          border: "#cbd5e1",
+          y: 582,
+        },
+        {
+          title: "🔒 خصوصية تامّة وفضاء مستقلّ للعامل",
+          desc: "حساباتك معزولة عليك وحدك، والعامل لا يرى أرباحك ولا أسعار الشراء.",
+          bg: "#fffbeb",
+          border: "#fcd34d",
+          y: 748,
+        },
+      ];
+
+      boxes.forEach((b) => {
+        drawRoundRect(ctx, 104, b.y, 872, 142, 22);
+        ctx.fillStyle = b.bg;
         ctx.fill();
-        ctx.strokeStyle = "#e2e8f0";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = b.border;
+        ctx.lineWidth = 2.5;
         ctx.stroke();
         ctx.textAlign = "right";
-        ctx.fillStyle = "#334155";
-        ctx.font = "800 33px Cairo, sans-serif";
-        ctx.fillText(ln.k, 940, ln.y + 52);
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#0f766e";
-        ctx.font = "900 36px Cairo, sans-serif";
-        ctx.fillText(ln.v, 140, ln.y + 52);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "900 32px Cairo, sans-serif";
+        ctx.fillText(b.title, 946, b.y + 48);
+        ctx.fillStyle = "#475569";
+        ctx.font = "700 25px Cairo, sans-serif";
+        ctx.fillText(b.desc, 946, b.y + 98);
       });
-      drawRoundRect(ctx, 108, 725, 864, 188, 22);
-      ctx.fillStyle = "#dcfce7";
-      ctx.fill();
-      ctx.strokeStyle = "#22c55e";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#166534";
-      ctx.font = "900 38px Cairo, sans-serif";
-      ctx.fillText("المستهلك: " + ltrCanvas("1 500") + " غ   ←   " + ltrCanvas("120") + " قهوة", 540, 795);
-      ctx.fillStyle = "#0f172a";
-      ctx.font = "900 44px Cairo, sans-serif";
-      ctx.fillText("الصندوق المطلوب: " + ltrCanvas("192 000") + " مي", 540, 868);
+
       ctx.restore();
-      drawCtaAndFooter(ctx, "📩 ابعث ميساج لتجربة " + ltrCanvas("15") + " يوم بلاش", cfg.phone);
+      drawCtaAndFooter(ctx, "📩 راسلنا لتجربة " + ltrCanvas("14") + " يوماً مجاناً", cfg.phone);
     }
 
     function drawPoster3(cfg) {
       const ctx = document.getElementById("c3").getContext("2d");
       drawBg(ctx, 1080, 1350);
-      drawTopBadge(ctx, "عرض خاص لأصحاب المقاهي 🇹🇳");
+      drawTopBadge(ctx, "مجهّز حسب سلع مقهاك 🇹🇳");
       ctx.save();
       ctx.direction = "rtl";
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
-      ctx.font = "900 68px Cairo, sans-serif";
-      ctx.fillText("ثمن قهوة واحدة في اليوم", 540, 232);
+      ctx.font = "900 64px Cairo, sans-serif";
+      ctx.fillText("نجهّز التطبيق ليلائم مقهاك", 540, 232);
       ctx.fillStyle = "#fef08a";
-      ctx.font = "900 62px Cairo, sans-serif";
-      ctx.fillText("يرتّحلك راسك الشهر كامل", 540, 318);
-      drawRoundRect(ctx, 80, 395, 920, 545, 30);
+      ctx.font = "900 58px Cairo, sans-serif";
+      ctx.fillText("من حيث السلع والأسعار", 540, 316);
+
+      drawRoundRect(ctx, 80, 392, 920, 550, 30);
       ctx.fillStyle = "#fffbeb";
       ctx.fill();
       ctx.strokeStyle = "#fbbf24";
       ctx.lineWidth = 6;
       ctx.stroke();
+
       ctx.fillStyle = "#b45309";
-      ctx.font = "900 38px Cairo, sans-serif";
-      ctx.fillText("★ الاشتراك الشهري الشامل", 540, 466);
+      ctx.font = "900 36px Cairo, sans-serif";
+      ctx.fillText("★ الاشتراك الشهري الشامل", 540, 462);
       ctx.fillStyle = "#0f766e";
-      ctx.font = "900 84px Cairo, sans-serif";
-      ctx.fillText(ltrCanvas(cfg.price) + " دينار / شهر", 540, 566);
+      ctx.font = "900 82px Cairo, sans-serif";
+      ctx.fillText(ltrCanvas(cfg.price) + " دينار / شهر", 540, 560);
       ctx.fillStyle = "#fde68a";
-      ctx.fillRect(140, 616, 800, 3);
+      ctx.fillRect(140, 610, 800, 3);
+
       ctx.textAlign = "right";
       ctx.fillStyle = "#1e293b";
-      ctx.font = "800 31px Cairo, sans-serif";
+      ctx.font = "800 30px Cairo, sans-serif";
       [
-        "✓  كاسة المالك والعامل + حساب البنّ بالغرام والدوزة",
-        "✓  المخزن، الشراء بالجملة والمفرد، وجرد فعلي سريع",
-        "✓  ربح الشهر الحقيقي + المصاريف القارّة وكريدي المزوّد",
-        "✓  تسوية أجور العمال وإرسال الكشف على واتساب",
-      ].forEach((p, idx) => ctx.fillText(p, 945, 682 + idx * 66));
+        "✓  تجهيز سلع مقهاك وأسعارها ونمط عملك مجاناً",
+        "✓  حسابات اليومية، المخزون، الفواتير، وكريدي المزوّدين",
+        "✓  استخراج الربح الصافي وأرشفة الأشهر بالرسوم البيانية",
+        "✓  تسوية حسابات العمال (إن وُجدوا) مع كشف واتساب",
+      ].forEach((p, idx) => ctx.fillText(p, 945, 676 + idx * 65));
       ctx.restore();
-      drawCtaAndFooter(ctx, "🎁 " + ltrCanvas("15") + " يوم تجربة مجانية قبل أي دفع", cfg.phone);
+      drawCtaAndFooter(ctx, "🎁 " + ltrCanvas("14") + " يوماً تجربة مجانية قبل أي دفع", cfg.phone);
     }
 
     async function renderAllPosters(notify) {
