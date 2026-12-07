@@ -37,16 +37,15 @@
     h1 { margin: 0 0 6px; font-size: 1.18rem; color: #0f766e; }
     .muted { color: #64748b; font-size: 0.83rem; margin: 0; line-height: 1.5; }
     label { display: block; font-size: 0.82rem; font-weight: 800; margin: 10px 0 4px; color: #334155; }
-    input[type="tel"], input[type="number"] {
+    input[type="tel"] {
       width: 100%;
       padding: 10px 12px;
       border: 1.5px solid #cbd5e1;
       border-radius: 10px;
       font-family: inherit;
-      font-size: 0.95rem;
-      font-weight: 700;
+      font-size: 0.98rem;
+      font-weight: 800;
     }
-    .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
     .speed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 10px; }
     .speed-btn {
       padding: 9px 8px;
@@ -522,21 +521,13 @@
   <div id="editorWrap" class="wrap">
     <div class="card">
       <h1>📢 صانع الفيديو المفصّل والصور — CassaCafe</h1>
-      <p class="muted">أدخل رقمك وسعر الاشتراك، واختر تسجيل الشاشة لعرض مقاطع نظيفة ومضبوطة بالثانية أو شغّل العرض التفاعلي المدمج.</p>
+      <p class="muted">أدخل رقم الواتساب، واختر تسجيل الشاشة لعرض مقاطع نظيفة ومضبوطة بالثانية بدون إظهار السعر لجذب التواصل.</p>
 
-      <div class="grid2">
-        <div>
-          <label>رقم الواتساب / الهاتف</label>
-          <input id="phoneInput" type="tel" class="ltr" value="22 151 982" oninput="onInputsChange()" placeholder="مثلاً: 22 151 982" />
-        </div>
-        <div>
-          <label>الاشتراك الشهري (د/شهر)</label>
-          <input id="priceInput" type="number" class="ltr" value="35" oninput="onInputsChange()" />
-        </div>
-      </div>
+      <label>رقم الواتساب / الهاتف</label>
+      <input id="phoneInput" type="tel" class="ltr" value="22 151 982" oninput="onInputsChange()" placeholder="مثلاً: 22 151 982" />
 
       <button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="renderAllPosters(true)">
-        🔄 حفظ وتحديث البيانات
+        🔄 حفظ وتحديث الرقم
       </button>
     </div>
 
@@ -614,7 +605,7 @@
       </div>
     </div>
 
-    <!-- قسم الصور الـ 3 -->
+    <!-- قسم الصور الـ 3 (بدون أي سعر) -->
     <div id="sectionPosters" style="display:none;">
       <div class="card poster-box">
         <h3>1. الصورة الرئيسية (الحسابات والربح الصافي)</h3>
@@ -622,12 +613,12 @@
         <button type="button" class="btn btn-gold" onclick="downloadCanvas('c1', 'cassacafe-main.png')">⬇️ تحميل الصورة 1 (PNG)</button>
       </div>
       <div class="card poster-box">
-        <h3>2. صورة المخزون والفواتير والخصوصية</h3>
+        <h3>2. صورة المخزون والفواتير والعمال</h3>
         <canvas id="c2" width="1080" height="1350"></canvas>
         <button type="button" class="btn btn-gold" onclick="downloadCanvas('c2', 'cassacafe-stock-invoices.png')">⬇️ تحميل الصورة 2 (PNG)</button>
       </div>
       <div class="card poster-box">
-        <h3>3. صورة التجهيز حسب السلع والتجربة المجانية</h3>
+        <h3>3. صورة التجهيز حسب السلع والتجربة المجانية (بدون سعر)</h3>
         <canvas id="c3" width="1080" height="1350"></canvas>
         <button type="button" class="btn btn-gold" onclick="downloadCanvas('c3', 'cassacafe-custom-trial.png')">⬇️ تحميل الصورة 3 (PNG)</button>
       </div>
@@ -686,78 +677,75 @@
     const params = new URLSearchParams(window.location.search);
     const isViewerMode = params.get("view") === "1";
     const LS_PHONE = "cc_ad_maker_phone";
-    const LS_PRICE = "cc_ad_maker_price";
 
-    // 8 مقاطع مضبوطة بدقّة الثانية من تسجيلك (بلا وميض سالب ولا تداخل نوافذ ولا بريد إلكتروني)
-    // الترقيم (1 • 2 • ...) يُضاف تلقائياً لمنع أي قفز في الأرقام
     const REAL_VIDEO_CLIPS = [
       {
         pillBase: "الكاسة وتفصيل المبيعات ☕",
         title: "صافي الكاسة وتفصيل المشروبات والقهوة",
         caption: "تسجيل المبيعات والمواد المباشرة وملخّص الأصناف تلقائياً",
-        start: 93.0,   // 01:33
-        end: 100.5,    // 01:40.5
+        start: 93.0,
+        end: 100.5,
         rate: 1.25,
       },
       {
         pillBase: "المصاريف اليومية بالضغط 💸",
         title: "سجّل مصاريفك اليومية في ثوانٍ",
         caption: "سكر، حليب، ماء، نعناع، ليمون، ثلج، غاز... بضغطة زر",
-        start: 120.0,  // 02:00
-        end: 125.5,    // 02:05.5
+        start: 120.0,
+        end: 125.5,
         rate: 1.15,
       },
       {
         pillBase: "الربح الصافي الشهري 💰",
         title: "صافي ربح الشهر يتحدّث فوراً",
         caption: "المداخيل ناقص المصاريف والفواتير المدفوعة بالملّيم",
-        start: 146.1,  // 02:26.1 — مباشرةً بعد التحديث الموجب (303 379 مي) بدون وميض السالب
-        end: 148.6,    // 02:28.6
+        start: 146.1,
+        end: 148.6,
         rate: 0.72,
       },
       {
         pillBase: "سجلّ اليوميات وتفاصيلها 📅",
         title: "كل يومية معتمدة ومفصّلة سلعة بسلعة",
         caption: "مراجعة سهلة لكل يوم من الشهر في أي وقت",
-        start: 149.2,  // 02:29.2 — يبدأ مباشرةً من قائمة اليوميات المعتمدة
-        end: 154.6,    // 02:34.6
+        start: 149.2,
+        end: 154.6,
         rate: 1.05,
       },
       {
         pillBase: "فواتير ومصاريف الشهر 🧾",
         title: "4 فئات واضحة + ملخّص المصاريف",
         caption: "استهلاكية، كراء واشتراكات، ماء وكهرباء، وصيانة ومعدات",
-        start: 156.0,  // 02:36.0
-        end: 160.5,    // 02:40.5
+        start: 156.0,
+        end: 160.5,
         rate: 1.0,
       },
       {
         pillBase: "متابعة المخزون والتكلفة 📦",
         title: "تعديل الكميات ومتابعة تكلفة البضاعة",
         caption: "التكلفة بالوحدة وبالكيلو واضحة ومحدّثة تلقائياً",
-        start: 241.2,  // 04:01.2 — نافذة التعديل النظيفة دون أرصدة سالبة
-        end: 244.4,    // 04:04.4
+        start: 241.2,
+        end: 244.4,
         rate: 1.0,
       },
       {
         pillBase: "ضبط إعدادات القهوة والكوب ⚙️",
         title: "ضبط الدوزة وثمن القهوة والكوب الورقي",
         caption: "مرونة كاملة حسب طريقة عمل مقهاك",
-        start: 255.2,  // 04:15.2 — يبدأ مباشرةً على الإعدادات بلا بقايا نافذة المخزون
-        end: 264.0,    // 04:24.0
+        start: 255.2,
+        end: 264.0,
         rate: 1.45,
       },
       {
         pillBase: "تجهيز التطبيق حسب سلعك 🥤",
         title: "نجهّز التطبيق ليلائم سلع مقهاك",
         caption: "إضافة السلع بالمفرد أو بالعبوة (ستيكة، كاجو، صندوق...)",
-        start: 308.8,  // 05:08.8
-        end: 311.6,    // 05:11.6
+        start: 308.8,
+        end: 311.6,
         rate: 0.8,
       },
     ];
 
-    let paceMode = "normal"; // 'normal' (~38s Reels) | 'detailed' (~49s WhatsApp)
+    let paceMode = "normal";
     let videoBlobUrl = "";
     let loadedVideoDuration = 0;
 
@@ -805,15 +793,13 @@
 
     function getCfg() {
       const phone = (document.getElementById("phoneInput").value || "").trim() || "22 151 982";
-      const price = (document.getElementById("priceInput").value || "35").trim();
-      return { phone, price, waUrl: buildWhatsAppUrl(phone) };
+      return { phone, waUrl: buildWhatsAppUrl(phone) };
     }
 
     function saveInputsToStorage() {
       if (isViewerMode) return;
       try {
         localStorage.setItem(LS_PHONE, (document.getElementById("phoneInput").value || "").trim());
-        localStorage.setItem(LS_PRICE, (document.getElementById("priceInput").value || "").trim());
       } catch (e) {}
     }
 
@@ -838,13 +824,9 @@
     function updatePlayBtnText() {
       const btn = document.getElementById("playMainBtn");
       if (!btn) return;
-      const slides = buildSlides(getCfg());
+      const slides = buildSlides();
       const sec = estimateTotalSeconds(slides);
-      if (videoBlobUrl) {
-        btn.textContent = "▶ تشغيل الفيديو الحقيقي (" + sec + " ثانية)";
-      } else {
-        btn.textContent = "▶ تشغيل العرض التفاعلي (" + sec + " ثانية)";
-      }
+      btn.textContent = (videoBlobUrl ? "▶ تشغيل الفيديو الحقيقي (" : "▶ تشغيل العرض التفاعلي (") + sec + " ثانية)";
     }
 
     function setPaceMode(mode) {
@@ -874,7 +856,6 @@
       if (t === "posters") renderAllPosters(false);
     }
 
-    // ==================== تحميل ملف الفيديو من هاتف المستخدم ====================
     function onVideoFileChange(inputEl) {
       const file = inputEl.files && inputEl.files[0];
       if (!file) return;
@@ -924,10 +905,10 @@
       saveInputsToStorage();
       const cfg = getCfg();
       const base = window.location.origin + window.location.pathname;
-      const url = base + "?view=1&p=" + encodeURIComponent(cfg.phone) + "&price=" + encodeURIComponent(cfg.price);
+      const url = base + "?view=1&p=" + encodeURIComponent(cfg.phone);
       try {
         await navigator.clipboard.writeText(url);
-        showToast("✓ تم نسخ رابط العرض التفاعلي");
+        showToast("✓ تم نسخ رابط العرض التفاعلي (بدون سعر)");
       } catch (e) {
         prompt("انسخ رابط العرض:", url);
       }
@@ -1069,7 +1050,7 @@
       );
     }
 
-    // ==================== محرّك موسيقى كوردات هادئة وناعمة (بدل صوت 8-bit) ====================
+    // ==================== محرّك الموسيقى الهادئة ====================
     let audioCtx = null;
     let masterGain = null;
     let musicTimer = null;
@@ -1117,7 +1098,6 @@
     function startAmbientMusic() {
       stopAmbientMusic();
       if (!reelMusicOn || reelPaused || !initAudioEngine()) return;
-      // كوردات دافئة وهادئة (Cmaj7 - G6 - Am7 - Fmaj7)
       const chords = [
         [130.81, 261.63, 329.63, 392.00, 493.88],
         [196.00, 246.94, 293.66, 329.63, 392.00],
@@ -1148,7 +1128,6 @@
       else stopAmbientMusic();
     }
 
-    // ==================== ملء الشاشة التلقائي ====================
     function enterFullscreenSafe() {
       try {
         const el = document.documentElement;
@@ -1172,7 +1151,7 @@
       } catch (e) {}
     }
 
-    // ==================== محرّك العرض (بترقيم تلقائي + انتقال خالٍ من الوميض) ====================
+    // ==================== محرّك العرض (بدون سعر نهائياً) ====================
     let reelTimer = null;
     let reelSeekTimer = null;
     let reelRaf = null;
@@ -1195,7 +1174,7 @@
       });
     }
 
-    function buildSlides(cfg) {
+    function buildSlides() {
       const hasRealVideo = Boolean(videoBlobUrl && !isViewerMode);
       const isFast = paceMode === "normal";
       const durMult = isFast ? 0.78 : 1.0;
@@ -1255,14 +1234,14 @@
           },
           {
             type: "card",
-            dur: Math.round(4600 * durMult),
+            dur: Math.round(4800 * durMult),
             pill: "عرض التجربة 🎁",
             title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
-            sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك سلع مقهاك مجاناً.",
+            sub: "نجهّز لك سلع وأسعار مقهاك بالكامل مجاناً قبل أي التزام.",
             card: [
-              "✅ يعمل سواء كنت تعمل بمفردك أو مع عمّال",
-              "🔒 فضاء مستقلّ للعامل لا يرى فيه أرباحك ولا أسعار الشراء",
-              "📲 راسلنا على واتساب لتبدأ اليوم",
+              "👷 العامل يسجّل ورديتو ويبعث اليومية — بلا ما يشوف أرباحك",
+              "📱 المالك يراجع ويعتمد اليومية ويتابع كل حساباتو من هاتفه",
+              "📲 راسلنا على واتساب لتبدأ التجربة اليوم",
             ],
           },
         ]);
@@ -1322,13 +1301,13 @@
         },
         {
           type: "card",
-          dur: Math.round(4600 * durMult),
-          pillBase: "خصوصية وحسابات العمال 🔒",
-          title: "معطياتك معزولة عليك وحدك",
+          dur: Math.round(4800 * durMult),
+          pillBase: "من العامل إلى المالك بسريّة 🔒",
+          title: "فضاء مستقل للعامل وحسابات معزولة للمالك",
           sub: "سواء كنت تعمل بمفردك أو مع عمّال.",
           card: [
-            "🔒 لا أحد يطّلع على مداخيلك أو أرباحك غيرك",
-            "👷 فضاء خاص للعامل لا يرى فيه أرباحك ولا أسعار الشراء",
+            "1️⃣ العامل يسجّل ورديتو ويبعث اليومية بلا ما يشوف أرباحك ولا أسعار الشراء",
+            "2️⃣ المالك يراجع ويعتمد اليومية ويتابع الربح والمخزون من هاتفه",
             "🧾 تسوية ذمّة العامل وإرسال الكشف عبر واتساب",
           ],
         },
@@ -1337,10 +1316,10 @@
           dur: Math.round(5000 * durMult),
           pill: "عرض التجربة 🎁",
           title: ltrHtml("14") + " يوماً مجاناً في مقهاك!",
-          sub: "ثم " + ltrHtml(cfg.price) + " دينار/شهر • نجهّز لك سلع مقهاك مجاناً.",
+          sub: "نجهّز لك سلع وأسعار مقهاك بالكامل مجاناً قبل أي التزام.",
           card: [
             "✅ إعداد السلع والأسعار ونمط العمل معك خطوة بخطوة",
-            "📲 راسلنا على واتساب لتبدأ التجربة اليوم",
+            "📲 راسلنا على واتساب للاستفسار وبداية التجربة اليوم",
           ],
         },
       ]);
@@ -1440,7 +1419,6 @@
       if (reelCleanRecord || !activeSlides.length) return;
       const rect = ev.currentTarget.getBoundingClientRect();
       const relX = (ev.clientX - rect.left) / rect.width;
-      // في الواجهة العربية RTL: اليسار ينتقل للشريحة التالية واليمين يرجع للسابقة
       if (relX < 0.35 && currentSlideIdx < activeSlides.length - 1) {
         reelPaused = false;
         document.getElementById("reelPauseBtn").textContent = "⏸";
@@ -1522,7 +1500,6 @@
         if (Math.abs(vid.currentTime - s.start) < 0.15) {
           startWhenReady();
         } else {
-          // إخفاء الإطار القديم أثناء الانتقال حتى لا يظهر أي وميض من المقطع السابق
           vid.classList.add("seeking");
           vid.pause();
           vid.onseeked = startWhenReady;
@@ -1575,7 +1552,7 @@
       saveInputsToStorage();
       const cfg = getCfg();
       syncWaButtons(cfg);
-      activeSlides = buildSlides(cfg);
+      activeSlides = buildSlides();
       reelPaused = false;
       reelCleanRecord = !isViewerMode && Boolean(document.getElementById("cleanRecordToggle")?.checked);
       reelMusicOn = fromViewer ? true : Boolean(document.getElementById("musicToggle")?.checked);
@@ -1588,7 +1565,6 @@
       const wantFs = !isViewerMode && Boolean(document.getElementById("fullscreenToggle")?.checked);
       if (wantFs) enterFullscreenSafe();
 
-      // فك قفل الفيديو داخل نقرة المستخدم المباشرة
       const firstVideoSlide = activeSlides.find((x) => x.type === "video");
       if (firstVideoSlide && videoBlobUrl) {
         const vid = document.getElementById("reelVideo");
@@ -1659,7 +1635,7 @@
       if (isViewerMode) document.getElementById("viewerGate").classList.add("open");
     }
 
-    // ==================== رسم الصور الـ 3 (واقعية 100%) ====================
+    // ==================== رسم الصور الـ 3 (بدون أي سعر) ====================
     function drawRoundRect(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
@@ -1768,13 +1744,13 @@
     function drawPoster2(cfg) {
       const ctx = document.getElementById("c2").getContext("2d");
       drawBg(ctx, 1080, 1350);
-      drawTopBadge(ctx, "وضوح كامل وخصوصية تامّة 🔒");
+      drawTopBadge(ctx, "من العامل إلى المالك بسريّة 🔒");
       ctx.save();
       ctx.direction = "rtl";
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
       ctx.font = "900 66px Cairo, sans-serif";
-      ctx.fillText("المخزون والفواتير والعمال", 540, 232);
+      ctx.fillText("تنظيم واضح بين العامل والمالك", 540, 232);
       ctx.fillStyle = "#fef08a";
       ctx.fillText("كل شيء واضح بالأرقام", 540, 318);
 
@@ -1784,22 +1760,22 @@
 
       const boxes = [
         {
-          title: "📦 متابعة المخزون وتكلفة البضاعة",
-          desc: "تسجيل الشراء بالجملة أو المفرد، تحديث التكلفة، والجرد الفعلي.",
+          title: "1️⃣ العامل يسجّل ورديتو ويبعث اليومية",
+          desc: "فضاء مستقلّ لا يرى فيه أرباحك ولا أسعار الشراء ولا يغيّر اليومية بعد إرسالها.",
           bg: "#f0fdfa",
           border: "#5eead4",
           y: 416,
         },
         {
-          title: "🧾 المصاريف الشهرية وكريدي المزوّدين",
-          desc: "تتبّع الفواتير المدفوعة والكريدي غير الخالص حتى تمام الدفع.",
+          title: "2️⃣ المالك يراجع ويعتمد من هاتفه",
+          desc: "متابعة المخزون، الفواتير، كريدي المزوّدين، والربح الصافي بالملّيم.",
           bg: "#f8fafc",
           border: "#cbd5e1",
           y: 582,
         },
         {
-          title: "🔒 خصوصية تامّة وفضاء مستقلّ للعامل",
-          desc: "حساباتك معزولة عليك وحدك، والعامل لا يرى أرباحك ولا أسعار الشراء.",
+          title: "🔒 خصوصية تامّة وتسوية حساب العامل",
+          desc: "حساباتك معزولة عليك وحدك، مع كشف تسوية جاهز للواتساب بضغطة زر.",
           bg: "#fffbeb",
           border: "#fcd34d",
           y: 748,
@@ -1815,10 +1791,10 @@
         ctx.stroke();
         ctx.textAlign = "right";
         ctx.fillStyle = "#0f172a";
-        ctx.font = "900 32px Cairo, sans-serif";
+        ctx.font = "900 31px Cairo, sans-serif";
         ctx.fillText(b.title, 946, b.y + 48);
         ctx.fillStyle = "#475569";
-        ctx.font = "700 25px Cairo, sans-serif";
+        ctx.font = "700 24px Cairo, sans-serif";
         ctx.fillText(b.desc, 946, b.y + 98);
       });
 
@@ -1837,7 +1813,7 @@
       ctx.font = "900 64px Cairo, sans-serif";
       ctx.fillText("نجهّز التطبيق ليلائم مقهاك", 540, 232);
       ctx.fillStyle = "#fef08a";
-      ctx.font = "900 58px Cairo, sans-serif";
+      ctx.font = "900 56px Cairo, sans-serif";
       ctx.fillText("من حيث السلع والأسعار", 540, 316);
 
       drawRoundRect(ctx, 80, 392, 920, 550, 30);
@@ -1849,10 +1825,10 @@
 
       ctx.fillStyle = "#b45309";
       ctx.font = "900 36px Cairo, sans-serif";
-      ctx.fillText("★ الاشتراك الشهري الشامل", 540, 462);
+      ctx.fillText("🎁 تجربة كاملة في مقهاك قبل أي التزام", 540, 462);
       ctx.fillStyle = "#0f766e";
-      ctx.font = "900 82px Cairo, sans-serif";
-      ctx.fillText(ltrCanvas(cfg.price) + " دينار / شهر", 540, 560);
+      ctx.font = "900 78px Cairo, sans-serif";
+      ctx.fillText(ltrCanvas("14") + " يوماً مجاناً", 540, 560);
       ctx.fillStyle = "#fde68a";
       ctx.fillRect(140, 610, 800, 3);
 
@@ -1863,10 +1839,10 @@
         "✓  تجهيز سلع مقهاك وأسعارها ونمط عملك مجاناً",
         "✓  حسابات اليومية، المخزون، الفواتير، وكريدي المزوّدين",
         "✓  استخراج الربح الصافي وأرشفة الأشهر بالرسوم البيانية",
-        "✓  تسوية حسابات العمال (إن وُجدوا) مع كشف واتساب",
+        "✓  تنظيم العمل بين العامل والمالك بسريّة تامّة",
       ].forEach((p, idx) => ctx.fillText(p, 945, 676 + idx * 65));
       ctx.restore();
-      drawCtaAndFooter(ctx, "🎁 " + ltrCanvas("14") + " يوماً تجربة مجانية قبل أي دفع", cfg.phone);
+      drawCtaAndFooter(ctx, "💬 راسلنا على واتساب لتبدأ التجربة اليوم", cfg.phone);
     }
 
     async function renderAllPosters(notify) {
@@ -1874,7 +1850,7 @@
       const cfg = getCfg();
       syncWaButtons(cfg);
       updatePlayBtnText();
-      if (notify) showToast("✓ تم حفظ رقمك وسعر الاشتراك");
+      if (notify) showToast("✓ تم حفظ رقم الواتساب وتحديث العرض والصور");
       if (isViewerMode) return;
       try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
       drawPoster1(cfg);
@@ -1901,13 +1877,10 @@
     window.addEventListener("load", () => {
       try {
         const savedPhone = localStorage.getItem(LS_PHONE);
-        const savedPrice = localStorage.getItem(LS_PRICE);
         if (savedPhone) document.getElementById("phoneInput").value = savedPhone;
-        if (savedPrice) document.getElementById("priceInput").value = savedPrice;
       } catch (e) {}
 
       if (params.get("p")) document.getElementById("phoneInput").value = params.get("p");
-      if (params.get("price")) document.getElementById("priceInput").value = params.get("price");
 
       syncWaButtons(getCfg());
       updatePlayBtnText();
