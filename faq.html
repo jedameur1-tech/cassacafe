@@ -1,0 +1,947 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CassaCafe | دليل التطبيق: كيفاش يخدم، الأنماط، والإضافة الفعلية للمقهى</title>
+  <meta name="description" content="دليل عملي لتطبيق CassaCafe يشرح طريقة العمل الفعلية، أنماط الورديات والأجور، إدارة المخزن وذمّة العمال، والإضافة الحقيقية التي يقدّمها لتسيير المقهى." />
+
+  <!-- Google Fonts: Cairo (Headings) & Tajawal (Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              teal: '#0B4F4A',
+              emerald: '#136B63',
+              gold: '#E0B85C',
+              goldDark: '#C99E3D',
+              surface: '#F4F7F6',
+              slate: '#102A27',
+              wa: '#25D366',
+              waDark: '#1DA851'
+            }
+          },
+          fontFamily: {
+            heading: ['Cairo', 'sans-serif'],
+            body: ['Tajawal', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 12px 32px -12px rgba(11, 79, 74, 0.14)',
+            card: '0 4px 16px -4px rgba(11, 79, 74, 0.08)',
+            gold: '0 8px 24px -6px rgba(224, 184, 92, 0.48)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Tajawal', sans-serif;
+      background-color: #F4F7F6;
+      color: #102A27;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, button, .font-heading {
+      font-family: 'Cairo', sans-serif;
+    }
+
+    /* Deep teal-to-emerald brand gradient */
+    .hero-gradient {
+      background: linear-gradient(155deg, #073834 0%, #0B4F4A 48%, #136B63 100%);
+    }
+
+    /* Smooth accordion transition */
+    .accordion-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .accordion-item.is-open .accordion-content {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+    .accordion-chevron {
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .accordion-item.is-open .accordion-chevron {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-brand-gold/30 selection:text-brand-teal pb-28 sm:pb-24">
+
+  <!-- ==================== HERO SECTION ==================== -->
+  <header class="hero-gradient relative overflow-hidden text-white pt-8 pb-16 sm:pt-12 sm:pb-20 px-4 border-b-4 border-brand-gold/75">
+    <!-- Subtle Coffee Leaf & Cup SVG Accents -->
+    <svg class="pointer-events-none absolute -top-10 -left-10 w-56 h-56 text-brand-gold/10" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+      <circle cx="100" cy="100" r="82" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6" />
+      <path d="M55 135C75 95 110 70 155 58C145 105 115 135 55 135Z" stroke="currentColor" stroke-width="2" />
+      <path d="M55 135L135 72" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+    </svg>
+    <svg class="pointer-events-none absolute -bottom-14 -right-10 w-64 h-64 text-white/5" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+      <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="2" />
+      <path d="M62 85H130V112C130 130 116 144 98 144H94C76 144 62 130 62 112V85Z" stroke="#E0B85C" stroke-opacity="0.3" stroke-width="2" />
+      <path d="M130 94H142C150 94 156 100 156 108C156 116 150 122 142 122H130" stroke="#E0B85C" stroke-opacity="0.3" stroke-width="2" />
+    </svg>
+
+    <div class="relative z-10 max-w-3xl mx-auto text-center">
+      <!-- Brand Logo Mark: White Coffee Cup + Gold Steam beside CassaCafe -->
+      <div class="inline-flex items-center gap-3 mb-5">
+        <div class="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-sm border border-brand-gold/35 flex items-center justify-center shadow-md">
+          <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" aria-label="شعار CassaCafe">
+            <path d="M16 14C16 11.5 18 11 18 8.5" stroke="#E0B85C" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M22.5 13C22.5 10 24.5 9.5 24.5 6.5" stroke="#E0B85C" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M29 14C29 11.5 31 11 31 8.5" stroke="#E0B85C" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M10 19H34V27C34 32.5228 29.5228 37 24 37H20C14.4772 37 10 32.5228 10 27V19Z" fill="#FFFFFF" />
+            <path d="M34 21.5H37.5C39.9853 21.5 42 23.5147 42 26C42 28.4853 39.9853 30.5 37.5 30.5H34" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+            <path d="M8 41H36" stroke="#E0B85C" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+        </div>
+        <span class="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight text-white">CassaCafe</span>
+      </div>
+
+      <!-- Subtle Pill Badge -->
+      <div class="mb-4">
+        <span class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-brand-gold/15 border border-brand-gold/45 text-brand-gold font-heading font-bold text-xs sm:text-sm">
+          <span>📋</span>
+          <span>دليل عملي من داخل التطبيق — لأصحاب المقاهي في تونس</span>
+        </span>
+      </div>
+
+      <!-- Main Headline -->
+      <h1 class="font-heading font-extrabold text-2xl sm:text-4xl leading-snug sm:leading-tight text-white mb-4">
+        كيفاش يخدم <span class="text-brand-gold">CassaCafe</span> في مقهاك؟
+      </h1>
+
+      <!-- Subtitle -->
+      <p class="text-white/90 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto mb-8 font-medium">
+        هنا تلقى الشرح الواقعي لطريقة عمل التطبيق، أنماط الورديات والأدوار الموجودة فيه، وشنوّة الإضافة الفعلية اللي يزيدها لتنظيم الكاسة، المخزن، وذمّة العمال.
+      </p>
+
+      <!-- Hero CTA Buttons -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+        <a
+          href="https://wa.me/21622151982?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D9%86%D8%AD%D8%A8%20%D9%86%D8%AC%D8%B1%D9%91%D8%A8%20CassaCafe%20%D9%84%D9%82%D9%87%D9%88%D8%AA%D9%8A%20(14%20%D9%8A%D9%88%D9%85%20%D9%85%D8%AC%D8%A7%D9%86%D8%A7%D9%8B)."
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-brand-gold hover:bg-brand-goldDark text-brand-teal font-heading font-extrabold text-base shadow-gold transition-all active:scale-[0.98]"
+        >
+          <svg class="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12.031 2C6.504 2 2.008 6.495 2.008 12.022c0 1.766.461 3.49 1.337 5.011L2 22l5.106-1.339a9.978 9.978 0 0 0 4.925 1.298h.004c5.526 0 10.022-4.496 10.022-10.022C22.057 6.495 17.558 2 12.031 2zm5.845 14.178c-.246.693-1.434 1.326-1.979 1.409-.513.077-1.178.109-1.901-.121-.44-.14-1.007-.326-1.734-.64-3.052-1.318-5.045-4.413-5.197-4.616-.152-.203-1.241-1.651-1.241-3.15 0-1.499.785-2.236 1.064-2.541.279-.304.609-.38.812-.38.203 0 .406.002.584.011.187.009.438-.071.685.524.254.61.863 2.108.939 2.261.076.152.127.33.025.533-.101.203-.152.33-.304.508-.152.178-.32.397-.457.533-.152.152-.31.317-.133.621.178.304.789 1.302 1.694 2.109 1.164 1.038 2.145 1.36 2.45 1.512.304.152.482.127.66-.076.178-.203.761-.888.964-1.193.203-.304.406-.254.685-.152.279.101 1.776.838 2.081.99.304.152.507.228.583.355.076.127.076.736-.17 1.429z"/>
+          </svg>
+          <span>تواصل على واتساب — <span dir="ltr">22151982</span></span>
+        </a>
+
+        <a
+          href="#modes"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/25 text-white font-heading font-bold text-base backdrop-blur-sm transition-all active:scale-[0.98]"
+        >
+          <span>شوف الأنماط وطريقة العمل</span>
+          <span aria-hidden="true">↓</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-3xl mx-auto px-4 -mt-7 relative z-20 space-y-8 sm:space-y-10">
+
+    <!-- ==================== SECTION 1: HOW IT ACTUALLY WORKS ==================== -->
+    <section id="how-it-works" aria-labelledby="steps-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10">
+      <div class="text-center mb-6">
+        <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
+          دورة العمل اليومية
+        </span>
+        <h2 id="steps-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
+          كيفاش يخدم التطبيق من الصباح لآخر النهار؟
+        </h2>
+        <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Step 1 -->
+        <div class="rounded-2xl bg-brand-surface p-5 border border-brand-teal/10 flex flex-col items-start">
+          <div class="flex items-center gap-3 mb-2.5">
+            <div class="w-9 h-9 rounded-xl bg-brand-teal text-brand-gold font-heading font-extrabold text-base flex items-center justify-center shrink-0">
+              1
+            </div>
+            <h3 class="font-heading font-bold text-base text-brand-teal leading-snug">
+              ضبط السلع والأسعار والأجور مرّة وحدة
+            </h3>
+          </div>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            من قسم <strong>الإعدادات</strong>، تحطّ قائمة السلع وأسعارها بالمليم (إكسبراس، ديريكت، قازوز، عصير، قوبلي، كايك...) وأجر العامل حسب نمط الشغل. وبالنسبة للقهوة، تحطّ فقط قدّاش الكيلو يخرّج من قهوة حسب دوزة مقهاك، والتطبيق يتولّى الحساب.
+          </p>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="rounded-2xl bg-brand-surface p-5 border border-brand-teal/10 flex flex-col items-start">
+          <div class="flex items-center gap-3 mb-2.5">
+            <div class="w-9 h-9 rounded-xl bg-brand-teal text-brand-gold font-heading font-extrabold text-base flex items-center justify-center shrink-0">
+              2
+            </div>
+            <h3 class="font-heading font-bold text-base text-brand-teal leading-snug">
+              العامل يبعث اليومية وفواتير المخزن
+            </h3>
+          </div>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            العامل يدخل لـ<strong>تطبيق العامل</strong> برمز المقهى، مقعدو (<strong dir="ltr">w1</strong> أو <strong dir="ltr">w2</strong>) ورمز <strong>PIN</strong>. يبعث معطيات الوردية في قسم <strong>اليومية</strong>، وإذا خلّص فاتورة لمزوّد من الكاسة يسجّلها في قسم <strong>الفواتير</strong> بالسلعة والمزوّد والمبلغ.
+          </p>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="rounded-2xl bg-brand-surface p-5 border border-brand-teal/10 flex flex-col items-start">
+          <div class="flex items-center gap-3 mb-2.5">
+            <div class="w-9 h-9 rounded-xl bg-brand-teal text-brand-gold font-heading font-extrabold text-base flex items-center justify-center shrink-0">
+              3
+            </div>
+            <h3 class="font-heading font-bold text-base text-brand-teal leading-snug">
+              المالك يراجع، يعتمد، أو يعاود يفتح للتعديل
+            </h3>
+          </div>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            توصلك اليومية مفصّلة: <strong>المبيعات سلعة بسلعة</strong>، <strong>المصاريف</strong>، <strong>الأجر</strong>، و<strong>الصافي المودع</strong>. إذا كل شي صحيح تضغط <strong>اعتماد</strong>. وإذا فيه غلط، تفتحلو اليومية للتعديل وتكتب السبب فيوصلو إشعار يصلّحها ويعاود يبعثها.
+          </p>
+        </div>
+
+        <!-- Step 4 -->
+        <div class="rounded-2xl bg-brand-surface p-5 border border-brand-teal/10 flex flex-col items-start">
+          <div class="flex items-center gap-3 mb-2.5">
+            <div class="w-9 h-9 rounded-xl bg-brand-teal text-brand-gold font-heading font-extrabold text-base flex items-center justify-center shrink-0">
+              4
+            </div>
+            <h3 class="font-heading font-bold text-base text-brand-teal leading-snug">
+              حساب الذمّة والتسوية يتجمع آلياً
+            </h3>
+          </div>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            التطبيق يجمع <strong>صافي اليوميات المعتمدة غير المسوّاة</strong>، ينقّص منها <strong>الفواتير اللي دفعها العامل من الكاسة</strong>، ويزيد <strong>الباقي المرحّل سابقاً</strong> باش يخرجلك بالملّيم قداش في ذمّة العامل للمالك أو قداش مستحق ليه.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: MODES & PATTERNS IN THE APP ==================== -->
+    <section id="modes" aria-labelledby="modes-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10 scroll-mt-6">
+      <div class="text-center mb-6">
+        <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
+          أنماط التشغيل والأدوار
+        </span>
+        <h2 id="modes-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
+          شنوّة الأنماط الموجودة في CassaCafe؟
+        </h2>
+        <p class="text-sm text-brand-slate/75 mt-1.5">
+          التطبيق مبني على أنماط واقعية تتكيّف مع طريقة خدمة المقاهي في تونس.
+        </p>
+        <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Mode 1: Two Separate Interfaces -->
+        <div class="rounded-2xl border border-brand-teal/15 p-5 bg-gradient-to-b from-white to-brand-surface/70">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-heading font-bold px-2.5 py-1 rounded-lg bg-brand-teal/10 text-brand-teal">
+              <span>👤</span> فصل الأدوار
+            </span>
+          </div>
+          <h3 class="font-heading font-bold text-base text-brand-teal mb-2">
+            واجهة المالك vs واجهة العامل
+          </h3>
+          <ul class="text-sm text-brand-slate/85 space-y-1.5 leading-relaxed">
+            <li>• <strong>واجهة المالك:</strong> 4 أقسام (الرئيسية، المحاسبة، المخزن، الإعدادات) للتحكم الكامل ومراجعة اليوميات والأرباح.</li>
+            <li>• <strong>واجهة العامل:</strong> 3 أقسام فقط (اليومية، الفواتير، حسابي) — يبعث المعطيات ويشوف ذمّتو فقط بلا ما يطّلع على أرباح المقهى ولا يبدّل الأسعار.</li>
+          </ul>
+        </div>
+
+        <!-- Mode 2: Shift & Wage Patterns -->
+        <div class="rounded-2xl border border-brand-teal/15 p-5 bg-gradient-to-b from-white to-brand-surface/70">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-heading font-bold px-2.5 py-1 rounded-lg bg-brand-teal/10 text-brand-teal">
+              <span>🔄</span> أنماط الورديات والأجر
+            </span>
+          </div>
+          <h3 class="font-heading font-bold text-base text-brand-teal mb-2">
+            الأجر اليومي أو أجر الحصّة (ورديتين)
+          </h3>
+          <ul class="text-sm text-brand-slate/85 space-y-1.5 leading-relaxed">
+            <li>• <strong>نمط النهار الكامل (أجر يومي):</strong> عامل واحد يمسك اليومية كاملة ويُحتسب له أجره اليومي الثابت.</li>
+            <li>• <strong>نمط الحصّتين / العاملين (<span dir="ltr">w1</span> و <span dir="ltr">w2</span>):</strong> كل عامل بمقعده الخاص ورمزه السري وأجر الحصّة (أو اليوم المضاعف)، وتتحسب يومية وذمّة كل عامل منفصلة تماماً.</li>
+          </ul>
+        </div>
+
+        <!-- Mode 3: Approval & Reopen Workflow -->
+        <div class="rounded-2xl border border-brand-teal/15 p-5 bg-gradient-to-b from-white to-brand-surface/70">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-heading font-bold px-2.5 py-1 rounded-lg bg-brand-teal/10 text-brand-teal">
+              <span>🔓</span> الرقابة والتعديل
+            </span>
+          </div>
+          <h3 class="font-heading font-bold text-base text-brand-teal mb-2">
+            نمط الاعتماد وإعادة الفتح بالسبب
+          </h3>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            اليومية وقت تتبعث تتقفل آلياً وما ينجّمش العامل يرجع يبدّل فيها. المالك وحده ينجم <strong>يعتمدها</strong> أو يعمل <strong>إعادة فتح للتعديل</strong> مع تدوين سبب التعديل، فيوصل للعامل إشعار فوري يصلّح الخطأ ويعاود يبعثها.
+          </p>
+        </div>
+
+        <!-- Mode 4: Online Sync & Read-Only Mode -->
+        <div class="rounded-2xl border border-brand-teal/15 p-5 bg-gradient-to-b from-white to-brand-surface/70">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-heading font-bold px-2.5 py-1 rounded-lg bg-brand-teal/10 text-brand-teal">
+              <span>☁️</span> حالات التشغيل
+            </span>
+          </div>
+          <h3 class="font-heading font-bold text-base text-brand-teal mb-2">
+            المزامنة السحابية ووضع القراءة فقط
+          </h3>
+          <p class="text-sm text-brand-slate/85 leading-relaxed">
+            يعرض التطبيق حالة الاتصال (<strong>متصل / محلي</strong>) وينبّه عند انقطاع الـ 4G أو Wi-Fi. وفي حالة انتهاء الاشتراك، لا تُحذف بياناتك؛ يتحوّل الحساب إلى <strong>وضع القراءة فقط</strong> وتبقى كل يومياتك وحساباتك متاحة للمراجعة.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: REAL VALUE ADDED TO THE CAFE ==================== -->
+    <section id="value" aria-labelledby="value-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10">
+      <div class="text-center mb-6">
+        <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
+          الفرق على أرض الواقع
+        </span>
+        <h2 id="value-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
+          شنوّة الإضافة الفعلية اللي يزيدها لمقهاك؟
+        </h2>
+        <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex items-start gap-3.5 p-4 rounded-2xl bg-brand-surface border border-brand-teal/10">
+          <span class="w-8 h-8 rounded-xl bg-brand-teal text-brand-gold flex items-center justify-center font-heading font-bold text-sm shrink-0 mt-0.5">✓</span>
+          <div>
+            <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">إنهاء أخطاء الكرّاسة وتضارب الحساب عند التسوية</h3>
+            <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
+              كل عملية مبيعات أو مصروف أو فاتورة مزوّد مسجّلة بالتاريخ والملّيم ومربوطة بالذمّة، فتدخل لتسوية آخر الأسبوع بأرقام متفق عليها بينك وبين العامل بلا جدال ولا نسيان.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5 p-4 rounded-2xl bg-brand-surface border border-brand-teal/10">
+          <span class="w-8 h-8 rounded-xl bg-brand-teal text-brand-gold flex items-center justify-center font-heading font-bold text-sm shrink-0 mt-0.5">✓</span>
+          <div>
+            <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">ربط فواتير المخزن مباشرة بالكاسة وذمّة العامل</h3>
+            <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
+              في برشا مقاهي، العامل يخلّص مزوّد القازوز أو الماء من الصندوق وتضيع الورقة. في CassaCafe، الفاتورة تتسجّل في وقتها وتتنقّص آلياً من ذمّة العامل وتدخل في متابعة المخزن.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5 p-4 rounded-2xl bg-brand-surface border border-brand-teal/10">
+          <span class="w-8 h-8 rounded-xl bg-brand-teal text-brand-gold flex items-center justify-center font-heading font-bold text-sm shrink-0 mt-0.5">✓</span>
+          <div>
+            <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">رؤية دقيقة لحركة كل سلعة والصافي الحقيقي</h3>
+            <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
+              عوض ما تعرف فقط قداش بقى في الصندوق آخر النهار، تشوف بالضبط قداش تباع من كل سلعة (إكسبراس، ديريكت، عصير، قازوز، كايك...) وقداش مشى في المصاريف والأجور وقداش الصافي الفعلي.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5 p-4 rounded-2xl bg-brand-surface border border-brand-teal/10">
+          <span class="w-8 h-8 rounded-xl bg-brand-teal text-brand-gold flex items-center justify-center font-heading font-bold text-sm shrink-0 mt-0.5">✓</span>
+          <div>
+            <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">متابعة المقهى عن بُعد مع حفظ أرشيف كامل</h3>
+            <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
+              سواء كنت موجود في القهوة أو مسافر أو تتابع أكثر من التزام، اليومية توصلك بتفصيلها لتليفونك، وتقدر ترجع لأي تاريخ سابق في ثواني بدل التفتيش في كرارس قديمة.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5 p-4 rounded-2xl bg-brand-surface border border-brand-teal/10">
+          <span class="w-8 h-8 rounded-xl bg-brand-teal text-brand-gold flex items-center justify-center font-heading font-bold text-sm shrink-0 mt-0.5">✓</span>
+          <div>
+            <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">يخدم على التليفون العادي بلا مصاريف ماتيريال</h3>
+            <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
+              ما تحتاجش تشري كاسة إلكترونية غالية ولا طابعة ولا بيسي في القهوة؛ التطبيق يشتغل مباشرة من متصفح أي هاتف أندرويد أو آيفون أو حاسوب.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: INTERACTIVE FAQ ==================== -->
+    <section id="faq" aria-labelledby="faq-heading" class="scroll-mt-6">
+      <div class="text-center mb-6">
+        <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
+          إجابات مباشرة من التطبيق
+        </span>
+        <h2 id="faq-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
+          أسئلة عملية يسألها أصحاب المقاهي
+        </h2>
+        <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
+      </div>
+
+      <!-- Real-time Arabic Search Box -->
+      <div class="relative mb-4">
+        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-brand-teal/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+        </div>
+        <input
+          id="faqSearch"
+          type="search"
+          placeholder="ابحث في الأسئلة... مثال: العامل، الذمة، الفواتير، الإنترنت"
+          class="w-full bg-white rounded-2xl border border-brand-teal/15 pr-11 pl-10 py-3.5 text-sm sm:text-base text-brand-slate placeholder:text-brand-slate/45 shadow-card focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-brand-teal transition"
+        />
+        <button
+          id="clearSearchBtn"
+          type="button"
+          aria-label="مسح البحث"
+          class="hidden absolute inset-y-0 left-0 flex items-center pl-3.5 text-brand-slate/50 hover:text-brand-teal"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Category Filter Chips -->
+      <div id="categoryChips" class="flex flex-wrap items-center gap-2 mb-5" role="tablist" aria-label="تصنيفات الأسئلة">
+        <button type="button" data-cat="all" class="filter-chip px-4 py-2 rounded-xl font-heading font-bold text-xs sm:text-sm transition-all bg-brand-teal text-white shadow-sm">
+          الكل
+        </button>
+        <button type="button" data-cat="how" class="filter-chip px-4 py-2 rounded-xl font-heading font-bold text-xs sm:text-sm transition-all bg-white text-brand-teal border border-brand-teal/15 hover:border-brand-teal/40">
+          طريقة العمل والأنماط
+        </button>
+        <button type="button" data-cat="staff" class="filter-chip px-4 py-2 rounded-xl font-heading font-bold text-xs sm:text-sm transition-all bg-white text-brand-teal border border-brand-teal/15 hover:border-brand-teal/40">
+          العمال والمخزن والذمّة
+        </button>
+        <button type="button" data-cat="trial" class="filter-chip px-4 py-2 rounded-xl font-heading font-bold text-xs sm:text-sm transition-all bg-white text-brand-teal border border-brand-teal/15 hover:border-brand-teal/40">
+          التشغيل والتجربة
+        </button>
+      </div>
+
+      <!-- FAQ Accordion List -->
+      <div id="faqList" class="space-y-3"></div>
+
+      <!-- Empty Search State -->
+      <div id="faqEmpty" class="hidden bg-white rounded-3xl p-7 text-center shadow-card border border-brand-teal/10">
+        <div class="w-12 h-12 rounded-2xl bg-brand-surface text-brand-teal flex items-center justify-center mx-auto mb-3 text-2xl">
+          💬
+        </div>
+        <h3 class="font-heading font-bold text-lg text-brand-teal mb-1.5">
+          ما لقيناش سؤال مطابق لبحثك
+        </h3>
+        <p class="text-sm text-brand-slate/80 mb-5">
+          ابعثلنا سؤالك مباشرة على الواتساب ونجاوبوك فوراً.
+        </p>
+        <a
+          id="emptyWaBtn"
+          href="https://wa.me/21622151982"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-brand-wa hover:bg-brand-waDark text-white font-heading font-bold text-sm transition"
+        >
+          <span>اسألنا على واتساب — <span dir="ltr">22151982</span></span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: SMART WHATSAPP TRIAL FORM ==================== -->
+    <section id="trial" aria-labelledby="trial-heading" class="bg-white rounded-3xl p-5 sm:p-8 shadow-soft border-2 border-brand-gold/55 relative overflow-hidden">
+      <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-l from-brand-teal via-brand-gold to-brand-emerald"></div>
+
+      <div class="text-center mb-6">
+        <span class="inline-block px-3.5 py-1 rounded-full bg-brand-gold/20 text-brand-teal font-heading font-bold text-xs sm:text-sm mb-2">
+          🎁 14 يوم تجربة مجانية بلا أي التزام
+        </span>
+        <h2 id="trial-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal">
+          جهّز رسالة الواتساب وابدأ التجربة
+        </h2>
+        <p class="text-sm text-brand-slate/80 mt-1.5">
+          عمّر هالمعطيات البسيطة، واضغط على الزر بش تتحلّلك رسالة واتساب حاضرة للإرسال.
+        </p>
+      </div>
+
+      <form id="waBuilderForm" class="space-y-4" onsubmit="return false;">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Café Name -->
+          <div>
+            <label for="cafeName" class="block font-heading font-bold text-sm text-brand-teal mb-1.5">
+              اسم المقهى <span class="text-xs font-normal text-brand-slate/50">(اختياري)</span>
+            </label>
+            <input
+              id="cafeName"
+              type="text"
+              placeholder="مثلاً: قهوة الياسمين"
+              class="w-full rounded-2xl bg-brand-surface border border-brand-teal/15 px-4 py-3 text-sm text-brand-slate placeholder:text-brand-slate/45 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-brand-teal transition"
+            />
+          </div>
+
+          <!-- 24 Tunisian Governorates Dropdown -->
+          <div>
+            <label for="cafeCity" class="block font-heading font-bold text-sm text-brand-teal mb-1.5">
+              الولاية <span class="text-xs font-normal text-brand-slate/50">(اختياري)</span>
+            </label>
+            <select
+              id="cafeCity"
+              class="w-full rounded-2xl bg-brand-surface border border-brand-teal/15 px-4 py-3 text-sm text-brand-slate focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-brand-teal transition"
+            >
+              <option value="">اختر الولاية...</option>
+              <option value="تونس">تونس</option>
+              <option value="أريانة">أريانة</option>
+              <option value="بن عروس">بن عروس</option>
+              <option value="منوبة">منوبة</option>
+              <option value="نابل">نابل</option>
+              <option value="زغوان">زغوان</option>
+              <option value="بنزرت">بنزرت</option>
+              <option value="باجة">باجة</option>
+              <option value="جندوبة">جندوبة</option>
+              <option value="الكاف">الكاف</option>
+              <option value="سليانة">سليانة</option>
+              <option value="سوسة">سوسة</option>
+              <option value="المنستير">المنستير</option>
+              <option value="المهدية">المهدية</option>
+              <option value="صفاقس">صفاقس</option>
+              <option value="القيروان">القيروان</option>
+              <option value="القصرين">القصرين</option>
+              <option value="سيدي بوزيد">سيدي بوزيد</option>
+              <option value="قابس">قابس</option>
+              <option value="مدنين">مدنين</option>
+              <option value="تطاوين">تطاوين</option>
+              <option value="قفصة">قفصة</option>
+              <option value="توزر">توزر</option>
+              <option value="قبلي">قبلي</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Role Radio Chips -->
+          <div>
+            <span class="block font-heading font-bold text-sm text-brand-teal mb-1.5">صفتك</span>
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="صفتك">
+              <label class="cursor-pointer">
+                <input type="radio" name="userRole" value="صاحب المقهى" checked class="peer sr-only" />
+                <div class="text-center py-2.5 px-3 rounded-2xl border border-brand-teal/15 bg-brand-surface text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  صاحب المقهى
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="userRole" value="مسيّر" class="peer sr-only" />
+                <div class="text-center py-2.5 px-3 rounded-2xl border border-brand-teal/15 bg-brand-surface text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  مسيّر
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Shifts / Workers Radio Chips -->
+          <div>
+            <span class="block font-heading font-bold text-sm text-brand-teal mb-1.5">عدد الورديات / العمال</span>
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="عدد الورديات أو العمال">
+              <label class="cursor-pointer">
+                <input type="radio" name="shiftsCount" value="1" class="peer sr-only" />
+                <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  1
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="shiftsCount" value="2" checked class="peer sr-only" />
+                <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  2
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="shiftsCount" value="3 أو أكثر" class="peer sr-only" />
+                <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  3 أو أكثر
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live WhatsApp Message Preview -->
+        <div class="rounded-2xl bg-brand-surface border border-brand-teal/10 p-4 text-xs sm:text-sm text-brand-slate/90">
+          <div class="font-heading font-bold text-brand-teal mb-1.5 flex items-center gap-1.5">
+            <span>👁️</span>
+            <span>معاينة رسالة الواتساب:</span>
+          </div>
+          <pre id="waPreview" class="whitespace-pre-wrap font-body leading-relaxed text-brand-slate"></pre>
+        </div>
+
+        <!-- Primary Gold WhatsApp CTA Button + Copy Phone Button -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <button
+            id="openWaBuilderBtn"
+            type="button"
+            class="flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-2xl bg-brand-gold hover:bg-brand-goldDark text-brand-teal font-heading font-extrabold text-base sm:text-lg shadow-gold transition-all active:scale-[0.98]"
+          >
+            <svg class="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12.031 2C6.504 2 2.008 6.495 2.008 12.022c0 1.766.461 3.49 1.337 5.011L2 22l5.106-1.339a9.978 9.978 0 0 0 4.925 1.298h.004c5.526 0 10.022-4.496 10.022-10.022C22.057 6.495 17.558 2 12.031 2zm5.845 14.178c-.246.693-1.434 1.326-1.979 1.409-.513.077-1.178.109-1.901-.121-.44-.14-1.007-.326-1.734-.64-3.052-1.318-5.045-4.413-5.197-4.616-.152-.203-1.241-1.651-1.241-3.15 0-1.499.785-2.236 1.064-2.541.279-.304.609-.38.812-.38.203 0 .406.002.584.011.187.009.438-.071.685.524.254.61.863 2.108.939 2.261.076.152.127.33.025.533-.101.203-.152.33-.304.508-.152.178-.32.397-.457.533-.152.152-.31.317-.133.621.178.304.789 1.302 1.694 2.109 1.164 1.038 2.145 1.36 2.45 1.512.304.152.482.127.66-.076.178-.203.761-.888.964-1.193.203-.304.406-.254.685-.152.279.101 1.776.838 2.081.99.304.152.507.228.583.355.076.127.076.736-.17 1.429z"/>
+            </svg>
+            <span>ابعث طلب التجربة على واتساب</span>
+          </button>
+
+          <button
+            id="copyPhoneBtn"
+            type="button"
+            class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-brand-surface hover:bg-brand-teal/10 border border-brand-teal/15 text-brand-teal font-heading font-bold text-sm transition-all active:scale-[0.98]"
+            title="نسخ رقم الواتساب"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>نسخ <span dir="ltr">22151982</span></span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="max-w-3xl mx-auto px-4 mt-10 mb-6 text-center text-sm text-brand-slate/75">
+    <div class="w-24 h-px bg-brand-teal/15 mx-auto mb-5"></div>
+    <p class="font-heading font-extrabold text-brand-teal text-base">
+      CassaCafe • تنظيم ساهل وراحة بال
+    </p>
+    <p class="mt-1.5">
+      واتساب:
+      <a href="https://wa.me/21622151982" target="_blank" rel="noopener noreferrer" dir="ltr" class="font-heading font-bold text-brand-emerald hover:underline">
+        22151982
+      </a>
+    </p>
+    <p class="mt-2 text-xs text-brand-slate/60">
+      © <span id="yearNow">2026</span> CassaCafe — جميع الحقوق محفوظة.
+    </p>
+  </footer>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div
+    id="copyToast"
+    role="status"
+    aria-live="polite"
+    class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-brand-teal text-white font-heading font-bold text-sm shadow-xl border border-brand-gold/60 opacity-0 pointer-events-none transition-opacity duration-200"
+  >
+    ✅ تم نسخ الرقم <span dir="ltr">22151982</span>
+  </div>
+
+  <!-- ==================== STICKY MOBILE BOTTOM WHATSAPP BAR ==================== -->
+  <div class="fixed bottom-4 inset-x-4 z-40 sm:left-6 sm:right-auto sm:bottom-6 sm:inset-x-auto pointer-events-none">
+    <a
+      href="https://wa.me/21622151982"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="pointer-events-auto w-full sm:w-auto flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-full bg-brand-teal hover:bg-brand-emerald text-white font-heading font-bold text-sm sm:text-base shadow-xl border border-brand-gold/60 transition-all active:scale-[0.98]"
+    >
+      <span class="w-2.5 h-2.5 rounded-full bg-brand-wa animate-pulse"></span>
+      <span>تواصل واتساب: <span dir="ltr">22151982</span></span>
+    </a>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      const WA_NUMBER = '21622151982';
+      const DISPLAY_PHONE = '22151982';
+
+      // Set current year dynamically
+      const yearEl = document.getElementById('yearNow');
+      if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+      // 10 Realistic, Practical Q&As Grounded in the Actual App (No hype, no prices)
+      const FAQ_DATA = [
+        {
+          id: 1,
+          cat: 'how',
+          icon: '📱',
+          q: 'كيفاش مقسّم التطبيق بين المالك والعامل؟',
+          a: 'فيه واجهتان منفصلتان: <strong>واجهة المالك</strong> (الرئيسية، المحاسبة، المخزن، الإعدادات) للتحكم ومراجعة اليوميات والأرباح، و<strong>واجهة العامل</strong> (اليومية، الفواتير، حسابي فقط). كل واحد يشوف الصلاحيات اللي تخصّو.'
+        },
+        {
+          id: 2,
+          cat: 'how',
+          icon: '🔄',
+          q: 'شنوّة أنماط الورديات والأجور اللي يدعمها التطبيق؟',
+          a: 'يدعم نمط <strong>الوردية الواحدة (الأجر اليومي)</strong> لعامل واحد في النهار، ويدعم نمط <strong>الحصّتين / العاملين (<span dir="ltr">w1</span> و <span dir="ltr">w2</span>) بأجر الحصّة</strong> أو النهار المضاعف. كل عامل يبعث حصّتو بحسابو الخاص وتتفرّق ذمّة كل واحد على حدة.'
+        },
+        {
+          id: 3,
+          cat: 'how',
+          icon: '☕',
+          q: 'كيفاش يتحسبو المبيعات وعدد القهاوي في اليومية؟',
+          a: 'المبيعات تتحسب سلعة بسلعة بالكمية وسعر الوحدة بالمليم حسب القائمة اللي تضبطها أنت في الإعدادات. وبالنسبة للقهوة، تحطّ فقط قدّاش الكيلو يخرّج من قهوة حسب دوزة مقهاك، والتطبيق يحسبلك العدد والمبلغ وحدو.'
+        },
+        {
+          id: 4,
+          cat: 'staff',
+          icon: '🔒',
+          q: 'كيفاش يدخل العامل وهل ينجم يبدّل الأسعار أو يشوف أرباحي؟',
+          a: 'العامل يدخل بـ<strong>رمز المقهى + المقعد (<span dir="ltr">w1</span> / <span dir="ltr">w2</span>) + رمز PIN</strong> من 6 إلى 8 أرقام. صلاحياتو محصورة في تسجيل اليومية وفواتير المخزن ومتابعة ذمّتو؛ ما ينجّمش يبدّل الأسعار ولا يشوف أرباحك الصافية ولا حسابات عامل آخر.'
+        },
+        {
+          id: 5,
+          cat: 'staff',
+          icon: '🔓',
+          q: 'شنوّة يصير إذا العامل غلط في رقم وبعث اليومية؟',
+          a: 'بعد الإرسال، اليومية تتقفل عند العامل وما ينجّمش يبدّلها وحدو. وقت تراجعها أنت، تنجم تضغط <strong>إعادة فتح اليومية للتعديل</strong> وتكتب سبب التعديل، فيوصلو إشعار في قسم الإشعارات، يدخل يصلّحها ويعاود يبعثها لك للاعتماد.'
+        },
+        {
+          id: 6,
+          cat: 'staff',
+          icon: '🧾',
+          q: 'كيفاش تشتغل فواتير المخزن والمزوّدين داخل التطبيق؟',
+          a: 'في قسم <strong>الفواتير</strong>، التسجيل يصير في خطوتين: أولاً اختيار المواد والكميات، وثانياً تحديد اسم المزوّد، طريقة الدفع، والمبلغ بالمليم. إذا الفاتورة تخلّصت من الكاسة، تتقيّد آلياً في حساب العامل وتتنقّص من ذمّتو.'
+        },
+        {
+          id: 7,
+          cat: 'staff',
+          icon: '🧮',
+          q: 'كيفاش يحسب التطبيق التسوية (ذمّة العامل) بالضبط؟',
+          a: 'في قسم <strong>حسابي / التسوية</strong>، المعادلة واضحة قدّامك وقدّام العامل: <strong>صافي اليوميات المعتمدة غير المسوّاة − الفواتير اللي دفعها العامل من الكاسة + الباقي المرحّل سابقاً</strong> = صافي الذمّة للمالك (أو المستحق للعامل).'
+        },
+        {
+          id: 8,
+          cat: 'trial',
+          icon: '📶',
+          q: 'شنوّة يصير إذا قصّ الإنترنت في القهوة أو انتهى الاشتراك؟',
+          a: 'التطبيق يبيّن حالة الاتصال (<strong>متصل / محلي</strong>) وينبّه العامل عند انقطاع الـ 4G أو Wi-Fi لتفادي ضياع الإرسال. وإذا توقّف الاشتراك، ما يضيع شي: ينتقل التطبيق إلى <strong>وضع القراءة فقط</strong> وتبقى كل يومياتك وحساباتك محفوظة للرجوع إليها.'
+        },
+        {
+          id: 9,
+          cat: 'trial',
+          icon: '💻',
+          q: 'هل لازمني نشري كاسة أو ماتيريال خاص في القهوة؟',
+          a: 'لا، التطبيق يخدم عبر المتصفح على أي <strong>هاتف أندرويد أو آيفون أو بيسي</strong> عادي، سواء للمالك أو للعمال.'
+        },
+        {
+          id: 10,
+          cat: 'trial',
+          icon: '🧪',
+          q: 'كيفاش نجم نجرّبو على مقهاي قبل ما نقرّر؟',
+          a: 'فيه <strong>تجربة مجانية لمدة 14 يوم</strong> نجهّزولك فيها الحساب حسب سلع وأسعار ونمط عمل مقهاك باش تشوفو في الخدمة الفعلية. تبعثلنا على الواتساب <strong dir="ltr">22151982</strong> أو تعمّر النموذج لتحت.'
+        }
+      ];
+
+      let activeCategory = 'all';
+      let searchQuery = '';
+
+      const faqListEl = document.getElementById('faqList');
+      const faqEmptyEl = document.getElementById('faqEmpty');
+      const emptyWaBtn = document.getElementById('emptyWaBtn');
+      const searchInput = document.getElementById('faqSearch');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      const chips = document.querySelectorAll('.filter-chip');
+
+      // Normalize Arabic text for forgiving live search
+      function normalizeArabic(str) {
+        return (str || '')
+          .toLowerCase()
+          .replace(/[\u064B-\u065F\u0670]/g, '')
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .trim();
+      }
+
+      // Render FAQ accordion list
+      function renderFaqs() {
+        const normQuery = normalizeArabic(searchQuery);
+
+        const filtered = FAQ_DATA.filter((item) => {
+          const matchesCat = activeCategory === 'all' || item.cat === activeCategory;
+          if (!matchesCat) return false;
+          if (!normQuery) return true;
+          const plain = normalizeArabic(item.q + ' ' + item.a.replace(/<[^>]*>/g, ''));
+          return plain.includes(normQuery);
+        });
+
+        faqListEl.innerHTML = '';
+
+        if (filtered.length === 0) {
+          faqEmptyEl.classList.remove('hidden');
+          const msg = searchQuery.trim()
+            ? `مرحباً، عندي سؤال على CassaCafe: ${searchQuery.trim()}`
+            : 'مرحباً، عندي سؤال على تطبيق CassaCafe.';
+          emptyWaBtn.href = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`;
+          return;
+        }
+
+        faqEmptyEl.classList.add('hidden');
+
+        filtered.forEach((item, index) => {
+          const wrapper = document.createElement('div');
+          const shouldOpen = normQuery ? index === 0 : (activeCategory === 'all' && item.id === 1);
+
+          wrapper.className = `accordion-item bg-white rounded-2xl border border-brand-teal/12 shadow-card overflow-hidden transition-colors ${shouldOpen ? 'is-open border-brand-gold/60' : ''}`;
+
+          wrapper.innerHTML = `
+            <button
+              type="button"
+              class="accordion-trigger w-full flex items-center justify-between gap-3 text-right px-4 sm:px-5 py-4 focus:outline-none hover:bg-brand-surface/70 transition"
+              aria-expanded="${shouldOpen ? 'true' : 'false'}"
+            >
+              <span class="flex items-center gap-3">
+                <span class="shrink-0 w-9 h-9 rounded-xl bg-brand-surface flex items-center justify-center text-base" aria-hidden="true">${item.icon}</span>
+                <span class="font-heading font-bold text-sm sm:text-base text-brand-teal leading-snug">${item.q}</span>
+              </span>
+              <span class="shrink-0 w-8 h-8 rounded-xl bg-brand-surface text-brand-teal flex items-center justify-center accordion-chevron">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </span>
+            </button>
+            <div class="accordion-content">
+              <div class="accordion-inner">
+                <div class="px-4 sm:px-5 pb-4 pt-2.5 text-sm sm:text-base text-brand-slate/85 leading-relaxed border-t border-brand-teal/5">
+                  ${item.a}
+                </div>
+              </div>
+            </div>
+          `;
+
+          const trigger = wrapper.querySelector('.accordion-trigger');
+          trigger.addEventListener('click', () => {
+            const isOpen = wrapper.classList.toggle('is-open');
+            wrapper.classList.toggle('border-brand-gold/60', isOpen);
+            trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+          });
+
+          faqListEl.appendChild(wrapper);
+        });
+      }
+
+      // Live search handlers
+      searchInput.addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !searchQuery);
+        renderFaqs();
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        searchQuery = '';
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        searchInput.focus();
+        renderFaqs();
+      });
+
+      // Category chip filter handlers
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeCategory = chip.dataset.cat;
+          chips.forEach((c) => {
+            const isActive = c.dataset.cat === activeCategory;
+            c.classList.toggle('bg-brand-teal', isActive);
+            c.classList.toggle('text-white', isActive);
+            c.classList.toggle('shadow-sm', isActive);
+            c.classList.toggle('bg-white', !isActive);
+            c.classList.toggle('text-brand-teal', !isActive);
+            c.classList.toggle('border', !isActive);
+            c.classList.toggle('border-brand-teal/15', !isActive);
+          });
+          renderFaqs();
+        });
+      });
+
+      // Smart WhatsApp Trial Form
+      const cafeNameEl = document.getElementById('cafeName');
+      const cafeCityEl = document.getElementById('cafeCity');
+      const waPreviewEl = document.getElementById('waPreview');
+      const openWaBuilderBtn = document.getElementById('openWaBuilderBtn');
+      const copyPhoneBtn = document.getElementById('copyPhoneBtn');
+      const copyToast = document.getElementById('copyToast');
+      const radioInputs = document.querySelectorAll('input[name="userRole"], input[name="shiftsCount"]');
+
+      function buildWaMessage() {
+        const cafeName = (cafeNameEl.value || '').trim();
+        const cafeCity = (cafeCityEl.value || '').trim();
+        const roleEl = document.querySelector('input[name="userRole"]:checked');
+        const shiftsEl = document.querySelector('input[name="shiftsCount"]:checked');
+
+        const role = roleEl ? roleEl.value : 'صاحب المقهى';
+        const shifts = shiftsEl ? shiftsEl.value : '2';
+
+        const lines = [
+          'مرحباً، نحب نجرّب CassaCafe لقهوتي (14 يوم مجاناً) ☕📱',
+          `• الصفة: ${role}`,
+          `• عدد الورديات / العمال: ${shifts}`
+        ];
+
+        if (cafeName) lines.push(`• اسم المقهى: ${cafeName}`);
+        if (cafeCity) lines.push(`• الولاية: ${cafeCity}`);
+
+        return lines.join('\n');
+      }
+
+      function updateWaPreview() {
+        if (waPreviewEl) waPreviewEl.textContent = buildWaMessage();
+      }
+
+      cafeNameEl.addEventListener('input', updateWaPreview);
+      cafeCityEl.addEventListener('change', updateWaPreview);
+      radioInputs.forEach((r) => r.addEventListener('change', updateWaPreview));
+
+      openWaBuilderBtn.addEventListener('click', () => {
+        try {
+          const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(buildWaMessage())}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+        } catch (err) {
+          window.location.href = `https://wa.me/${WA_NUMBER}`;
+        }
+      });
+
+      // Copy phone number with iframe-safe fallback + toast
+      let toastTimer = null;
+      function showToast() {
+        copyToast.classList.remove('opacity-0');
+        copyToast.classList.add('opacity-100');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          copyToast.classList.remove('opacity-100');
+          copyToast.classList.add('opacity-0');
+        }, 2200);
+      }
+
+      copyPhoneBtn.addEventListener('click', () => {
+        try {
+          const tempInput = document.createElement('textarea');
+          tempInput.value = DISPLAY_PHONE;
+          tempInput.setAttribute('readonly', '');
+          tempInput.style.position = 'fixed';
+          tempInput.style.opacity = '0';
+          document.body.appendChild(tempInput);
+          tempInput.select();
+          document.execCommand('copy');
+          document.body.removeChild(tempInput);
+          showToast();
+        } catch (err) {
+          showToast();
+        }
+      });
+
+      // Initial render
+      renderFaqs();
+      updateWaPreview();
+    })();
+  </script>
+</body>
+</html>
+```
