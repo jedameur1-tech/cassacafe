@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CassaCafe | دليل التطبيق: كيفاش يخدم، الأنماط، والإضافة الفعلية للمقهى</title>
-  <meta name="description" content="دليل عملي لتطبيق CassaCafe يشرح طريقة العمل الفعلية، أنماط الورديات والأجور، إدارة المخزن وذمّة العمال، والإضافة الحقيقية التي يقدّمها لتسيير المقهى." />
+  <meta name="description" content="دليل عملي لتطبيق CassaCafe يشرح طريقة العمل الفعلية، أنماط التشغيل (المالك وحده أو مع عمال)، إدارة المخزن وذمّة العمال، مع صور حقيقية من داخل التطبيق." />
 
   <!-- Google Fonts: Cairo (Headings) & Tajawal (Body) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -79,6 +79,21 @@
     .accordion-item.is-open .accordion-chevron {
       transform: rotate(180deg);
     }
+
+    /* Lightweight horizontal snap gallery on mobile */
+    .shots-track {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(11, 79, 74, 0.25) transparent;
+    }
+
+    /* Lightweight fullscreen image lightbox */
+    .shot-modal {
+      display: none;
+    }
+    .shot-modal.is-open {
+      display: flex;
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-brand-gold/30 selection:text-brand-teal pb-28 sm:pb-24">
@@ -110,7 +125,7 @@
             <path d="M8 41H36" stroke="#E0B85C" stroke-width="2.6" stroke-linecap="round" />
           </svg>
         </div>
-        <span class="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight text-white">CassaCafe</span>
+        <span dir="ltr" class="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight text-white">CassaCafe</span>
       </div>
 
       <!-- Subtle Pill Badge -->
@@ -123,12 +138,12 @@
 
       <!-- Main Headline -->
       <h1 class="font-heading font-extrabold text-2xl sm:text-4xl leading-snug sm:leading-tight text-white mb-4">
-        كيفاش يخدم <span class="text-brand-gold">CassaCafe</span> في مقهاك؟
+        كيفاش يخدم <span dir="ltr" class="text-brand-gold">CassaCafe</span> في مقهاك؟
       </h1>
 
       <!-- Subtitle -->
       <p class="text-white/90 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto mb-8 font-medium">
-        هنا تلقى الشرح الواقعي لطريقة عمل التطبيق، أنماط الورديات والأدوار الموجودة فيه، وشنوّة الإضافة الفعلية اللي يزيدها لتنظيم الكاسة، المخزن، وذمّة العمال.
+        هنا تلقى الشرح الواقعي والصور الحقيقية من داخل التطبيق، سواء كنت تخدم وحدك في المقهى أو معاك عمّال، لتنظيم الكاسة والمخزن وذمّة العمال بالمليم.
       </p>
 
       <!-- Hero CTA Buttons -->
@@ -146,10 +161,10 @@
         </a>
 
         <a
-          href="#modes"
+          href="#screenshots"
           class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/25 text-white font-heading font-bold text-base backdrop-blur-sm transition-all active:scale-[0.98]"
         >
-          <span>شوف الأنماط وطريقة العمل</span>
+          <span>شوف صور التطبيق والأنماط</span>
           <span aria-hidden="true">↓</span>
         </a>
       </div>
@@ -183,7 +198,7 @@
             </h3>
           </div>
           <p class="text-sm text-brand-slate/85 leading-relaxed">
-            من قسم <strong>الإعدادات</strong>، تحطّ قائمة السلع وأسعارها بالمليم (إكسبراس، ديريكت، قازوز، عصير، قوبلي، كايك...) وأجر العامل حسب نمط الشغل. وبالنسبة للقهوة، تحطّ فقط قدّاش الكيلو يخرّج من قهوة حسب دوزة مقهاك، والتطبيق يتولّى الحساب.
+            من قسم <strong>الإعدادات</strong>، تحطّ قائمة السلع وأسعارها بالمليم (إكسبراس، ديريكت، قازوز، عصير، قوبلي، كايك...) وأجر العامل حسب نمط الشغل (أو <strong>0</strong> إذا كنت تخدم وحدك). وبالنسبة للقهوة، تحطّ فقط قدّاش الكيلو يخرّج من قهوة حسب دوزة مقهاك، والتطبيق يتولّى الحساب.
           </p>
         </div>
 
@@ -194,11 +209,11 @@
               2
             </div>
             <h3 class="font-heading font-bold text-base text-brand-teal leading-snug">
-              العامل يبعث اليومية وفواتير المخزن
+              تسجيل اليومية وفواتير المخزن
             </h3>
           </div>
           <p class="text-sm text-brand-slate/85 leading-relaxed">
-            العامل يدخل لـ<strong>تطبيق العامل</strong> برمز المقهى، مقعدو (<strong dir="ltr">w1</strong> أو <strong dir="ltr">w2</strong>) ورمز <strong>PIN</strong>. يبعث معطيات الوردية في قسم <strong>اليومية</strong>، وإذا خلّص فاتورة لمزوّد من الكاسة يسجّلها في قسم <strong>الفواتير</strong> بالسلعة والمزوّد والمبلغ.
+            إذا عندك عمال، يدخل العامل لـ<strong>تطبيق العامل</strong> برمز المقهى، مقعدو (<strong dir="ltr">w1</strong> أو <strong dir="ltr">w2</strong>) ورمز <strong>PIN</strong>، ويبعث اليومية وفواتير المزوّدين. وإذا كنت <strong>تخدم وحدك</strong>، تسجّل يوميتك مباشرة من واجهة المالك بضغطات سريعة.
           </p>
         </div>
 
@@ -234,22 +249,128 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 2: MODES & PATTERNS IN THE APP ==================== -->
+    <!-- ==================== SECTION 2: APP SCREENSHOTS GALLERY ==================== -->
+    <section id="screenshots" aria-labelledby="shots-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10 scroll-mt-6">
+      <div class="text-center mb-5">
+        <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
+          صور حقيقية من التطبيق
+        </span>
+        <h2 id="shots-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
+          نظرة من داخل <span dir="ltr">CassaCafe</span>
+        </h2>
+        <p class="text-xs sm:text-sm text-brand-slate/75 mt-1.5">
+          اسحب الصور يميناً ويساراً على الهاتف • اضغط على أي صورة للتكبير
+        </p>
+        <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
+      </div>
+
+      <div class="shots-track flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+        <!-- Shot 1 -->
+        <figure class="shrink-0 w-[76%] max-w-[270px] sm:w-auto sm:max-w-none snap-center rounded-2xl bg-brand-surface border border-brand-teal/12 p-2.5 shadow-card">
+          <button type="button" class="shot-trigger block w-full text-right focus:outline-none group" data-src="images/step1.jpg" data-caption="1. تسجيل الوردية في الكاسة بضغطات سريعة">
+            <img
+              src="images/step1.jpg"
+              alt="تسجيل الوردية في الكاسة بضغطات سريعة"
+              width="720"
+              height="1280"
+              loading="lazy"
+              decoding="async"
+              class="w-full h-auto rounded-xl block transition-transform duration-200 group-hover:scale-[1.01]"
+            />
+          </button>
+          <figcaption class="font-heading font-bold text-xs sm:text-sm text-brand-teal text-center mt-2.5 px-1">
+            1. تسجيل الوردية في الكاسة بضغطات سريعة
+          </figcaption>
+        </figure>
+
+        <!-- Shot 2 -->
+        <figure class="shrink-0 w-[76%] max-w-[270px] sm:w-auto sm:max-w-none snap-center rounded-2xl bg-brand-surface border border-brand-teal/12 p-2.5 shadow-card">
+          <button type="button" class="shot-trigger block w-full text-right focus:outline-none group" data-src="images/step2.jpg" data-caption="2. المالك يراجع تفاصيل اليومية سلعة بسلعة ويعتمدها">
+            <img
+              src="images/step2.jpg"
+              alt="مراجعة تفاصيل اليومية سلعة بسلعة واعتمادها"
+              width="720"
+              height="1280"
+              loading="lazy"
+              decoding="async"
+              class="w-full h-auto rounded-xl block transition-transform duration-200 group-hover:scale-[1.01]"
+            />
+          </button>
+          <figcaption class="font-heading font-bold text-xs sm:text-sm text-brand-teal text-center mt-2.5 px-1">
+            2. مراجعة اليومية سلعة بسلعة واعتمادها
+          </figcaption>
+        </figure>
+
+        <!-- Shot 3 -->
+        <figure class="shrink-0 w-[76%] max-w-[270px] sm:w-auto sm:max-w-none snap-center rounded-2xl bg-brand-surface border border-brand-teal/12 p-2.5 shadow-card">
+          <button type="button" class="shot-trigger block w-full text-right focus:outline-none group" data-src="images/step3.jpg" data-caption="3. مداخيلك ومصاريفك وربحك الصافي بالمليم">
+            <img
+              src="images/step3.jpg"
+              alt="ملخص اليوميات والمداخيل والمصاريف بالمليم"
+              width="720"
+              height="1280"
+              loading="lazy"
+              decoding="async"
+              class="w-full h-auto rounded-xl block transition-transform duration-200 group-hover:scale-[1.01]"
+            />
+          </button>
+          <figcaption class="font-heading font-bold text-xs sm:text-sm text-brand-teal text-center mt-2.5 px-1">
+            3. مداخيلك، مصاريفك وربحك الصافي بالمليم
+          </figcaption>
+        </figure>
+
+        <!-- Shot 4 -->
+        <figure class="shrink-0 w-[76%] max-w-[270px] sm:w-auto sm:max-w-none snap-center rounded-2xl bg-brand-surface border border-brand-teal/12 p-2.5 shadow-card">
+          <button type="button" class="shot-trigger block w-full text-right focus:outline-none group" data-src="images/step4.jpg" data-caption="4. ضبط الدوزة وأنواع القهوة والأكواب حسب مقهاك">
+            <img
+              src="images/step4.jpg"
+              alt="إعدادات القهوة والدوزة والسلع والأكواب الورقية"
+              width="720"
+              height="1280"
+              loading="lazy"
+              decoding="async"
+              class="w-full h-auto rounded-xl block transition-transform duration-200 group-hover:scale-[1.01]"
+            />
+          </button>
+          <figcaption class="font-heading font-bold text-xs sm:text-sm text-brand-teal text-center mt-2.5 px-1">
+            4. ضبط الدوزة والسلع والأكواب حسب مقهاك
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: MODES & PATTERNS IN THE APP ==================== -->
     <section id="modes" aria-labelledby="modes-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10 scroll-mt-6">
       <div class="text-center mb-6">
         <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
           أنماط التشغيل والأدوار
         </span>
         <h2 id="modes-heading" class="font-heading font-extrabold text-xl sm:text-2xl text-brand-teal mt-2.5">
-          شنوّة الأنماط الموجودة في CassaCafe؟
+          شنوّة الأنماط الموجودة في <span dir="ltr">CassaCafe</span>؟
         </h2>
         <p class="text-sm text-brand-slate/75 mt-1.5">
-          التطبيق مبني على أنماط واقعية تتكيّف مع طريقة خدمة المقاهي في تونس.
+          التطبيق مبني على أنماط واقعية تتكيّف مع طريقة خدمة المقاهي في تونس — سواء تخدم وحدك أو معاك عمّال.
         </p>
         <div class="w-16 h-1 bg-brand-gold rounded-full mx-auto mt-2.5"></div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Mode 0 (Featured full-width): Sole Owner Mode -->
+        <div class="sm:col-span-2 rounded-2xl border-2 border-brand-gold/50 p-5 bg-gradient-to-b from-brand-gold/5 to-brand-surface/70">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-heading font-bold px-2.5 py-1 rounded-lg bg-brand-gold/25 text-brand-teal">
+              <span>☕</span> العمل الفردي
+            </span>
+          </div>
+          <h3 class="font-heading font-bold text-base text-brand-teal mb-2">
+            نمط المالك وحده (بلا عمّال)
+          </h3>
+          <ul class="text-sm text-brand-slate/85 space-y-1.5 leading-relaxed">
+            <li>• <strong>إدارة مباشرة من تليفونك:</strong> إذا كنت تخدم وحدك في القهوة، تستعمل واجهة المالك مباشرةً لفتح الكاسة وتسجيل اليومية، المصاريف، والمخزون في مكان واحد بلا كرّاسة ورقية.</li>
+            <li>• <strong>صافي الربح بلا أجر عامل:</strong> يتحسب صافي مداخيلك ومصاريفك بدقة (مع أجر = 0)، ووقتما تقرّر تخدم معاك عامل مستقبلاً تفعّل واجهة العامل بسهولة على نفس الحساب.</li>
+          </ul>
+        </div>
+
         <!-- Mode 1: Two Separate Interfaces -->
         <div class="rounded-2xl border border-brand-teal/15 p-5 bg-gradient-to-b from-white to-brand-surface/70">
           <div class="flex items-center justify-between gap-2 mb-2.5">
@@ -314,7 +435,7 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 3: REAL VALUE ADDED TO THE CAFE ==================== -->
+    <!-- ==================== SECTION 4: REAL VALUE ADDED TO THE CAFE ==================== -->
     <section id="value" aria-labelledby="value-heading" class="bg-white rounded-3xl p-5 sm:p-7 shadow-soft border border-brand-teal/10">
       <div class="text-center mb-6">
         <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
@@ -342,7 +463,7 @@
           <div>
             <h3 class="font-heading font-bold text-sm sm:text-base text-brand-teal">ربط فواتير المخزن مباشرة بالكاسة وذمّة العامل</h3>
             <p class="text-sm text-brand-slate/85 leading-relaxed mt-0.5">
-              في برشا مقاهي، العامل يخلّص مزوّد القازوز أو الماء من الصندوق وتضيع الورقة. في CassaCafe، الفاتورة تتسجّل في وقتها وتتنقّص آلياً من ذمّة العامل وتدخل في متابعة المخزن.
+              في برشا مقاهي، العامل يخلّص مزوّد القازوز أو الماء من الصندوق وتضيع الورقة. في <span dir="ltr">CassaCafe</span>، الفاتورة تتسجّل في وقتها وتتنقّص آلياً من ذمّة العامل وتدخل في متابعة المخزن.
             </p>
           </div>
         </div>
@@ -379,7 +500,7 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 4: INTERACTIVE FAQ ==================== -->
+    <!-- ==================== SECTION 5: INTERACTIVE FAQ ==================== -->
     <section id="faq" aria-labelledby="faq-heading" class="scroll-mt-6">
       <div class="text-center mb-6">
         <span class="text-xs font-heading font-bold text-brand-emerald bg-brand-emerald/10 px-3.5 py-1 rounded-full">
@@ -401,7 +522,7 @@
         <input
           id="faqSearch"
           type="search"
-          placeholder="ابحث في الأسئلة... مثال: العامل، الذمة، الفواتير، الإنترنت"
+          placeholder="ابحث في الأسئلة... مثال: وحدي، العامل، الذمة، الفواتير، الإنترنت"
           class="w-full bg-white rounded-2xl border border-brand-teal/15 pr-11 pl-10 py-3.5 text-sm sm:text-base text-brand-slate placeholder:text-brand-slate/45 shadow-card focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-brand-teal transition"
         />
         <button
@@ -458,7 +579,7 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 5: SMART WHATSAPP TRIAL FORM ==================== -->
+    <!-- ==================== SECTION 6: SMART WHATSAPP TRIAL FORM ==================== -->
     <section id="trial" aria-labelledby="trial-heading" class="bg-white rounded-3xl p-5 sm:p-8 shadow-soft border-2 border-brand-gold/55 relative overflow-hidden">
       <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-l from-brand-teal via-brand-gold to-brand-emerald"></div>
 
@@ -547,24 +668,30 @@
             </div>
           </div>
 
-          <!-- Shifts / Workers Radio Chips -->
+          <!-- Shifts / Workers Radio Chips (including Sole Owner) -->
           <div>
-            <span class="block font-heading font-bold text-sm text-brand-teal mb-1.5">عدد الورديات / العمال</span>
-            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="عدد الورديات أو العمال">
+            <span class="block font-heading font-bold text-sm text-brand-teal mb-1.5">طريقة العمل / عدد العمال</span>
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة العمل أو عدد العمال">
               <label class="cursor-pointer">
-                <input type="radio" name="shiftsCount" value="1" class="peer sr-only" />
+                <input type="radio" name="shiftsCount" value="المالك وحده (بلا عمّال)" class="peer sr-only" />
                 <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
-                  1
+                  المالك وحده
                 </div>
               </label>
               <label class="cursor-pointer">
-                <input type="radio" name="shiftsCount" value="2" checked class="peer sr-only" />
+                <input type="radio" name="shiftsCount" value="عامل 1" class="peer sr-only" />
                 <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
-                  2
+                  عامل 1
                 </div>
               </label>
               <label class="cursor-pointer">
-                <input type="radio" name="shiftsCount" value="3 أو أكثر" class="peer sr-only" />
+                <input type="radio" name="shiftsCount" value="عاملان (2)" checked class="peer sr-only" />
+                <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
+                  عاملان (2)
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="shiftsCount" value="3 عمال أو أكثر" class="peer sr-only" />
                 <div class="text-center py-2.5 px-2 rounded-2xl border border-brand-teal/15 bg-brand-surface text-xs sm:text-sm font-heading font-bold text-brand-teal peer-checked:bg-brand-teal peer-checked:text-white peer-checked:border-brand-teal transition">
                   3 أو أكثر
                 </div>
@@ -617,7 +744,7 @@
   <footer class="max-w-3xl mx-auto px-4 mt-10 mb-6 text-center text-sm text-brand-slate/75">
     <div class="w-24 h-px bg-brand-teal/15 mx-auto mb-5"></div>
     <p class="font-heading font-extrabold text-brand-teal text-base">
-      CassaCafe • تنظيم ساهل وراحة بال
+      <span dir="ltr">CassaCafe</span> • تنظيم ساهل وراحة بال
     </p>
     <p class="mt-1.5">
       واتساب:
@@ -626,9 +753,29 @@
       </a>
     </p>
     <p class="mt-2 text-xs text-brand-slate/60">
-      © <span id="yearNow">2026</span> CassaCafe — جميع الحقوق محفوظة.
+      © <span id="yearNow">2026</span> <span dir="ltr">CassaCafe</span> — جميع الحقوق محفوظة.
     </p>
   </footer>
+
+  <!-- ==================== IMAGE LIGHTBOX MODAL ==================== -->
+  <div
+    id="shotModal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="تكبير صورة التطبيق"
+    class="shot-modal fixed inset-0 z-50 bg-black/90 p-4 flex-col items-center justify-center"
+  >
+    <button
+      id="closeShotModal"
+      type="button"
+      aria-label="إغلاق الصورة"
+      class="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white font-heading font-bold text-lg flex items-center justify-center border border-white/25"
+    >
+      ✕
+    </button>
+    <img id="shotModalImg" src="" alt="" class="max-w-full max-h-[82vh] rounded-2xl shadow-2xl" />
+    <p id="shotModalCaption" class="text-white/95 font-heading font-bold text-sm mt-3 text-center px-2"></p>
+  </div>
 
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div
@@ -665,7 +812,41 @@
       const yearEl = document.getElementById('yearNow');
       if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-      // 10 Realistic, Practical Q&As Grounded in the Actual App (No hype, no prices)
+      // Lightweight Screenshot Lightbox
+      const shotModal = document.getElementById('shotModal');
+      const shotModalImg = document.getElementById('shotModalImg');
+      const shotModalCaption = document.getElementById('shotModalCaption');
+      const closeShotModalBtn = document.getElementById('closeShotModal');
+
+      function openShotModal(src, caption) {
+        shotModalImg.src = src;
+        shotModalImg.alt = caption || '';
+        shotModalCaption.textContent = caption || '';
+        shotModal.classList.add('is-open');
+      }
+
+      function closeShotModal() {
+        shotModal.classList.remove('is-open');
+        shotModalImg.src = '';
+      }
+
+      document.querySelectorAll('.shot-trigger').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openShotModal(btn.dataset.src, btn.dataset.caption);
+        });
+      });
+
+      closeShotModalBtn.addEventListener('click', closeShotModal);
+      shotModal.addEventListener('click', (e) => {
+        if (e.target === shotModal) closeShotModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && shotModal.classList.contains('is-open')) {
+          closeShotModal();
+        }
+      });
+
+      // 11 Realistic, Practical Q&As Grounded in the Actual App
       const FAQ_DATA = [
         {
           id: 1,
@@ -677,61 +858,68 @@
         {
           id: 2,
           cat: 'how',
-          icon: '🔄',
-          q: 'شنوّة أنماط الورديات والأجور اللي يدعمها التطبيق؟',
-          a: 'يدعم نمط <strong>الوردية الواحدة (الأجر اليومي)</strong> لعامل واحد في النهار، ويدعم نمط <strong>الحصّتين / العاملين (<span dir="ltr">w1</span> و <span dir="ltr">w2</span>) بأجر الحصّة</strong> أو النهار المضاعف. كل عامل يبعث حصّتو بحسابو الخاص وتتفرّق ذمّة كل واحد على حدة.'
+          icon: '☕',
+          q: 'إذا كنت نخدم وحدي في القهوة (بلا عمّال)، هل يصلحلي التطبيق؟',
+          a: 'نعم بالتأكيد. تستعمل <strong>واجهة المالك مباشرةً</strong> لفتح الكاسة، تسجيل اليومية، المصاريف، والمخزن بضغطات سريعة مع <strong>أجر = 0</strong>، فيحسبلك التطبيق مداخيلك ومصاريفك وصافي ربحك الشهري بلا كرّاسة. ووقتما تخدم معاك عامل في المستقبل، تفعّل واجهة العامل على نفس الحساب.'
         },
         {
           id: 3,
           cat: 'how',
-          icon: '☕',
+          icon: '🔄',
+          q: 'شنوّة أنماط الورديات والأجور اللي يدعمها التطبيق؟',
+          a: 'يدعم <strong>نمط المالك وحده (بلا أجر عامل)</strong>، ونمط <strong>الوردية الواحدة (الأجر اليومي)</strong> لعامل واحد في النهار، ونمط <strong>الحصّتين / العاملين (<span dir="ltr">w1</span> و <span dir="ltr">w2</span>) بأجر الحصّة</strong> أو النهار المضاعف. كل عامل يبعث حصّتو بحسابو الخاص وتتفرّق ذمّة كل واحد على حدة.'
+        },
+        {
+          id: 4,
+          cat: 'how',
+          icon: '⚖️',
           q: 'كيفاش يتحسبو المبيعات وعدد القهاوي في اليومية؟',
           a: 'المبيعات تتحسب سلعة بسلعة بالكمية وسعر الوحدة بالمليم حسب القائمة اللي تضبطها أنت في الإعدادات. وبالنسبة للقهوة، تحطّ فقط قدّاش الكيلو يخرّج من قهوة حسب دوزة مقهاك، والتطبيق يحسبلك العدد والمبلغ وحدو.'
         },
         {
-          id: 4,
+          id: 5,
           cat: 'staff',
           icon: '🔒',
           q: 'كيفاش يدخل العامل وهل ينجم يبدّل الأسعار أو يشوف أرباحي؟',
           a: 'العامل يدخل بـ<strong>رمز المقهى + المقعد (<span dir="ltr">w1</span> / <span dir="ltr">w2</span>) + رمز PIN</strong> من 6 إلى 8 أرقام. صلاحياتو محصورة في تسجيل اليومية وفواتير المخزن ومتابعة ذمّتو؛ ما ينجّمش يبدّل الأسعار ولا يشوف أرباحك الصافية ولا حسابات عامل آخر.'
         },
         {
-          id: 5,
+          id: 6,
           cat: 'staff',
           icon: '🔓',
           q: 'شنوّة يصير إذا العامل غلط في رقم وبعث اليومية؟',
           a: 'بعد الإرسال، اليومية تتقفل عند العامل وما ينجّمش يبدّلها وحدو. وقت تراجعها أنت، تنجم تضغط <strong>إعادة فتح اليومية للتعديل</strong> وتكتب سبب التعديل، فيوصلو إشعار في قسم الإشعارات، يدخل يصلّحها ويعاود يبعثها لك للاعتماد.'
         },
         {
-          id: 6,
+          id: 7,
           cat: 'staff',
           icon: '🧾',
           q: 'كيفاش تشتغل فواتير المخزن والمزوّدين داخل التطبيق؟',
           a: 'في قسم <strong>الفواتير</strong>، التسجيل يصير في خطوتين: أولاً اختيار المواد والكميات، وثانياً تحديد اسم المزوّد، طريقة الدفع، والمبلغ بالمليم. إذا الفاتورة تخلّصت من الكاسة، تتقيّد آلياً في حساب العامل وتتنقّص من ذمّتو.'
         },
         {
-          id: 7,
+          id: 8,
           cat: 'staff',
           icon: '🧮',
           q: 'كيفاش يحسب التطبيق التسوية (ذمّة العامل) بالضبط؟',
           a: 'في قسم <strong>حسابي / التسوية</strong>، المعادلة واضحة قدّامك وقدّام العامل: <strong>صافي اليوميات المعتمدة غير المسوّاة − الفواتير اللي دفعها العامل من الكاسة + الباقي المرحّل سابقاً</strong> = صافي الذمّة للمالك (أو المستحق للعامل).'
         },
         {
-          id: 8,
+          id: 9,
           cat: 'trial',
           icon: '📶',
           q: 'شنوّة يصير إذا قصّ الإنترنت في القهوة أو انتهى الاشتراك؟',
           a: 'التطبيق يبيّن حالة الاتصال (<strong>متصل / محلي</strong>) وينبّه العامل عند انقطاع الـ 4G أو Wi-Fi لتفادي ضياع الإرسال. وإذا توقّف الاشتراك، ما يضيع شي: ينتقل التطبيق إلى <strong>وضع القراءة فقط</strong> وتبقى كل يومياتك وحساباتك محفوظة للرجوع إليها.'
         },
         {
-          id: 9,
+          id: 10,
           cat: 'trial',
           icon: '💻',
           q: 'هل لازمني نشري كاسة أو ماتيريال خاص في القهوة؟',
           a: 'لا، التطبيق يخدم عبر المتصفح على أي <strong>هاتف أندرويد أو آيفون أو بيسي</strong> عادي، سواء للمالك أو للعمال.'
         },
         {
-          id: 10,
+          id: 11,
           cat: 'trial',
           icon: '🧪',
           q: 'كيفاش نجم نجرّبو على مقهاي قبل ما نقرّر؟',
@@ -876,12 +1064,12 @@
         const shiftsEl = document.querySelector('input[name="shiftsCount"]:checked');
 
         const role = roleEl ? roleEl.value : 'صاحب المقهى';
-        const shifts = shiftsEl ? shiftsEl.value : '2';
+        const shifts = shiftsEl ? shiftsEl.value : 'عاملان (2)';
 
         const lines = [
           'مرحباً، نحب نجرّب CassaCafe لقهوتي (14 يوم مجاناً) ☕📱',
           `• الصفة: ${role}`,
-          `• عدد الورديات / العمال: ${shifts}`
+          `• طريقة العمل / العمال: ${shifts}`
         ];
 
         if (cafeName) lines.push(`• اسم المقهى: ${cafeName}`);
@@ -907,7 +1095,7 @@
         }
       });
 
-      // Copy phone number with iframe-safe fallback + toast
+      // Copy phone number with Clipboard API + fallback
       let toastTimer = null;
       function showToast() {
         copyToast.classList.remove('opacity-0');
@@ -919,20 +1107,28 @@
         }, 2200);
       }
 
+      function fallbackCopy(text) {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = text;
+        tempInput.setAttribute('readonly', '');
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        return ok;
+      }
+
       copyPhoneBtn.addEventListener('click', () => {
-        try {
-          const tempInput = document.createElement('textarea');
-          tempInput.value = DISPLAY_PHONE;
-          tempInput.setAttribute('readonly', '');
-          tempInput.style.position = 'fixed';
-          tempInput.style.opacity = '0';
-          document.body.appendChild(tempInput);
-          tempInput.select();
-          document.execCommand('copy');
-          document.body.removeChild(tempInput);
-          showToast();
-        } catch (err) {
-          showToast();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(DISPLAY_PHONE).then(showToast).catch(() => {
+            if (fallbackCopy(DISPLAY_PHONE)) showToast();
+          });
+        } else {
+          try {
+            if (fallbackCopy(DISPLAY_PHONE)) showToast();
+          } catch (err) {}
         }
       });
 
